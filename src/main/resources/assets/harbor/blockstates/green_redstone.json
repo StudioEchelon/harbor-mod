@@ -1,0 +1,10 @@
+{
+ "variants": {
+  "facing=down":  {"model": "harbor:block/green_redstone"},
+  "facing=up":    {"model": "harbor:block/green_redstone", "x": 180},
+  "facing=north": {"model": "harbor:block/green_redstone", "x": 90, "y": 180},
+  "facing=east":  {"model": "harbor:block/green_redstone", "x": 90, "y": 270},
+  "facing=south": {"model": "harbor:block/green_redstone", "x": 90},
+  "facing=west":  {"model": "harbor:block/green_redstone", "x": 90, "y": 90}
+ }
+}

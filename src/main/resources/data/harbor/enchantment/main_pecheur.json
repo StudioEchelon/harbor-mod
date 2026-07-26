@@ -1,0 +1,21 @@
+{
+  "description": {
+    "translate": "enchantment.harbor.main_pecheur",
+    "color": "green"
+  },
+  "supported_items": "#minecraft:enchantable/fishing",
+  "weight": 2,
+  "max_level": 3,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 1
+  },
+  "max_cost": {
+    "base": 60,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand"
+  ]
+}

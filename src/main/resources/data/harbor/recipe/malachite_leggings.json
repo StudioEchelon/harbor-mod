@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "GGG",
+  "G G",
+  "G G"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:malachite"
+  }
+ },
+ "result": {
+  "id": "harbor:malachite_leggings"
+ }
+}

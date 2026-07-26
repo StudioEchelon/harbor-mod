@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smoking",
+ "ingredient": {
+  "item": "harbor:raw_shark_meat"
+ },
+ "result": {
+  "id": "harbor:cooked_shark_meat"
+ },
+ "experience": 0.35,
+ "cookingtime": 100
+}

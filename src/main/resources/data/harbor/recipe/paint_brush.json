@@ -1,0 +1,18 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " W",
+  "S "
+ ],
+ "key": {
+  "W": {
+   "item": "minecraft:white_wool"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:paint_brush"
+ }
+}

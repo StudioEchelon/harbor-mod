@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smelting",
+ "ingredient": {
+  "item": "harbor:raw_rhodonite"
+ },
+ "result": {
+  "id": "harbor:rhodonite"
+ },
+ "experience": 0.8,
+ "cookingtime": 200
+}

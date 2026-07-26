@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smelting",
+ "ingredient": {
+  "item": "harbor:raw_malachite"
+ },
+ "result": {
+  "id": "harbor:malachite"
+ },
+ "experience": 0.8,
+ "cookingtime": 200
+}

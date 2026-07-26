@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "  G",
+  " I ",
+  "S  "
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:rhodonite"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:lance"
+ }
+}

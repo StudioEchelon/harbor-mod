@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smelting",
+ "ingredient": {
+  "item": "harbor:raw_sphene"
+ },
+ "result": {
+  "id": "harbor:sphene"
+ },
+ "experience": 0.8,
+ "cookingtime": 200
+}

@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "harbor:block/diamond_ladder"
+  },
+  "facing=east": {
+   "model": "harbor:block/diamond_ladder",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "harbor:block/diamond_ladder",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "harbor:block/diamond_ladder",
+   "y": 270
+  }
+ }
+}

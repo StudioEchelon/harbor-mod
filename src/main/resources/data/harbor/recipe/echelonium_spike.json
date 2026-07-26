@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "G G",
+  "GGG"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:echelonium"
+  }
+ },
+ "result": {
+  "id": "harbor:echelonium_spike",
+  "count": 4
+ }
+}

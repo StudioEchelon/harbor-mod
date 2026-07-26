@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["SSS", "S S", "SSS"],
+ "key": {"S": {"item": "minecraft:sandstone"}},
+ "result": {"id": "minecraft:furnace", "count": 1}}

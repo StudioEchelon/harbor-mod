@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "pattern": ["ZEZ", "ECE", "ZEZ"],
+ "key": {
+  "Z": {"item": "harbor:zircon_ingot"},
+  "E": {"item": "minecraft:emerald_block"},
+  "C": {"item": "harbor:echelonium"}
+ },
+ "result": {"id": "harbor:grand_depart", "count": 1}
+}

@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "X X",
+  "XXX",
+  "XXX"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:sailcloth"
+  }
+ },
+ "result": {
+  "id": "harbor:sailcloth_chestplate",
+  "count": 1
+ }
+}

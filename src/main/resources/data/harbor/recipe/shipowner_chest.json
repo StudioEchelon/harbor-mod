@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["GGG", "GCG", "GGG"],
+ "key": {"G": {"item": "minecraft:gold_ingot"}, "C": {"item": "harbor:hold_chest"}},
+ "result": {"id": "harbor:shipowner_chest", "count": 1}}

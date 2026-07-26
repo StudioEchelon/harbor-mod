@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "ICI",
+  "IEI",
+  "III"
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "C": {
+   "item": "minecraft:copper_ingot"
+  },
+  "E": {
+   "item": "harbor:echelonium"
+  }
+ },
+ "result": {
+  "id": "harbor:offshore_rig"
+ }
+}

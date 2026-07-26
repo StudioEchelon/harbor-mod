@@ -1,0 +1,3 @@
+{"type": "minecraft:crafting_shapeless",
+ "ingredients": [{"item": "harbor:lamp_pink"}, {"item": "minecraft:phantom_membrane"}],
+ "result": {"id": "harbor:light_pink", "count": 1}}

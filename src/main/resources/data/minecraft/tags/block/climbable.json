@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "harbor:iron_ladder",
+    "harbor:gold_ladder",
+    "harbor:diamond_ladder"
+  ]
+}

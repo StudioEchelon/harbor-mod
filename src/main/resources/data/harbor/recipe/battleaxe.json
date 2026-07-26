@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "GIG",
+  "GSG",
+  " S "
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:malachite"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:battleaxe"
+ }
+}

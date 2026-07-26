@@ -1,0 +1,7 @@
+{
+ "variants": {
+  "": {
+   "model": "harbor:block/amber_block"
+  }
+ }
+}

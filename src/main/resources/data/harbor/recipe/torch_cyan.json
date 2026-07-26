@@ -1,0 +1,3 @@
+{"type": "minecraft:crafting_shapeless",
+ "ingredients": [{"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:cyan_dye"}],
+ "result": {"id": "harbor:torch_cyan", "count": 4}}

@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:whole_coconut"
+  }
+ ],
+ "result": {
+  "id": "harbor:coconut",
+  "count": 2
+ }
+}

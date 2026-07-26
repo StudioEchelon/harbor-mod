@@ -1,0 +1,18 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "WSW"
+ ],
+ "key": {
+  "W": {
+   "item": "minecraft:wheat"
+  },
+  "S": {
+   "item": "minecraft:sugar"
+  }
+ },
+ "result": {
+  "id": "harbor:sea_biscuit",
+  "count": 4
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "X X",
+  "XXX",
+  "XXX"
+ ],
+ "key": {
+  "X": {
+   "item": "minecraft:turtle_scute"
+  }
+ },
+ "result": {
+  "id": "harbor:turtleshell_chestplate",
+  "count": 1
+ }
+}

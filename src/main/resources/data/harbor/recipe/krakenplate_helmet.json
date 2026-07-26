@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "XXX",
+  "X X"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:kraken_plate"
+  }
+ },
+ "result": {
+  "id": "harbor:krakenplate_helmet",
+  "count": 1
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "B B",
+  "X X"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:sailcloth"
+  },
+  "B": {
+   "item": "harbor:sunken_bronze"
+  }
+ },
+ "result": {
+  "id": "harbor:captain_boots",
+  "count": 1
+ }
+}

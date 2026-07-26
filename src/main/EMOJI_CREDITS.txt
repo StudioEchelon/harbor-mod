@@ -1,0 +1,12 @@
+Harbor chat emoji pack
+======================
+
+Graphics: Twemoji (https://github.com/jdecked/twemoji, maintained fork of the
+Twitter Emoji project). Source assets: 72x72 PNG, downscaled to 16x16 for use
+as a Minecraft bitmap font.
+
+Copyright 2020 Twitter, Inc and other contributors.
+Graphics licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+96 emoji bundled. This attribution notice is shipped inside the mod jar as
+required by the CC-BY 4.0 license.

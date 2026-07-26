@@ -1,0 +1,19 @@
+{
+  "type": "harbor:ocean",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "layers": [
+        { "block": "minecraft:bedrock", "height": 1 },
+        { "block": "minecraft:deepslate", "height": 8 },
+        { "block": "minecraft:stone", "height": 6 },
+        { "block": "minecraft:gravel", "height": 3 },
+        { "block": "minecraft:sand", "height": 2 },
+        { "block": "minecraft:water", "height": 428 }
+      ],
+      "biome": "harbor:deep_ocean",
+      "features": false,
+      "lakes": false
+    }
+  }
+}

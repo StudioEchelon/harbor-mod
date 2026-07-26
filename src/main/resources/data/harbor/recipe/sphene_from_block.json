@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:sphene_block"
+  }
+ ],
+ "result": {
+  "id": "harbor:sphene",
+  "count": 9
+ }
+}

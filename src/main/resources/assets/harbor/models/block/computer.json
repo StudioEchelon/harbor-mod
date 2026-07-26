@@ -1,0 +1,2 @@
+{"parent": "minecraft:block/orientable",
+ "textures": {"front": "harbor:block/computer_front", "side": "harbor:block/computer_side", "top": "harbor:block/computer_top"}}

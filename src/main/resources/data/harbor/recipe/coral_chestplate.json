@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "X X",
+  "XXX",
+  "XXX"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:coral_shard"
+  }
+ },
+ "result": {
+  "id": "harbor:coral_chestplate",
+  "count": 1
+ }
+}

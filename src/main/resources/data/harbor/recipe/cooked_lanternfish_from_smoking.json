@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smoking",
+ "ingredient": {
+  "item": "harbor:raw_lanternfish"
+ },
+ "result": {
+  "id": "harbor:cooked_lanternfish"
+ },
+ "experience": 0.35,
+ "cookingtime": 100
+}

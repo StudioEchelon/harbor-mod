@@ -1,0 +1,1 @@
+{"variants": {"facing=north": {"model": "harbor:block/helm"}, "facing=south": {"model": "harbor:block/helm"}, "facing=east": {"model": "harbor:block/helm"}, "facing=west": {"model": "harbor:block/helm"}}}

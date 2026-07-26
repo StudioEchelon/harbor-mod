@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "harbor",
+  "version": "${version}",
+  "name": "Harbor",
+  "description": "Raft \u00d7 Sea of Thieves \u2014 l'aventure navale modd\u00e9e par Studio Echelon.",
+  "authors": [
+    "Studio Echelon"
+  ],
+  "license": "ARR",
+  "icon": "assets/harbor/textures/gui/logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "gg.echelon.harbor.Harbor"
+    ],
+    "client": [
+      "gg.echelon.harbor.client.HarborClient",
+      "gg.echelon.harbor.client.HarborGunsClient"
+    ]
+  },
+  "mixins": [
+    "harbor.mixins.json",
+    {
+      "config": "harbor.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

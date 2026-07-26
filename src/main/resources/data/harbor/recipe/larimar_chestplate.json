@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "G G",
+  "GGG",
+  "GGG"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:larimar"
+  }
+ },
+ "result": {
+  "id": "harbor:larimar_chestplate"
+ }
+}

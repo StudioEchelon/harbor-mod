@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "GG",
+  "GS",
+  " S"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:rhodonite"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:rhodonite_axe"
+ }
+}

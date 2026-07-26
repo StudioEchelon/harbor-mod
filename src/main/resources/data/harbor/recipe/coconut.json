@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "minecraft:bamboo"
+  },
+  {
+   "item": "minecraft:bamboo"
+  },
+  {
+   "item": "minecraft:bamboo"
+  },
+  {
+   "item": "harbor:banana"
+  }
+ ],
+ "result": {
+  "id": "harbor:coconut"
+ }
+}

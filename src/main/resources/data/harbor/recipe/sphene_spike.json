@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "G G",
+  "GGG"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:sphene"
+  }
+ },
+ "result": {
+  "id": "harbor:sphene_spike",
+  "count": 4
+ }
+}

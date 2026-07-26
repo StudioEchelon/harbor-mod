@@ -1,0 +1,21 @@
+{
+  "description": {
+    "translate": "enchantment.harbor.poigne_kraken",
+    "color": "green"
+  },
+  "supported_items": "#minecraft:enchantable/vanishing",
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 1
+  },
+  "max_cost": {
+    "base": 60,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "any"
+  ]
+}

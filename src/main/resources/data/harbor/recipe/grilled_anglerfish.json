@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smelting",
+ "ingredient": {
+  "item": "harbor:raw_anglerfish"
+ },
+ "result": {
+  "id": "harbor:grilled_anglerfish"
+ },
+ "experience": 0.35,
+ "cookingtime": 200
+}

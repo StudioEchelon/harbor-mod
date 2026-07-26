@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:smelting",
+ "ingredient": {
+  "item": "harbor:raw_larimar"
+ },
+ "result": {
+  "id": "harbor:larimar"
+ },
+ "experience": 0.8,
+ "cookingtime": 200
+}

@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "harbor:block/stack_spawner_top",
+  "bottom": "harbor:block/stack_spawner_top",
+  "side": "harbor:block/stack_spawner_side"
+ }
+}

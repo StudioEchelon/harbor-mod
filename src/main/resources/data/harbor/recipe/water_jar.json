@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "C C",
+  "CWC",
+  " C "
+ ],
+ "key": {
+  "C": {
+   "item": "minecraft:clay_ball"
+  },
+  "W": {
+   "item": "minecraft:glass_bottle"
+  }
+ },
+ "result": {
+  "id": "harbor:water_jar"
+ }
+}

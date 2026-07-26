@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:iron_ingot" },
+  { "item": "minecraft:iron_ingot" },
+  { "item": "minecraft:gunpowder" }
+ ],
+ "result": { "id": "harbor:heavy_bullets", "count": 4 }
+}

@@ -1,0 +1,3 @@
+{"type": "minecraft:crafting_shapeless",
+ "ingredients": [{"item": "minecraft:sea_lantern"}, {"item": "minecraft:purple_dye"}],
+ "result": {"id": "harbor:lamp_purple", "count": 1}}

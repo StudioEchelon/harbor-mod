@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:malachite_block"
+  }
+ ],
+ "result": {
+  "id": "harbor:malachite",
+  "count": 9
+ }
+}

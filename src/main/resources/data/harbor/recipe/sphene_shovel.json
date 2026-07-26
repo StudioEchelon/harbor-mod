@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "G",
+  "S",
+  "S"
+ ],
+ "key": {
+  "G": {
+   "item": "harbor:sphene"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:sphene_shovel"
+ }
+}

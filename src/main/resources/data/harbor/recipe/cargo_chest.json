@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["BBB", "BCB", "BBB"],
+ "key": {"B": {"item": "minecraft:barrel"}, "C": {"item": "minecraft:chest"}},
+ "result": {"id": "harbor:cargo_chest", "count": 1}}

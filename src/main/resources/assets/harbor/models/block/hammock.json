@@ -1,0 +1,7 @@
+{
+ "parent": "minecraft:block/carpet",
+ "textures": {
+  "wool": "harbor:block/hammock",
+  "particle": "harbor:block/hammock"
+ }
+}

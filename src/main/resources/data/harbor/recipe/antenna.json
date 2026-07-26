@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": [" I ", " I ", "IRI"],
+ "key": {"I": {"item": "minecraft:iron_ingot"}, "R": {"item": "minecraft:redstone"}},
+ "result": {"id": "harbor:antenna", "count": 1}}

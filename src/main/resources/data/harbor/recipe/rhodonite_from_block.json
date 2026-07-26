@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:rhodonite_block"
+  }
+ ],
+ "result": {
+  "id": "harbor:rhodonite",
+  "count": 9
+ }
+}

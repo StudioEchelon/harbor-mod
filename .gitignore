@@ -1,0 +1,28 @@
+# ── Gradle / build ─────────────────────────────────────────────
+build/
+.gradle/
+out/
+*.class
+
+# ── Client & serveur de dev (Loom) ─────────────────────────────
+# Contient les mondes de test, les logs, les options locales et
+# servers.dat : lourd, personnel, et régénéré automatiquement.
+run/
+
+# ── Secrets ────────────────────────────────────────────────────
+# Aucun identifiant dans ce dépôt. Les accès (IP, mots de passe,
+# UUID Pterodactyl) restent en local — voir le dossier de passation.
+ACCES-PRIVE.md
+*.env
+*.key
+*.pem
+id_ed25519*
+id_rsa*
+
+# ── OS / éditeurs ──────────────────────────────────────────────
+.DS_Store
+.idea/
+*.iml
+.vscode/
+__pycache__/
+*.pyc

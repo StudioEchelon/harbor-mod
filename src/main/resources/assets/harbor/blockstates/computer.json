@@ -1,0 +1,6 @@
+{"variants": {
+  "facing=north": {"model": "harbor:block/computer"},
+  "facing=south": {"model": "harbor:block/computer", "y": 180},
+  "facing=west": {"model": "harbor:block/computer", "y": 270},
+  "facing=east": {"model": "harbor:block/computer", "y": 90}
+}}

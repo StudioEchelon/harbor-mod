@@ -1,0 +1,3 @@
+{"type": "minecraft:crafting_shapeless",
+ "ingredients": [{"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:torch"}, {"item": "minecraft:orange_dye"}],
+ "result": {"id": "harbor:torch_orange", "count": 4}}

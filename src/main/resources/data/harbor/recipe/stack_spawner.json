@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "IEI",
+  "ECE",
+  "IEI"
+ ],
+ "key": {
+  "I": { "item": "minecraft:iron_bars" },
+  "E": { "item": "harbor:echelonium" },
+  "C": { "item": "minecraft:spawner" }
+ },
+ "result": { "id": "harbor:stack_spawner" }
+}

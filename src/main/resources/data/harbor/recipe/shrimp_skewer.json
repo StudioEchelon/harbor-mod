@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "F",
+  "F",
+  "S"
+ ],
+ "key": {
+  "F": {
+   "item": "harbor:raw_lanternfish"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  }
+ },
+ "result": {
+  "id": "harbor:shrimp_skewer"
+ }
+}

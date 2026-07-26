@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "XXX",
+  "X X"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:lantern_scale"
+  }
+ },
+ "result": {
+  "id": "harbor:lanternscale_helmet",
+  "count": 1
+ }
+}

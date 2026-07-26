@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "XXX",
+  "X X"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:abyss_bone"
+  }
+ },
+ "result": {
+  "id": "harbor:abyssbone_helmet",
+  "count": 1
+ }
+}

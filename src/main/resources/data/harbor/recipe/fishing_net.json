@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["ISI", "SIS", "ISI"],
+ "key": {"I": {"item": "minecraft:string"}, "S": {"item": "minecraft:stick"}},
+ "result": {"id": "harbor:fishing_net", "count": 2}}

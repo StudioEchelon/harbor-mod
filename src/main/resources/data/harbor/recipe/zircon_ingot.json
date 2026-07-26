@@ -1,0 +1,21 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:echelonium"
+  },
+  {
+   "item": "harbor:echelonium"
+  },
+  {
+   "item": "minecraft:prismarine_crystals"
+  },
+  {
+   "item": "minecraft:prismarine_crystals"
+  }
+ ],
+ "result": {
+  "id": "harbor:zircon_ingot",
+  "count": 2
+ }
+}

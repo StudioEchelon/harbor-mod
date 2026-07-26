@@ -1,0 +1,11 @@
+{
+  "ui.folder_open": { "category": "master", "sounds": ["harbor:ui/folder_open"] },
+  "ui.tab_switch":  { "category": "master", "sounds": ["harbor:ui/tab_switch"] },
+  "ui.click":       { "category": "master", "sounds": ["harbor:ui/click"] },
+  "ui.select":      { "category": "master", "sounds": ["harbor:ui/select"] },
+  "ui.reward":      { "category": "master", "sounds": ["harbor:ui/reward"] },
+  "voice.join":     { "category": "master", "sounds": ["harbor:voice/join"] },
+  "voice.leave":    { "category": "master", "sounds": ["harbor:voice/leave"] },
+  "voice.mic_on":   { "category": "master", "sounds": ["harbor:voice/mic_on"] },
+  "voice.mic_off":  { "category": "master", "sounds": ["harbor:voice/mic_off"] }
+}

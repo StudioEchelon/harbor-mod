@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "harbor:block/offshore_rig_top",
+  "bottom": "harbor:block/offshore_rig_bottom",
+  "side": "harbor:block/offshore_rig_side"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:dried_seaweed"
+  },
+  {
+   "item": "harbor:raw_lanternfish"
+  },
+  {
+   "item": "minecraft:sugar"
+  }
+ ],
+ "result": {
+  "id": "harbor:sushi"
+ }
+}

@@ -1,0 +1,5 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["III", "GRG", "IPI"],
+ "key": {"I": {"item": "minecraft:iron_ingot"}, "G": {"item": "minecraft:glass_pane"},
+         "R": {"item": "minecraft:redstone"}, "P": {"item": "minecraft:oak_planks"}},
+ "result": {"id": "harbor:computer", "count": 1}}

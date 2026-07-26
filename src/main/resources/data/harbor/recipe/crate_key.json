@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["GDG", "GTG", "GZG"],
+ "key": {"G": {"item": "minecraft:gold_block"}, "D": {"item": "minecraft:diamond"}, "T": {"item": "harbor:golden_treasure"}, "Z": {"item": "harbor:zircon_ingot"}},
+ "result": {"id": "harbor:crate_key", "count": 1}}

@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["P P", "PDP", "PPP"],
+ "key": {"P": {"item": "minecraft:oak_planks"}, "D": {"item": "minecraft:dirt"}},
+ "result": {"id": "harbor:sea_planter", "count": 1}}

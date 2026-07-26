@@ -1,0 +1,8 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["PGP", "GSG", "PPP"],
+ "key": {
+  "P": {"item": "minecraft:oak_planks"},
+  "G": {"item": "minecraft:glass"},
+  "S": {"item": "minecraft:string"}
+ },
+ "result": {"id": "harbor:vivier", "count": 1}}

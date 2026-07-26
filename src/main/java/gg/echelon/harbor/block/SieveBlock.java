@@ -1,0 +1,61 @@
+package gg.echelon.harbor.block;
+
+import com.mojang.serialization.MapCodec;
+import gg.echelon.harbor.HarborExNihilo;
+import gg.echelon.harbor.HarborMachines;
+import net.minecraft.block.BlockRenderType;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.BlockWithEntity;
+import net.minecraft.block.ShapeContext;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.BlockEntityTicker;
+import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.world.World;
+
+/** TAMIS : clic droit → interface (matériau à gauche, récolte en dessous). */
+public class SieveBlock extends BlockWithEntity {
+
+    public static final MapCodec<SieveBlock> CODEC = createCodec(SieveBlock::new);
+    private static final VoxelShape SHAPE = createCuboidShape(0, 0, 0, 16, 12, 16);
+
+    public SieveBlock(Settings settings) { super(settings); }
+
+    @Override protected MapCodec<? extends BlockWithEntity> getCodec() { return CODEC; }
+    @Override protected BlockRenderType getRenderType(BlockState state) { return BlockRenderType.MODEL; }
+
+    @Override
+    protected VoxelShape getOutlineShape(BlockState state, net.minecraft.world.BlockView world,
+                                         BlockPos pos, ShapeContext context) {
+        return SHAPE;
+    }
+
+    @Override
+    public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+        return new SieveBlockEntity(pos, state);
+    }
+
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(World world, BlockState state,
+                                                                  BlockEntityType<T> type) {
+        return type == HarborExNihilo.SIEVE_BE && !world.isClient
+                ? (w, p, s, be) -> SieveBlockEntity.tick(w, p, s, (SieveBlockEntity) be)
+                : null;
+    }
+
+    @Override
+    protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player,
+                                 BlockHitResult hit) {
+        return HarborMachines.open(world, pos, player);
+    }
+
+    @Override
+    protected void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState newState, boolean moved) {
+        HarborMachines.scatter(state, world, pos, newState);
+        super.onStateReplaced(state, world, pos, newState, moved);
+    }
+}

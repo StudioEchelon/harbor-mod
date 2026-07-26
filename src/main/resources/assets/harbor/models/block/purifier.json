@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "harbor:block/purifier_top",
+  "bottom": "harbor:block/purifier_side",
+  "side": "harbor:block/purifier_side"
+ }
+}

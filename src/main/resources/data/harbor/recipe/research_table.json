@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "pattern": ["BEB", "PPP", "P P"],
+ "key": {
+  "B": {"item": "minecraft:book"},
+  "E": {"item": "minecraft:emerald"},
+  "P": {"item": "minecraft:oak_planks"}
+ },
+ "result": {"id": "harbor:research_table", "count": 1}
+}

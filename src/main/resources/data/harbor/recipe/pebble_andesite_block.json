@@ -1,0 +1,15 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "PP",
+  "PP"
+ ],
+ "key": {
+  "P": {
+   "item": "harbor:pebble_andesite"
+  }
+ },
+ "result": {
+  "id": "minecraft:andesite"
+ }
+}

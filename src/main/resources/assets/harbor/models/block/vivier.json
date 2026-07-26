@@ -1,0 +1,20 @@
+{
+ "textures": {
+  "particle": "minecraft:block/glass",
+  "glass": "minecraft:block/glass",
+  "frame": "harbor:block/planter_side",
+  "base": "harbor:block/planter_top"
+ },
+ "elements": [
+  {"from": [0, 0, 0], "to": [16, 3, 16],
+   "faces": {
+    "up": {"texture": "#base"}, "down": {"texture": "#base"},
+    "north": {"texture": "#frame"}, "south": {"texture": "#frame"},
+    "east": {"texture": "#frame"}, "west": {"texture": "#frame"}}},
+  {"from": [1, 3, 1], "to": [15, 12, 15],
+   "faces": {
+    "up": {"texture": "#glass"}, "down": {"texture": "#glass"},
+    "north": {"texture": "#glass"}, "south": {"texture": "#glass"},
+    "east": {"texture": "#glass"}, "west": {"texture": "#glass"}}}
+ ]
+}

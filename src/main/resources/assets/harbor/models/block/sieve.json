@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "harbor:block/sieve_top",
+  "bottom": "harbor:block/sieve_side",
+  "side": "harbor:block/sieve_side"
+ }
+}

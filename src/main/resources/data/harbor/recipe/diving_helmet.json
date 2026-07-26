@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["CCC", "CGC"],
+ "key": {"C": {"item": "minecraft:copper_ingot"}, "G": {"item": "minecraft:glass"}},
+ "result": {"id": "harbor:diving_helmet", "count": 1}}

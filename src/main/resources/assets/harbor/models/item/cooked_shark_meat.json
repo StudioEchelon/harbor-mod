@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:item/generated",
+ "textures": {
+  "layer0": "harbor:item/cooked_shark_meat"
+ }
+}

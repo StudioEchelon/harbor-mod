@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["P P", "LLL", "P P"],
+ "key": {"P": {"item": "minecraft:pufferfish"}, "L": {"item": "minecraft:leather"}},
+ "result": {"id": "harbor:float_vest", "count": 1}}

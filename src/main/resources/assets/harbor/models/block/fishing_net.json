@@ -1,0 +1,7 @@
+{"textures": {"particle": "harbor:block/net", "net": "harbor:block/net"},
+ "elements": [
+  {"from": [0, 0, 0], "to": [16, 1, 16],
+   "faces": {"up": {"texture": "#net"}, "down": {"texture": "#net"},
+             "north": {"texture": "#net"}, "south": {"texture": "#net"},
+             "east": {"texture": "#net"}, "west": {"texture": "#net"}}}
+ ]}

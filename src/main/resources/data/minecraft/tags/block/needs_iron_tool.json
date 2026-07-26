@@ -1,0 +1,15 @@
+{
+ "replace": false,
+ "values": [
+  "harbor:larimar_ore",
+  "harbor:larimar_block",
+  "harbor:rhodonite_ore",
+  "harbor:rhodonite_block",
+  "harbor:malachite_ore",
+  "harbor:malachite_block",
+  "harbor:amber_ore",
+  "harbor:amber_block",
+  "harbor:sphene_ore",
+  "harbor:sphene_block"
+ ]
+}

@@ -1,0 +1,396 @@
+package gg.echelon.harbor;
+
+import gg.echelon.harbor.game.Portals;
+import gg.echelon.harbor.network.PortalSyncPayload;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class Harbor implements ModInitializer {
+
+    public static final String MOD_ID = "harbor";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SharkEntity> SHARK =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "shark"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SharkEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.5f, 0.95f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.KrakenEntity> KRAKEN =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "kraken"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.KrakenEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(9f, 13f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.RumBottleEntity> RUM_BOTTLE_ENTITY =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "rum_bottle"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.RumBottleEntity>create(
+                            gg.echelon.harbor.entity.RumBottleEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.25f, 0.25f).build());
+
+    /** crochet lancé du hook de raft (tir chargé + corde). */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.HookProjectileEntity> HOOK_PROJECTILE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "hook_projectile"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.HookProjectileEntity>create(
+                            gg.echelon.harbor.entity.HookProjectileEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.30f, 0.30f).build());
+
+    /** tombe-baril flottante (mort en pleine mer) : bobe sur la houle, porte le loot. */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.GraveEntity> GRAVE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "grave"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.GraveEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.9f, 0.9f)
+                            .maxTrackingRange(12).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.DriftEntity> DRIFT =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "drift"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.DriftEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.95f, 0.8f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SeaCreeperEntity> SEA_CREEPER =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "sea_creeper"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SeaCreeperEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.6f, 1.7f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SeaArcherEntity> SEA_ARCHER =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "sea_archer"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SeaArcherEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.6f, 1.99f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SeaEndermanEntity> SEA_ENDERMAN =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "sea_enderman"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SeaEndermanEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.6f, 2.9f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.LanternfishEntity> LANTERNFISH =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "lanternfish"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.LanternfishEntity::new,
+                            net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.5f, 0.3f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.AbyssAnglerEntity> ABYSS_ANGLER =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "abyss_angler"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.AbyssAnglerEntity::new,
+                            net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.9f, 0.6f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.CannonballEntity> CANNONBALL =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "cannonball"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.CannonballEntity>create(
+                            gg.echelon.harbor.entity.CannonballEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.3f, 0.3f).build());
+
+    /** noix de coco lancée : petit projectile lourd qui éclate. */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.CoconutEntity> COCONUT_PROJECTILE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "coconut"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.CoconutEntity>create(
+                            gg.echelon.harbor.entity.CoconutEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.25f, 0.25f)
+                            .maxTrackingRange(4).trackingTickInterval(10).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.MineEntity> MINE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "mine"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.MineEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.0f, 1.0f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.RaftEntity> RAFT =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "raft"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.RaftEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.5f, 1.0f)
+                            .maxTrackingRange(12).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.CaptainEntity> CAPTAIN =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "captain"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.CaptainEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.9f, 2.7f).build());
+
+    /** FAUX JOUEUR (bot) : mêmes dimensions qu'un joueur, rendu comme un joueur. */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.BotEntity> BOT =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "bot"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.BotEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.6f, 1.8f)
+                            .maxTrackingRange(48).build());
+
+    /** re-synchronise la structure d'un raft à tous ceux qui le voient. */
+    public static void broadcastRaft(gg.echelon.harbor.entity.RaftEntity raft) {
+        var payload = gg.echelon.harbor.network.RaftDataPayload.of(raft);
+        for (var pl : net.fabricmc.fabric.api.networking.v1.PlayerLookup.tracking(raft)) {
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(pl, payload);
+        }
+    }
+
+    @Override
+    public void onInitialize() {
+        HarborSounds.init();
+        gg.echelon.harbor.game.SeaFloorRelief.init();   // relief du fond en tâche de fond (gen flat instantanée)
+        gg.echelon.harbor.game.Waila.init();            // réponses au HUD d'identification (bloc visé)
+        PayloadTypeRegistry.playS2C().register(PortalSyncPayload.ID, PortalSyncPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.RaftCrewPayload.ID,
+                gg.echelon.harbor.network.RaftCrewPayload.CODEC);
+        // aperçu 3D du radeau dans l'écran /raft (S2C : structure, C2S : refresh)
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.RaftPreviewPayload.ID,
+                gg.echelon.harbor.network.RaftPreviewPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.RaftPreviewRequestPayload.ID,
+                gg.echelon.harbor.network.RaftPreviewRequestPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.OceanEventPayload.ID,
+                gg.echelon.harbor.network.OceanEventPayload.CODEC);
+        gg.echelon.harbor.game.OceanEvents.init();
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.LightningPayload.ID,
+                gg.echelon.harbor.network.LightningPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WeatherPayload.ID,
+                gg.echelon.harbor.network.WeatherPayload.CODEC);
+        gg.echelon.harbor.game.Weather.init();
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.NightPayload.ID,
+                gg.echelon.harbor.network.NightPayload.CODEC);
+        gg.echelon.harbor.game.Nights.init();   // 4 états de nuit tirés au crépuscule
+        gg.echelon.harbor.HarborSubmarine.init();
+        HarborRaiders.init();   // mouettes + poissons gloutons (pilleurs de cultures)
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.BossWavePayload.ID,
+                gg.echelon.harbor.network.BossWavePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.SeaEventPayload.ID,
+                gg.echelon.harbor.network.SeaEventPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.FireZonePayload.ID,
+                gg.echelon.harbor.network.FireZonePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.FirePayload.ID,
+                gg.echelon.harbor.network.FirePayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                gg.echelon.harbor.network.FirePayload.ID, (payload, context) ->
+                        context.server().execute(() -> {
+                            var pl = context.player();
+                            if (pl.getMainHandStack().getItem() instanceof gg.echelon.harbor.item.PirateGunItem gun) {
+                                gun.fire(pl.getServerWorld(), pl, payload.ads());
+                            }
+                        }));
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.ReloadPayload.ID,
+                gg.echelon.harbor.network.ReloadPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                gg.echelon.harbor.network.ReloadPayload.ID, (payload, context) ->
+                        context.server().execute(() -> {
+                            var pl = context.player();
+                            if (pl.getMainHandStack().getItem() instanceof gg.echelon.harbor.item.PirateGunItem gun) {
+                                gun.reload(pl.getServerWorld(), pl);
+                            }
+                        }));
+        gg.echelon.harbor.game.SeaEvents.init();
+        gg.echelon.harbor.game.Rafts.init();
+        gg.echelon.harbor.game.RaftPreview.init();   // aperçu 3D vivant de /raft
+        gg.echelon.harbor.game.FireZones.init();
+        gg.echelon.harbor.game.Sail.init();
+        gg.echelon.harbor.game.BlockSail.init();
+        gg.echelon.harbor.game.Coconuts.init();     // noix de coco dans les palmes
+        gg.echelon.harbor.game.Islands.init();
+        gg.echelon.harbor.game.OceanStructures.init();
+        gg.echelon.harbor.game.Perf.init();
+        gg.echelon.harbor.game.Clans.init();
+        gg.echelon.harbor.game.Chat.init();
+        gg.echelon.harbor.game.ClanEvents.init();
+        gg.echelon.harbor.game.Wrecks.init();
+        gg.echelon.harbor.game.Ranks.init();
+        gg.echelon.harbor.game.perms.Perms.init();   // système de permissions (grades, nœuds, temporaires)
+        gg.echelon.harbor.game.TabList.init();   // sync rang/clan/TPS pour la tablist Harbor
+        gg.echelon.harbor.game.Bots.init();      // faux joueurs (animation d'ambiance) — après TabList
+        gg.echelon.harbor.game.BottleXp.init();
+        gg.echelon.harbor.game.Echelonium.init();
+        gg.echelon.harbor.game.DungeonStats.init();
+        gg.echelon.harbor.game.WaterPlacing.init();
+        gg.echelon.harbor.game.FloorOres.init();
+        gg.echelon.harbor.game.SeaFloorDecor.init();   // décor de fond (kelp/coraux/canyons/balises) budgété — après FloorOres
+        gg.echelon.harbor.game.VoiceRelay.init();
+        gg.echelon.harbor.game.Emotes.init();
+        gg.echelon.harbor.game.Cosmetics.init();   // cosmétiques (chapeaux/capes/effets radeau)
+        gg.echelon.harbor.game.Zircon.init();
+        gg.echelon.harbor.game.Offshore.init();
+        gg.echelon.harbor.game.Thirst.init();
+        gg.echelon.harbor.game.VoiceRooms.init();
+        gg.echelon.harbor.game.EmeraldEnchants.init();   // enchantements Émeraude (effets serveur)
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.EcheloniumDataPayload.ID,
+                gg.echelon.harbor.network.EcheloniumDataPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.DungeonDataPayload.ID,
+                gg.echelon.harbor.network.DungeonDataPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.MarketDataPayload.ID,
+                gg.echelon.harbor.network.MarketDataPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.MarketActionPayload.ID,
+                gg.echelon.harbor.network.MarketActionPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                gg.echelon.harbor.network.MarketActionPayload.ID, (payload, context) ->
+                        context.server().execute(() ->
+                                gg.echelon.harbor.game.Market.action(context.player(), payload.op(), payload.a())));
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.RaftDataPayload.ID,
+                gg.echelon.harbor.network.RaftDataPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.SortPayload.ID,
+                gg.echelon.harbor.network.SortPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                gg.echelon.harbor.network.SortPayload.ID, (payload, context) ->
+                        context.server().execute(() ->
+                                gg.echelon.harbor.game.InventorySorter.handle(context.player(), payload.target())));
+        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.RaftEditPayload.ID,
+                gg.echelon.harbor.network.RaftEditPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                gg.echelon.harbor.network.RaftEditPayload.ID, (payload, context) ->
+                        context.server().execute(() -> {
+                            var pl = context.player();
+                            var e = pl.getServerWorld().getEntityById(payload.entityId());
+                            if (!(e instanceof gg.echelon.harbor.entity.RaftEntity raft)) return;
+                            if (raft.squaredDistanceTo(pl) > 80 * 80) return;
+                            if (payload.action() == 2) {
+                                // prendre la barre du gouvernail virtuel
+                                if (!pl.hasVehicle()) pl.startRiding(raft);
+                                return;
+                            }
+                            if (payload.action() == 3) {
+                                // interagir : coffre/planteur virtuel (NBT embarqué)
+                                raft.interactVirtual(pl, payload.local());
+                                return;
+                            }
+                            if (payload.action() == 0) {
+                                // POSE : il faut un bloc en main
+                                var stack = pl.getMainHandStack();
+                                if (!(stack.getItem() instanceof net.minecraft.item.BlockItem bi)) return;
+                                if (raft.placeVirtual(payload.local(), bi.getBlock().getDefaultState())) {
+                                    if (!pl.getAbilities().creativeMode) stack.decrement(1);
+                                    pl.getServerWorld().playSound(null, pl.getBlockPos(),
+                                            net.minecraft.sound.SoundEvents.BLOCK_WOOD_PLACE,
+                                            net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1f);
+                                    broadcastRaft(raft);
+                                }
+                            } else {
+                                var st = raft.breakVirtual(payload.local());
+                                if (st != null) {
+                                    if (!pl.getAbilities().creativeMode) {
+                                        pl.getServerWorld().spawnEntity(new net.minecraft.entity.ItemEntity(
+                                                pl.getServerWorld(), raft.getX(), raft.getY() + 1.5, raft.getZ(),
+                                                new net.minecraft.item.ItemStack(st.getBlock())));
+                                    }
+                                    pl.getServerWorld().playSound(null, pl.getBlockPos(),
+                                            net.minecraft.sound.SoundEvents.BLOCK_WOOD_BREAK,
+                                            net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1f);
+                                    broadcastRaft(raft);
+                                }
+                            }
+                        }));
+        // structure du raft envoyée à chaque joueur qui commence à voir l'entité
+        net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents.START_TRACKING.register((entity, player) -> {
+            if (entity instanceof gg.echelon.harbor.entity.RaftEntity raft) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
+                        gg.echelon.harbor.network.RaftDataPayload.of(raft));
+            }
+        });
+        gg.echelon.harbor.game.StackMobs.init();   // empilement de mobs de spawner custom (perf)
+        HarborBlocks.init();
+        HarborExNihilo.init();      // tamis/marteaux/creusets/compost (Ex Nihilo marin)
+        HarborRaftItems.init();     // les emblématiques de Raft (grill, hamac, sac…)
+        gg.echelon.harbor.game.BuildTool.init();   // outil de build staff (WorldEdit natif async)
+        HarborFoods.init();         // la table du marin (poissons, soupes, festins)
+        HarborRanch.init();         // PHASE 1 « ranch qui paie » : plorts/bocal/aquarium/vivier — APRÈS les foods, AVANT le marché
+        gg.echelon.harbor.game.Diet.init();   // régime du marin (vitamines/scorbut + variété) — après les foods
+
+        // ── COMBAT DE MÊLÉE : 5 armes à moveset + feel d'impact (PvP 1.7) ──
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.MeleeHitPayload.ID,
+                gg.echelon.harbor.network.MeleeHitPayload.CODEC);
+        gg.echelon.harbor.game.HarborWeapons.init();   // longsword / rapier / dague / battleaxe / lance
+        gg.echelon.harbor.game.MeleeCombat.init();      // interception des coups + feedback
+
+        HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
+        HarborOreEffects.init();    // bonus de set des armures gemmes
+        HarborArmor.init();         // 10 sets d'armure de mer + combinaison de plongée
+        HarborLights.init();   // torches/lampes/lumières colorées (aura côté client)
+        HarborChests.init();   // coffres progressifs (soute / cale / armateur) + coffres-minerais
+        gg.echelon.harbor.game.HarborLadders.init();   // échelles rapides fer/or/diamant
+        HarborSpikes.init();   // spikes minerais (dégâts croissants)
+        HarborHub.init();      // boussole hub verrouillée slot 9 → écran de raccourcis
+        HarborMachines.init();  // écran générique des machines à clic droit (grill, tamis, creuset…)
+        gg.echelon.harbor.game.Market.init();   // après les items (catalogue)
+        gg.echelon.harbor.game.Crates.init();   // crates à clé (roulette)
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                CAPTAIN, gg.echelon.harbor.entity.CaptainEntity.createCaptainAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                BOT, gg.echelon.harbor.entity.BotEntity.createBotAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SHARK, gg.echelon.harbor.entity.SharkEntity.createSharkAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SEA_CREEPER, net.minecraft.entity.mob.CreeperEntity.createCreeperAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SEA_ARCHER, net.minecraft.entity.mob.AbstractSkeletonEntity.createAbstractSkeletonAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SEA_ENDERMAN, net.minecraft.entity.mob.EndermanEntity.createEndermanAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                KRAKEN, gg.echelon.harbor.entity.KrakenEntity.createKrakenAttributes());
+        // poissons des profondeurs : attributs + règles de spawn (que en eau profonde)
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                LANTERNFISH, net.minecraft.entity.passive.FishEntity.createFishAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                ABYSS_ANGLER, net.minecraft.entity.passive.FishEntity.createFishAttributes());
+        net.minecraft.entity.SpawnRestriction.register(LANTERNFISH,
+                net.minecraft.entity.SpawnLocationTypes.IN_WATER,
+                net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+                gg.echelon.harbor.entity.LanternfishEntity::canSpawnDeep);
+        net.minecraft.entity.SpawnRestriction.register(ABYSS_ANGLER,
+                net.minecraft.entity.SpawnLocationTypes.IN_WATER,
+                net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+                gg.echelon.harbor.entity.AbyssAnglerEntity::canSpawnVeryDeep);
+        Portals.init();
+        gg.echelon.harbor.game.Dungeons.init();
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.VoteDataPayload.ID,
+                gg.echelon.harbor.network.VoteDataPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.ThanksPayload.ID,
+                gg.echelon.harbor.network.ThanksPayload.CODEC);
+        gg.echelon.harbor.game.Votes.init();
+        gg.echelon.harbor.game.Spawn.init();   // après Portals : la plateforme donjons pose ses portails
+        gg.echelon.harbor.game.Logbook.init();     // journal de bord : objectifs, stats, récompense du jour
+        gg.echelon.harbor.game.WikiCommands.init(); // wiki/guide in-game (/wiki, /guide, /aide) → WikiScreen
+        gg.echelon.harbor.game.Anchorage.init();   // port d'attache (/ancre)
+        gg.echelon.harbor.game.Cargo.init();       // PHASE 3 : cargo lourd (AVANT Graves : détache le cargo en épave publique en premier)
+        gg.echelon.harbor.game.Graves.init();      // tombe-baril + faisceau waypoint (AVANT Salvage : capte le loot en premier)
+        gg.echelon.harbor.game.Salvage.init();     // épave personnelle après un naufrage
+        gg.echelon.harbor.game.Moderation.init();  // outils d'équipage (/annonce, /gel, /discret)
+        gg.echelon.harbor.game.AutoMod.init();     // auto-modération du chat (branchée sur Moderation)
+        gg.echelon.harbor.game.Notices.init();     // relais des toasts SDF « moddés »
+        gg.echelon.harbor.game.Homes.init();       // domiciles multi-points (/sethome, /home…)
+        gg.echelon.harbor.game.Teleports.init();   // /tpa cross-dimension + /back, /rtp, /tp op
+        gg.echelon.harbor.game.Essentials.init();  // /afk, /near, /playtime, /seen + utilitaires op
+        // ── parité EssentialsX : le reste des commandes serveur ──
+        gg.echelon.harbor.game.Social.init();       // /list, /whois, /msgtoggle, /ignore, /unignore
+        gg.echelon.harbor.game.Nicks.init();         // /nick, /realname (cosmétique, rang élevé)
+        gg.echelon.harbor.game.Warps.init();         // /setwarp, /delwarp, /warps, /warp <nom>
+        gg.echelon.harbor.game.Kits.init();          // /kit, /kits (cooldown persisté)
+        gg.echelon.harbor.game.ItemCommands.init();  // /give, /i, /more, /repair, /enchant, /hat, /ci
+        gg.echelon.harbor.game.WorldCommands.init(); // /time, /day, /night, /weather, /sun, /ptime, /pweather
+        gg.echelon.harbor.game.MoveCommands.init();  // /speed
+        gg.echelon.harbor.game.CoinZ.init();          // monnaie de référence (solde persistant par UUID) + /coinz
+        gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
+        gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
+        gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
+        gg.echelon.harbor.game.BattlePass.init();     // /battlepass (3 rangées, paliers, achats CoinZ)
+        gg.echelon.harbor.game.Voyages.init();        // PHASE 2 : registre des voyages/contrats (/voyages, /carte) — après CoinZ/BattlePass/Wrecks
+        // ── PHASE 4 : MER PARTAGÉE & WORLD EVENTS (opt-in) ──
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WorldEventPayload.ID,
+                gg.echelon.harbor.network.WorldEventPayload.CODEC);
+        gg.echelon.harbor.game.Expedition.init();     // mer partagée harbor:ocean + skiff + garde PvP opt-in
+        gg.echelon.harbor.game.WorldEvents.init();     // Fort Hanté / Navire Fantôme / Kraken à l'horizon
+        gg.echelon.harbor.game.Economy.init();        // /balance, /pay, /baltop (branchés sur CoinZ)
+        // ── PHASE 5 : ENDGAME & PRESTIGE (le haut de la courbe) ──
+        gg.echelon.harbor.game.Research.init();       // arbre de recherche data-driven (PR + 5 branches-métier) + /recherche
+        gg.echelon.harbor.game.Prestige.init();       // Grand Départ (prestige, bonus permanents, anti-wipe) + /granddepart /prestige
+        gg.echelon.harbor.game.Bestiary.init();       // bestiaire des espèces + récompenses de complétion + /bestiaire
+        gg.echelon.harbor.game.Leaderboards.init();   // classements agrégés + /classements
+        gg.echelon.harbor.game.Exchange.init();       // bourse CoinZ↔émeraude↔PR (plafonds/jour) + /bourse
+        gg.echelon.harbor.game.ScoreboardHud.init();  // scoreboard HUD custom (état live joueur) — après CoinZ/Research/Voyages/Reputation
+        gg.echelon.harbor.game.MiscCommands.init();  // /suicide, /ping, /top, /jump, /ext, /wb, /ec, /anvil…
+        LOGGER.info("Harbor — cap sur l'horizon. ⚓");
+    }
+}

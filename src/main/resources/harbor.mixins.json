@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "gg.echelon.harbor.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AnvilEmeraldBookMixin",
+    "EntityRaftCollisionMixin",
+    "LivingEntityClimbMixin",
+    "LivingEntityEatMixin",
+    "PlayerAttackCooldownMixin",
+    "PlayerListS2CPacketAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

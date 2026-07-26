@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["III", "ICI", "III"],
+ "key": {"I": {"item": "minecraft:iron_ingot"}, "C": {"item": "harbor:cargo_chest"}},
+ "result": {"id": "harbor:hold_chest", "count": 1}}

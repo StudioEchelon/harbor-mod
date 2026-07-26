@@ -1,0 +1,25 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "III",
+  "IGP",
+  "WWW"
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "G": {
+   "item": "minecraft:gunpowder"
+  },
+  "P": {
+   "item": "minecraft:oak_planks"
+  },
+  "W": {
+   "item": "minecraft:oak_planks"
+  }
+ },
+ "result": {
+  "id": "harbor:cannon"
+ }
+}

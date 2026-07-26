@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "X X",
+  "XXX",
+  "XXX"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:sunken_bronze"
+  }
+ },
+ "result": {
+  "id": "harbor:bronze_chestplate",
+  "count": 1
+ }
+}

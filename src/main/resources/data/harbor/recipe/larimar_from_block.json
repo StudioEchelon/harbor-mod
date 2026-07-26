@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {
+   "item": "harbor:larimar_block"
+  }
+ ],
+ "result": {
+  "id": "harbor:larimar",
+  "count": 9
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "X X",
+  "XXX",
+  "XXX"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:shark_leather"
+  }
+ },
+ "result": {
+  "id": "harbor:sharkskin_chestplate",
+  "count": 1
+ }
+}

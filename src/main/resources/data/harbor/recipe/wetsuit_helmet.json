@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "XXX",
+  "GXG"
+ ],
+ "key": {
+  "X": {
+   "item": "harbor:shark_leather"
+  },
+  "G": {
+   "item": "minecraft:glass"
+  }
+ },
+ "result": {
+  "id": "harbor:wetsuit_helmet",
+  "count": 1
+ }
+}

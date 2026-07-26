@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "level=0": {
+   "model": "harbor:block/wood_crucible_0"
+  },
+  "level=1": {
+   "model": "harbor:block/wood_crucible_1"
+  },
+  "level=2": {
+   "model": "harbor:block/wood_crucible_2"
+  },
+  "level=3": {
+   "model": "harbor:block/wood_crucible_3"
+  },
+  "level=4": {
+   "model": "harbor:block/wood_crucible_4"
+  }
+ }
+}

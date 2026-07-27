@@ -22,3 +22,22 @@ Refonte complète UI sur assets DA + systèmes de jeu. Tout compile, tout est su
 
 ## Prochaine action
 Validation visuelle en jeu par le patron (client lancé) : métiers, BP, armement labo, enclume, contrôles. Écrans restants sans asset : bestiaire, clans, leaderboards, ranks, cosmetics, voyages…
+
+---
+
+## CHANTIER PARALLÈLE : 12 mobs aquatiques (faune Harbor) — terminé côté pipeline
+- 3 entités NEUVES : `entity/HerbivoreSharkEntity.java` (requin végétarien), `entity/BullSharkEntity.java`
+  (requin taureau : charge téléphonée puis cooldown vulnérable), `entity/KrakenJuvenileEntity.java`
+  (tentacules qui tirent vers le fond). Les 9 autres (ChestTurtle, Jellyfish, SardineSchool, MantaRay,
+  HullCrab, PufferGlobe, Swordfish, Moray, Sirenid) existaient déjà (IA complète) mais n'étaient pas
+  enregistrées — fait maintenant.
+- `Harbor.java` : 12 EntityType + attributs + `HarborFaunaSpawner.init()` (ajouts uniquement, rien retiré).
+- `entity/HarborFaunaSpawner.java` (NEUF) : spawns naturels, caps locaux rayon 48, anti-spam requins
+  (max 3 SharkEntity+HerbivoreShark+BullShark confondus / 48 blocs).
+- 12 mesh JSON + 12 textures PNG placeholder (boîtes low-poly) sous `assets/harbor/mesh/` et
+  `assets/harbor/textures/entity/`. `client/render/SeaFaunaRenderer.java` (NEUF, générique) + 12
+  registrations dans `HarborClient.java`. Lang FR/EN ajoutés.
+- Build `./gradlew build -x test -q` OK. **Rendu visuel NON validé en jeu.**
+- Reste : `game/SeaEvents.java` (hors périmètre) ne connaît pas les 2 nouveaux requins pour son propre cap
+  (spawnShark ~L430, tick ambiant ~L404-417) — cap asymétrique à raccorder plus tard. Pas d'item "dent de
+  requin taureau" ni d'entrées Shop créées (Shop.java hors périmètre).

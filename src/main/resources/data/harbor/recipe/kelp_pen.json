@@ -1,0 +1,4 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["TTT", "TST", "TTT"],
+ "key": {"T": {"item": "minecraft:stick"}, "S": {"item": "minecraft:string"}},
+ "result": {"id": "harbor:kelp_pen", "count": 1}}

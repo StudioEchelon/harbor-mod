@@ -83,6 +83,15 @@ public class SeaPlanterBlock extends BlockWithEntity {
     }
 
     @Override
+    public void onPlaced(World world, BlockPos pos, BlockState state,
+                         net.minecraft.entity.LivingEntity placer, ItemStack stack) {
+        super.onPlaced(world, pos, state, placer, stack);
+        if (!world.isClient && placer instanceof net.minecraft.server.network.ServerPlayerEntity sp) {
+            gg.echelon.harbor.game.AquaFarmGuide.onAquaPlaced(sp);
+        }
+    }
+
+    @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
         if (world.isClient) return ActionResult.SUCCESS;
         if (!(world.getBlockEntity(pos) instanceof SeaPlanterBlockEntity be)) return ActionResult.PASS;

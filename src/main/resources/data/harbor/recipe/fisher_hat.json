@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " L ",
+  "LSL"
+ ],
+ "key": {
+  "L": { "item": "minecraft:leather" },
+  "S": { "item": "minecraft:string" }
+ },
+ "result": { "id": "harbor:fisher_hat" }
+}

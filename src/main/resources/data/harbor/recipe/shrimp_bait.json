@@ -1,0 +1,8 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:tropical_fish" },
+  { "item": "minecraft:string" }
+ ],
+ "result": { "id": "harbor:shrimp_bait", "count": 2 }
+}

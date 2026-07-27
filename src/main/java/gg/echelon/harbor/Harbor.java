@@ -92,6 +92,79 @@ public class Harbor implements ModInitializer {
                     net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.AbyssAnglerEntity::new,
                             net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.9f, 0.6f).build());
 
+    // ── 12 mobs aquatiques (faune Harbor) ──────────────────────────────
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.ChestTurtleEntity> CHEST_TURTLE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "chest_turtle"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.ChestTurtleEntity::new,
+                            net.minecraft.entity.SpawnGroup.CREATURE).dimensions(1.1f, 0.7f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.JellyfishEntity> JELLYFISH =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "jellyfish"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.JellyfishEntity::new,
+                            net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.6f, 0.9f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SardineSchoolEntity> SARDINE_SCHOOL =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "sardine_school"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SardineSchoolEntity::new,
+                            net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.9f, 0.5f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.MantaRayEntity> MANTA_RAY =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "manta_ray"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.MantaRayEntity::new,
+                            net.minecraft.entity.SpawnGroup.CREATURE).dimensions(1.8f, 0.4f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.HullCrabEntity> HULL_CRAB =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "hull_crab"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.HullCrabEntity::new,
+                            net.minecraft.entity.SpawnGroup.CREATURE).dimensions(0.8f, 0.5f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.PufferGlobeEntity> PUFFER_GLOBE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "puffer_globe"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.PufferGlobeEntity::new,
+                            net.minecraft.entity.SpawnGroup.WATER_AMBIENT).dimensions(0.5f, 0.5f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SwordfishEntity> SWORDFISH =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "swordfish"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SwordfishEntity::new,
+                            net.minecraft.entity.SpawnGroup.CREATURE).dimensions(1.0f, 0.5f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.MorayEntity> MORAY =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "moray"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.MorayEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.6f, 0.5f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.SirenidEntity> SIRENID =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "sirenid"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.SirenidEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.8f, 1.6f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.KrakenJuvenileEntity> KRAKEN_JUVENILE =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "kraken_juvenile"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.KrakenJuvenileEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(1.4f, 1.2f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.HerbivoreSharkEntity> HERBIVORE_SHARK =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "herbivore_shark"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.HerbivoreSharkEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.4f, 0.9f).build());
+
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.BullSharkEntity> BULL_SHARK =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "bull_shark"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.BullSharkEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.7f, 1.1f).build());
+
     public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.CannonballEntity> CANNONBALL =
             net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
                     net.minecraft.util.Identifier.of("harbor", "cannonball"),
@@ -250,6 +323,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ZirconWeapons.init();   // épée / longue / dague / katana zircon
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+        HarborAquaFarms.init();                         // verger flottant + bac à canne + parc à algues
+        HarborCrane.init();                             // grue de récupération (débris passifs)
 
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
         HarborOreEffects.init();    // bonus de set des armures gemmes
@@ -289,6 +364,33 @@ public class Harbor implements ModInitializer {
                 net.minecraft.entity.SpawnLocationTypes.IN_WATER,
                 net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
                 gg.echelon.harbor.entity.AbyssAnglerEntity::canSpawnVeryDeep);
+
+        // ── attributs des 12 mobs aquatiques ────────────────────────────
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                CHEST_TURTLE, gg.echelon.harbor.entity.ChestTurtleEntity.createTurtleAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                JELLYFISH, gg.echelon.harbor.entity.JellyfishEntity.createJellyfishAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SARDINE_SCHOOL, gg.echelon.harbor.entity.SardineSchoolEntity.createSardineAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                MANTA_RAY, gg.echelon.harbor.entity.MantaRayEntity.createMantaAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                HULL_CRAB, gg.echelon.harbor.entity.HullCrabEntity.createCrabAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                PUFFER_GLOBE, gg.echelon.harbor.entity.PufferGlobeEntity.createPufferAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SWORDFISH, gg.echelon.harbor.entity.SwordfishEntity.createSwordfishAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                MORAY, gg.echelon.harbor.entity.MorayEntity.createMorayAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                SIRENID, gg.echelon.harbor.entity.SirenidEntity.createSirenidAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                KRAKEN_JUVENILE, gg.echelon.harbor.entity.KrakenJuvenileEntity.createKrakenJuvenileAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                HERBIVORE_SHARK, gg.echelon.harbor.entity.HerbivoreSharkEntity.createHerbivoreSharkAttributes());
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                BULL_SHARK, gg.echelon.harbor.entity.BullSharkEntity.createBullSharkAttributes());
+        gg.echelon.harbor.entity.HarborFaunaSpawner.init();   // spawns naturels + caps locaux
         Portals.init();
         gg.echelon.harbor.game.Dungeons.init();
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.VoteDataPayload.ID,
@@ -307,6 +409,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.AutoMod.init();     // auto-modération du chat (branchée sur Moderation)
         gg.echelon.harbor.game.Notices.init();     // relais des toasts SDF « moddés »
         gg.echelon.harbor.game.FirstCatch.init();  // onboarding : caisse « premier butin » à ~18 s du join
+        gg.echelon.harbor.game.AquaFarmGuide.init();   // onboarding fermes aquatiques (nudges one-shot)
+        gg.echelon.harbor.game.PastureFlock.init();    // laine lente + anti-noyade des bêtes de pâturage
         gg.echelon.harbor.game.Achievements.init(); // arbre de 100 succès (8 branches)
         gg.echelon.harbor.game.Homes.init();       // domiciles multi-points (/sethome, /home…)
         gg.echelon.harbor.game.Teleports.init();   // /tpa cross-dimension + /back, /rtp, /tp op
@@ -324,6 +428,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.GoldCommands.init();   // /or (solde) + /or give|take|set (admin)
         gg.echelon.harbor.game.Jobs.init();           // MÉTIERS : 5 métiers, 50 niveaux, paliers d'Or/clés (/metiers) — après Gold
         gg.echelon.harbor.game.JobTools.init();       // OUTILS DE MÉTIER : 1 item signature par profession (niv. 15) — après Jobs
+        HarborFisher.init();                          // PÊCHE AVANCÉE : appâts, foëne, nasse, canne des abysses, trophées — après JobTools
         gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci

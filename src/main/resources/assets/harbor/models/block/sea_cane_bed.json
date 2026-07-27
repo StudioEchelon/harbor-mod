@@ -1,0 +1,17 @@
+{"textures": {"particle": "minecraft:block/spruce_planks",
+              "side": "minecraft:block/spruce_planks", "sand": "minecraft:block/sand",
+              "cane": "minecraft:block/bamboo_stalk"},
+ "elements": [
+  {"from": [0, 0, 0], "to": [16, 6, 16],
+   "faces": {"north": {"texture": "#side"}, "south": {"texture": "#side"}, "east": {"texture": "#side"},
+             "west": {"texture": "#side"}, "up": {"texture": "#sand"}, "down": {"texture": "#side"}}},
+  {"from": [3, 6, 4], "to": [5, 15, 6],
+   "faces": {"north": {"texture": "#cane"}, "south": {"texture": "#cane"}, "east": {"texture": "#cane"},
+             "west": {"texture": "#cane"}, "up": {"texture": "#cane"}}},
+  {"from": [10, 6, 9], "to": [12, 13, 11],
+   "faces": {"north": {"texture": "#cane"}, "south": {"texture": "#cane"}, "east": {"texture": "#cane"},
+             "west": {"texture": "#cane"}, "up": {"texture": "#cane"}}},
+  {"from": [6, 6, 11], "to": [8, 16, 13],
+   "faces": {"north": {"texture": "#cane"}, "south": {"texture": "#cane"}, "east": {"texture": "#cane"},
+             "west": {"texture": "#cane"}, "up": {"texture": "#cane"}}}
+ ]}

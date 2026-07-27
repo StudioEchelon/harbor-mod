@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["CBC", "IEI", "PPP"],
+ "key": {
+  "C": {"item": "minecraft:chain"},
+  "B": {"item": "minecraft:iron_block"},
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:echelonium"},
+  "P": {"item": "minecraft:dark_oak_planks"}
+ },
+ "result": {"id": "harbor:crane"}
+}

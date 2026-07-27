@@ -60,10 +60,14 @@ public final class RaftIslands {
     /** villages : cellule 32×32 chunks (512 b), élu dans le tiers central
      *  → espacement garanti ≥ ~400 b entre deux villages. */
     private static final int VILLAGE_CELL = 32;
+    /** pâturages flottants : cellule 7×7 chunks (112 b) à 30 % → nettement
+     *  plus rares que les petites îles rocheuses (4×4 à 60 %). */
+    private static final int PASTURE_CELL = 7;
 
     private static final float SMALL_CHANCE = 0.60f;
     private static final float LARGE_CHANCE = 0.75f;
     private static final float VILLAGE_CHANCE = 0.60f;
+    private static final float PASTURE_CHANCE = 0.30f;
 
     /** distances minimales au centre du monde (= raft du joueur, ~0,0).
      *  LARGE : 100 (et non 150) — la bordure démarre à 50×50 et grandit de
@@ -72,6 +76,7 @@ public final class RaftIslands {
     private static final int SMALL_MIN_DIST = 40;
     private static final int LARGE_MIN_DIST = 100;
     private static final int VILLAGE_MIN_DIST = 300;
+    private static final int PASTURE_MIN_DIST = 56;
 
     /** ÎLE DE DÉPART GARANTIE : une grande île forestière à ~{@value} blocs du
      *  raft (7 chunks : dans la view-distance dès la première connexion, donc
@@ -86,7 +91,7 @@ public final class RaftIslands {
     /** fond plat solide du superflat (dernier bloc solide = 343). */
     private static final int FLOOR_Y = 344;
 
-    private enum Kind { SMALL, LARGE, VILLAGE }
+    private enum Kind { SMALL, LARGE, VILLAGE, PASTURE }
 
     private record Pending(ServerWorld world, BlockPos center, Kind kind) {}
 
@@ -97,6 +102,7 @@ public final class RaftIslands {
         int idx = 0;
         BlockPos chest;
         BlockPos villagerAt;   // non-null → village : PNJ à spawner à la fin
+        BlockPos animalsAt;    // non-null → pâturage : bêtes à spawner à la fin
         long seed;
         Kind kind;
     }
@@ -118,9 +124,10 @@ public final class RaftIslands {
             if (!isRaftWorld(world)) return;
             ChunkPos cp = chunk.getPos();
             long seed = world.getSeed();
-            // priorité au plus rare : village > grande île > petite île
+            // priorité au plus rare : village > grande île > pâturage > petite île
             if (tryClaim(world, cp, seed, Kind.VILLAGE)) return;
             if (tryClaim(world, cp, seed, Kind.LARGE)) return;
+            if (tryClaim(world, cp, seed, Kind.PASTURE)) return;
             tryClaim(world, cp, seed, Kind.SMALL);
         });
         Perf.tick("iles-raft", srv -> {
@@ -166,7 +173,7 @@ public final class RaftIslands {
             for (var pl : w.getPlayers()) {
                 int px = (int) pl.getX(), pz = (int) pl.getZ();
                 for (Kind kind : Kind.values()) {
-                    int cellB = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; default -> VILLAGE_CELL; } * 16;
+                    int cellB = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; } * 16;
                     int c0x = Math.floorDiv(px - 224, cellB), c1x = Math.floorDiv(px + 224, cellB);
                     int c0z = Math.floorDiv(pz - 224, cellB), c1z = Math.floorDiv(pz + 224, cellB);
                     for (int cx = c0x; cx <= c1x; cx++) {
@@ -210,7 +217,7 @@ public final class RaftIslands {
         BlockPos center = new BlockPos(elect.getStartX() + 8, 0, elect.getStartZ() + 8);
         long seed = world.getSeed();
         if (!starter) {
-            int minDist = switch (kind) { case SMALL -> SMALL_MIN_DIST; case LARGE -> LARGE_MIN_DIST; default -> VILLAGE_MIN_DIST; };
+            int minDist = switch (kind) { case SMALL -> SMALL_MIN_DIST; case LARGE -> LARGE_MIN_DIST; case PASTURE -> PASTURE_MIN_DIST; default -> VILLAGE_MIN_DIST; };
             if (Math.hypot(center.getX(), center.getZ()) < minDist) return false;
             // pas de chevauchement : petite île hors des grandes/villages/île de
             // départ, grande île de grille hors des villages et de l'île de départ
@@ -219,6 +226,10 @@ public final class RaftIslands {
             if (kind == Kind.SMALL && (near(seed, center, Kind.LARGE, 44)
                     || near(seed, center, Kind.VILLAGE, 44) || distStarter < 44)) return false;
             if (kind == Kind.LARGE && (near(seed, center, Kind.VILLAGE, 56) || distStarter < 56)) return false;
+            // pâturage : à l'écart de tout le reste (petit, il s'efface devant les autres)
+            if (kind == Kind.PASTURE && (near(seed, center, Kind.SMALL, 24)
+                    || near(seed, center, Kind.LARGE, 44)
+                    || near(seed, center, Kind.VILLAGE, 44) || distStarter < 44)) return false;
         }
         if (!world.isChunkLoaded(elect.x, elect.z)) return true;   // éligible, mais pas déclenchable encore
         String key = queueKey(world, kind, center);
@@ -239,11 +250,11 @@ public final class RaftIslands {
     // ── élection déterministe du chunk porteur, par grille ─────────────
     /** chunk élu de la cellule contenant (cellX,cellZ), ou null si cellule vide. */
     private static ChunkPos chosen(long worldSeed, int cellX, int cellZ, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; default -> VILLAGE_CELL; };
-        float chance = switch (kind) { case SMALL -> SMALL_CHANCE; case LARGE -> LARGE_CHANCE; default -> VILLAGE_CHANCE; };
-        long salt = switch (kind) { case SMALL -> 0x51AA11L; case LARGE -> 0xB16B00L; default -> 0xF15CE2L; };
+        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
+        float chance = switch (kind) { case SMALL -> SMALL_CHANCE; case LARGE -> LARGE_CHANCE; case PASTURE -> PASTURE_CHANCE; default -> VILLAGE_CHANCE; };
+        long salt = switch (kind) { case SMALL -> 0x51AA11L; case LARGE -> 0xB16B00L; case PASTURE -> 0x9A57F0L; default -> 0xF15CE2L; };
         // marge intérieure : garantit l'espacement inter-cellules (villages ≥ ~400 b)
-        int margin = switch (kind) { case SMALL -> 1; case LARGE -> 4; default -> 13; };
+        int margin = switch (kind) { case SMALL -> 1; case LARGE -> 4; case PASTURE -> 1; default -> 13; };
         long seed = worldSeed ^ salt ^ (cellX * 341873128712L + cellZ * 132897987541L);
         Random rnd = Random.create(seed);
         if (rnd.nextFloat() > chance) return null;
@@ -254,14 +265,14 @@ public final class RaftIslands {
 
     /** centre-bloc du site élu de la cellule contenant le chunk (cx,cz), ou null. */
     private static BlockPos siteNear(long worldSeed, int chunkX, int chunkZ, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; default -> VILLAGE_CELL; };
+        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
         ChunkPos c = chosen(worldSeed, Math.floorDiv(chunkX, cell), Math.floorDiv(chunkZ, cell), kind);
         return c == null ? null : new BlockPos(c.getStartX() + 8, 0, c.getStartZ() + 8);
     }
 
     /** si (cp) est le chunk élu de sa cellule pour {@code kind}, met le site en file. */
     private static boolean tryClaim(ServerWorld world, ChunkPos cp, long seed, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; default -> VILLAGE_CELL; };
+        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
         ChunkPos elect = chosen(seed, Math.floorDiv(cp.x, cell), Math.floorDiv(cp.z, cell), kind);
         if (elect == null || elect.x != cp.x || elect.z != cp.z) return false;
         return maybeQueue(world, elect, kind, false);
@@ -269,7 +280,7 @@ public final class RaftIslands {
 
     /** un site {@code kind} élu existe-t-il à moins de {@code dist} blocs de p ? */
     private static boolean near(long seed, BlockPos p, Kind kind, int dist) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; default -> VILLAGE_CELL; } * 16;
+        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; } * 16;
         int cx = Math.floorDiv(p.getX(), cell), cz = Math.floorDiv(p.getZ(), cell);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -297,6 +308,7 @@ public final class RaftIslands {
             if (b.idx >= b.blocks.size()) {
                 if (b.chest != null) fillChest(b.world, b.chest, Random.create(b.seed), b.kind);
                 if (b.villagerAt != null) spawnVillagers(b.world, b.villagerAt, Random.create(b.seed ^ 0x7E0FL));
+                if (b.animalsAt != null) spawnPastureAnimals(b.world, b.animalsAt, Random.create(b.seed ^ 0xA21AL));
                 BUILDING.remove(0);
             }
         }
@@ -314,9 +326,11 @@ public final class RaftIslands {
         BlockPos[] villager = new BlockPos[1];
         @SuppressWarnings("unchecked")
         Map<BlockPos, BlockState>[] box = new Map[1];
+        BlockPos[] animals = new BlockPos[1];
         Perf.time("iles-raft-plan", () -> box[0] = switch (kind) {
             case SMALL -> smallPlan(world, c, surf, rnd, chest);
             case LARGE -> largePlan(world, c, surf, rnd, chest);
+            case PASTURE -> pasturePlan(world, c, surf, rnd, animals);
             default -> villagePlan(c, surf, rnd, chest, villager);
         });
         Build b = new Build();
@@ -324,6 +338,7 @@ public final class RaftIslands {
         b.blocks = new ArrayList<>(box[0].entrySet());
         b.chest = chest[0];
         b.villagerAt = villager[0];
+        b.animalsAt = animals[0];
         b.seed = c.asLong();
         b.kind = kind;
         BUILDING.add(b);
@@ -405,6 +420,100 @@ public final class RaftIslands {
         for (Direction d : Direction.Type.HORIZONTAL) {
             out.putIfAbsent(crown.offset(d), leaf);
             out.putIfAbsent(crown.offset(d, 2).down(), leaf);
+        }
+    }
+
+    // ── PÂTURAGE FLOTTANT (7×7 à 11×11) ────────────────────────────────
+    /**
+     * Petit pré suspendu sur pilotis : herbe à 385 (au sec, comme les plages),
+     * forme organique, clôture de chêne PARTIELLE (~85 % du pourtour), une
+     * botte de foin, des herbes hautes — et 2-4 bêtes persistantes (vaches,
+     * cochons, et les SEULS moutons du jeu) posées à la fin du chantier.
+     */
+    private static Map<BlockPos, BlockState> pasturePlan(ServerWorld world, BlockPos c, int surf,
+                                                         Random rnd, BlockPos[] animalsOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 3 + rnd.nextInt(3);              // rayon 3-5 → 7×7 à 11×11
+        int top = surf + 2;                      // herbe à 385 : toujours au sec
+        long ns = world.getSeed() ^ c.asLong() ^ 0x9A57F0L;
+        BlockState log = Blocks.SPRUCE_LOG.getDefaultState();
+        BlockState fence = Blocks.OAK_FENCE.getDefaultState();
+
+        int size = 2 * R + 3;
+        boolean[][] mask = new boolean[size][size];
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.80 + 0.4 * noise(ns, x, z, 4));
+                if (Math.hypot(dx, dz) > edge) continue;
+                mask[dx + R + 1][dz + R + 1] = true;
+                out.put(new BlockPos(x, top, z), Blocks.GRASS_BLOCK.getDefaultState());
+                out.put(new BlockPos(x, top - 1, z), Blocks.DIRT.getDefaultState());
+                out.put(new BlockPos(x, top - 2, z), Blocks.DIRT.getDefaultState());
+            }
+        }
+        // le centre est TOUJOURS plein (sonde d'idempotence de build() à 384)
+        out.put(new BlockPos(c.getX(), top, c.getZ()), Blocks.GRASS_BLOCK.getDefaultState());
+        out.put(new BlockPos(c.getX(), top - 1, c.getZ()), Blocks.DIRT.getDefaultState());
+        out.put(new BlockPos(c.getX(), top - 2, c.getZ()), Blocks.DIRT.getDefaultState());
+
+        // pilotis + clôture partielle sur le pourtour
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int mx = dx + R + 1, mz = dz + R + 1;
+                if (!mask[mx][mz]) continue;
+                boolean rim = mx == 0 || mz == 0 || mx == size - 1 || mz == size - 1
+                        || !mask[mx - 1][mz] || !mask[mx + 1][mz]
+                        || !mask[mx][mz - 1] || !mask[mx][mz + 1];
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                if (rim) {
+                    // clôture PARTIELLE : ~85 % du pourtour (déterministe)
+                    if (nrand(ns ^ 0xFE9CEL, x, z) < 0.85) {
+                        out.put(new BlockPos(x, top + 1, z), fence);
+                    }
+                    // pilotis d'angle tous les ~3 blocs, plantés dans l'eau
+                    if ((x + z) % 3 == 0) {
+                        for (int y = surf - 5; y < top - 2; y++) {
+                            out.putIfAbsent(new BlockPos(x, y, z), log);
+                        }
+                    }
+                }
+            }
+        }
+        // vie du pré : botte de foin + herbes hautes clairsemées (dans l'enclos)
+        List<BlockPos> inner = new ArrayList<>();
+        for (int dx = -R + 1; dx <= R - 1; dx++) {
+            for (int dz = -R + 1; dz <= R - 1; dz++) {
+                if (mask[dx + R + 1][dz + R + 1]) inner.add(new BlockPos(c.getX() + dx, top, c.getZ() + dz));
+            }
+        }
+        if (!inner.isEmpty()) {
+            out.put(pick(inner, rnd).up(), Blocks.HAY_BLOCK.getDefaultState());
+            scatter(out, rnd, inner, new Block[]{Blocks.SHORT_GRASS, Blocks.SHORT_GRASS, Blocks.DANDELION}, 0.18f);
+        }
+        animalsOut[0] = new BlockPos(c.getX(), top + 1, c.getZ());
+        return out;
+    }
+
+    /** 2-4 bêtes persistantes (40 % vache, 40 % cochon, 20 % mouton — les seuls
+     *  moutons du jeu). Tag maison {@code hp_x_y_z} : PastureFlock les remonte
+     *  sur la plateforme si elles tombent à l'eau. Idempotent (box sondée). */
+    private static void spawnPastureAnimals(ServerWorld w, BlockPos at, Random rnd) {
+        Box box = Box.of(at.toCenterPos(), 24, 12, 24);
+        if (!w.getEntitiesByClass(net.minecraft.entity.passive.AnimalEntity.class, box,
+                e -> e.getCommandTags().contains("harbor_pasture")).isEmpty()) return;
+        int n = 2 + rnd.nextInt(3);
+        for (int i = 0; i < n; i++) {
+            float roll = rnd.nextFloat();
+            EntityType<?> t = roll < 0.40f ? EntityType.COW : roll < 0.80f ? EntityType.PIG : EntityType.SHEEP;
+            var e = t.create(w);
+            if (!(e instanceof net.minecraft.entity.passive.AnimalEntity a)) continue;
+            a.refreshPositionAndAngles(at.getX() + 0.5 + rnd.nextInt(3) - 1, at.getY(),
+                    at.getZ() + 0.5 + rnd.nextInt(3) - 1, rnd.nextFloat() * 360f, 0);
+            a.setPersistent();
+            a.addCommandTag("harbor_pasture");
+            a.addCommandTag("hp_" + at.getX() + "_" + at.getY() + "_" + at.getZ());
+            w.spawnEntity(a);
         }
     }
 

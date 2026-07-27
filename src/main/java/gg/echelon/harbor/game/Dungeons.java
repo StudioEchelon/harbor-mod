@@ -89,6 +89,12 @@ public final class Dungeons {
         Vec3d waveCenter;
         boolean waveHit;
         boolean waveHintShown;
+        // ── KILLSTREAK & COMBO (par-run : la mort ou la fin de run détruit la
+        // Run, donc le reset « à la mort » est structurel, pas un flag).
+        int streak;              // kills sans mourir dans CETTE run
+        int comboHits;           // coups portés en chaîne (<2,5 s d'écart)
+        long lastHitTick = -1;   // tick du dernier coup porté (-1 = pas de combo)
+        float comboMult = 1.0f;  // multiplicateur courant (1.0 → 1.5, palier /5 hits)
     }
 
     private static final Map<UUID, Run> RUNS = new HashMap<>();
@@ -97,6 +103,91 @@ public final class Dungeons {
 
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(srv -> Perf.time("donjons", () -> tick(srv)));
+
+        // ── KILLSTREAK : chaque mob de la run tué par le joueur nourrit la série
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (!(source.getAttacker() instanceof ServerPlayerEntity pl)) return;
+            Run r = RUNS.get(pl.getUuid());
+            if (r == null) return;
+            UUID id = entity.getUuid();
+            if (!r.mobs.contains(id) && !id.equals(r.bossId)) return;
+            if (!(entity.getWorld() instanceof ServerWorld world)) return;
+            onDungeonKill(r, pl, world);
+        });
+
+        // ── COMBO DE DÉGÂTS : bonus additionnel APRÈS le coup vanilla (pattern
+        // ZirconWeapons : dégât ajouté + reset i-frames + garde ré-entrante).
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.register(
+                (entity, source, baseDamage, taken, blocked) -> {
+            if (comboReentrant || blocked || taken <= 0f) return;
+            // le joueur en run SE FAIT toucher → son combo casse
+            if (entity instanceof ServerPlayerEntity victim) {
+                Run rv = RUNS.get(victim.getUuid());
+                if (rv != null && rv.comboMult > 1.0f && source.getAttacker() != null) {
+                    rv.comboHits = 0; rv.lastHitTick = -1; rv.comboMult = 1.0f;
+                    victim.sendMessage(Text.literal("§c✖ Combo brisé !"), true);
+                }
+                return;
+            }
+            // coup de mêlée DIRECT d'un joueur sur un mob de SA run uniquement
+            if (!(source.getAttacker() instanceof ServerPlayerEntity pl) || source.getSource() != pl) return;
+            Run r = RUNS.get(pl.getUuid());
+            if (r == null) return;
+            UUID id = entity.getUuid();
+            if (!r.mobs.contains(id) && !id.equals(r.bossId)) return;
+            if (!(entity.getWorld() instanceof ServerWorld world)) return;
+
+            long t = world.getTime();
+            r.comboHits = (r.lastHitTick >= 0 && t - r.lastHitTick <= 50) ? r.comboHits + 1 : 1;
+            r.lastHitTick = t;
+            // ×1,0 → ×1,5 : +0,1 par palier de 5 hits, cap ×1,5 (25 hits)
+            float mult = Math.min(1.5f, 1.0f + 0.1f * (r.comboHits / 5));
+            if (mult > r.comboMult + 1e-4f) {
+                r.comboMult = mult;
+                pl.sendMessage(Text.literal(String.format(java.util.Locale.ROOT, "§b⚔ COMBO ×%.1f !", mult)), true);
+                world.playSound(null, entity.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                        SoundCategory.PLAYERS, 1f, 0.8f + 0.2f * Math.round((mult - 1f) * 10));
+                world.spawnParticles(ParticleTypes.ENCHANTED_HIT,
+                        entity.getX(), entity.getBodyY(0.6), entity.getZ(), 14, 0.3, 0.4, 0.3, 0.2);
+            }
+            if (r.comboMult > 1.0f && entity.isAlive()) {
+                float bonus = taken * (r.comboMult - 1f);
+                comboReentrant = true;
+                try {
+                    entity.timeUntilRegen = 0;
+                    entity.damage(world.getDamageSources().playerAttack(pl), bonus);
+                } finally {
+                    comboReentrant = false;
+                }
+            }
+        });
+    }
+
+    /** garde ré-entrante : notre dégât bonus ne re-déclenche pas AFTER_DAMAGE. */
+    private static boolean comboReentrant = false;
+
+    /** kill validé dans la run : série +1, Or par kill dès 10, palier tous les 5. */
+    private static void onDungeonKill(Run r, ServerPlayerEntity pl, ServerWorld world) {
+        r.streak++;
+        // Or bonus PAR KILL qui grimpe avec la série : +1 dès 10, +2 dès 20, cap +3
+        int goldPerKill = Math.min(3, r.streak / 10);
+        if (goldPerKill > 0) Gold.add(pl.getUuid(), goldPerKill);
+        if (r.streak % 5 != 0) return;
+        // PALIER (5/10/15/20…) : annonce + son montant + bonus qui grimpe
+        int tier = r.streak / 5;
+        String bonus = tier >= 3 ? " §7(+absorption)" : goldPerKill > 0 ? " §7(+" + goldPerKill + " Or/kill)" : "";
+        pl.sendMessage(Text.literal("§6🔥 SÉRIE DE " + r.streak + " KILLS !" + bonus), true);
+        world.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_NOTE_BLOCK_BELL.value(),
+                SoundCategory.PLAYERS, 1f, Math.min(2f, 0.7f + 0.15f * tier));
+        world.spawnParticles(ParticleTypes.FLAME, pl.getX(), pl.getY() + 1.2, pl.getZ(),
+                10 + 4 * tier, 0.4, 0.5, 0.4, 0.03);
+        // vitesse courte durée à CHAQUE palier (durée qui grimpe), absorption dès 15
+        pl.addStatusEffect(new net.minecraft.entity.effect.StatusEffectInstance(
+                net.minecraft.entity.effect.StatusEffects.SPEED, 120 + 20 * tier, 0, false, false, true));
+        if (tier >= 3) {
+            pl.addStatusEffect(new net.minecraft.entity.effect.StatusEffectInstance(
+                    net.minecraft.entity.effect.StatusEffects.ABSORPTION, 600, tier >= 5 ? 1 : 0, false, false, true));
+        }
     }
 
     public static boolean active(ServerPlayerEntity pl) { return RUNS.containsKey(pl.getUuid()); }
@@ -178,6 +269,12 @@ public final class Dungeons {
                 }
             }
 
+            // COMBO : 4 s (80 ticks) sans frapper → le multiplicateur retombe
+            if (r.comboMult > 1.0f && r.lastHitTick >= 0 && world.getTime() - r.lastHitTick > 80) {
+                r.comboHits = 0; r.lastHitTick = -1; r.comboMult = 1.0f;
+                pl.sendMessage(Text.literal("§8⚔ Combo retombé."), true);
+            }
+
             // télégraphes : cercle de flammes des âmes, puis le mob surgit
             for (Iterator<Pending> it = r.pending.iterator(); it.hasNext(); ) {
                 Pending pd = it.next();
@@ -237,8 +334,10 @@ public final class Dungeons {
                         r.stateTicks = 80;
                     } else {
                         // compteur lisible + rappel des fuyards (l'enderman qui se
-                        // téléporte hors de l'arène ne doit pas bloquer la salve)
-                        pl.sendMessage(Text.literal("§7⚔ Ennemis restants : §c" + r.mobs.size()), true);
+                        // téléporte hors de l'arène ne doit pas bloquer la salve).
+                        // Série et combo FUSIONNÉS sur la même ligne : l'actionbar
+                        // est unique, deux messages se battraient à l'écran.
+                        pl.sendMessage(Text.literal(statusLine(r)), true);
                         for (UUID id : r.mobs) {
                             var e = world.getEntity(id);
                             if (e != null && e.isAlive()
@@ -372,6 +471,14 @@ public final class Dungeons {
                 }
             }
         }
+    }
+
+    /** ligne d'actionbar unique : ennemis restants | série | combo (fusion). */
+    private static String statusLine(Run r) {
+        StringBuilder sb = new StringBuilder("§7⚔ Ennemis restants : §c").append(r.mobs.size());
+        if (r.streak >= 5) sb.append(" §8| §6🔥 Série ").append(r.streak);
+        if (r.comboMult > 1.0f) sb.append(" §8| §b⚔ ×").append(String.format(java.util.Locale.ROOT, "%.1f", r.comboMult));
+        return sb.toString();
     }
 
     /** joueurs à portée de l'arène (scaling équipe : +40 % de vie des mobs par

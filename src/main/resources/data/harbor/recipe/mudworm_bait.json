@@ -1,0 +1,8 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:mud" },
+  { "item": "minecraft:wheat_seeds" }
+ ],
+ "result": { "id": "harbor:mudworm_bait", "count": 3 }
+}

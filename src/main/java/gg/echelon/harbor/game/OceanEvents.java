@@ -7,13 +7,19 @@ import gg.echelon.harbor.entity.DriftEntity;
 import gg.echelon.harbor.network.OceanEventPayload;
 import gg.echelon.harbor.network.SeaEventPayload;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -120,6 +126,7 @@ public final class OceanEvents {
         int age, duration;
         // débris : entités suivies → bonus de loot quand elles disparaissent (ramassées)
         final Map<UUID, Vec3d> drifts = new HashMap<>();
+        int picked;   // débris effectivement ramassés pendant l'event (nudge machines)
         // vague
         final List<Front> fronts = new ArrayList<>();
         int lastFrontAt = -100000;
@@ -130,6 +137,38 @@ public final class OceanEvents {
 
     private static final List<Active> ACTIVE = new ArrayList<>();
     private static final Map<UUID, Integer> NEXT = new HashMap<>();   // ticks avant le prochain event
+
+    // ── LUNE DE SANG (mondes-radeau uniquement) ───────────────────────
+    // Événement NOCTURNE rare : au crépuscule, ~1 nuit sur 8 (jamais pendant la
+    // grâce onboarding) la lune vire au sang — des noyés et gardiens hostiles
+    // remontent autour du raft toute la nuit (cap serré, cf. BLOOD_MOB_CAP,
+    // même philosophie que les caps de débris/lanternes), avec loot bonus (Or
+    // ou items) sur chaque mob abattu. Tout s'arrête à l'aube. 100 % serveur :
+    // titres + sons + particules, aucun teintage client (pas de hook propre).
+    private static final String BLOOD_TAG = "harbor_blood_moon";
+    /** ~1 nuit sur 8. */
+    private static final int BLOOD_CHANCE = 8;
+    /** mobs de lune de sang VIVANTS simultanément autour d'un joueur. */
+    private static final int BLOOD_MOB_CAP = 10;
+    /** une tentative de spawn toutes les 8 s (tickBlood tourne 1×/s). */
+    private static final int BLOOD_SPAWN_PERIOD = 8;
+    /** prime de survie versée à l'aube si la lune de sang est allée au bout. */
+    private static final int BLOOD_DAWN_BONUS = 25;
+
+    private static final class Blood {
+        boolean night;     // dernier état jour/nuit observé (détection de transition)
+        boolean active;    // lune de sang en cours
+        int age;           // secondes écoulées depuis le lever
+        int kills;         // mobs abattus par le joueur cette nuit
+    }
+
+    private static final Map<UUID, Blood> BLOOD = new HashMap<>();
+
+    // ── nudges de boucle (1×/session chacun, volontairement volatils) ─
+    private static final Set<UUID> NUDGE_MACHINES = new HashSet<>();  // barils → machines
+    private static final Set<UUID> NUDGE_ISLANDS = new HashSet<>();   // machines → îles
+    private static final Set<UUID> NUDGE_DUNGEONS = new HashSet<>();  // îles → donjons → labo
+    private static final Set<UUID> NUDGE_SHOP = new HashSet<>();      // marchand → /shop
 
     private OceanEvents() {}
 
@@ -152,6 +191,27 @@ public final class OceanEvents {
             return ActionResult.SUCCESS;   // pas d'échange d'équipement armor stand
         });
 
+        // LUNE DE SANG : loot bonus sur chaque mob marqué abattu par un joueur
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (!entity.getCommandTags().contains(BLOOD_TAG)) return;
+            if (!(source.getAttacker() instanceof ServerPlayerEntity killer)) return;
+            if (!(entity.getWorld() instanceof ServerWorld w)) return;
+            Blood b = BLOOD.get(killer.getUuid());
+            if (b != null) b.kills++;
+            int gold = 6 + w.random.nextInt(10);                     // 6-15 ⛃
+            Gold.add(killer.getUuid(), gold);
+            killer.sendMessage(Text.literal("§4🌒 §6+" + gold + " " + Gold.SYMBOL
+                    + " §7— la lune de sang paie ses morts."), true);
+            if (w.random.nextFloat() < 0.25f) {                      // 1 mob sur 4 : item en prime
+                float r = w.random.nextFloat();
+                ItemStack extra = r < 0.45f ? new ItemStack(Items.GOLD_NUGGET, 2 + w.random.nextInt(3))
+                        : r < 0.80f ? new ItemStack(Items.PRISMARINE_SHARD, 1 + w.random.nextInt(2))
+                        : r < 0.97f ? new ItemStack(Items.PRISMARINE_CRYSTALS, 1)
+                        : new ItemStack(Items.NAUTILUS_SHELL, 1);    // 3 % des primes
+                w.spawnEntity(new ItemEntity(w, entity.getX(), entity.getY() + 0.4, entity.getZ(), extra));
+            }
+        });
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
             // test admin : /ocean <event>
             dispatcher.register(literal("ocean")
@@ -159,7 +219,8 @@ public final class OceanEvents {
                     .then(literal("debris").executes(ctx -> force(ctx.getSource().getPlayer(), DEBRIS)))
                     .then(literal("frenesie").executes(ctx -> force(ctx.getSource().getPlayer(), FRENZY)))
                     .then(literal("vague").executes(ctx -> force(ctx.getSource().getPlayer(), WAVE)))
-                    .then(literal("marchand").executes(ctx -> force(ctx.getSource().getPlayer(), MERCHANT))));
+                    .then(literal("marchand").executes(ctx -> force(ctx.getSource().getPlayer(), MERCHANT)))
+                    .then(literal("sang").executes(ctx -> forceBlood(ctx.getSource().getPlayer()))));
             // clic sur une offre du marchand
             dispatcher.register(literal("fantome")
                     .then(literal("offre")
@@ -185,8 +246,12 @@ public final class OceanEvents {
         if (clock.getTime() % 20 == 0) {
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 if (pl.isSpectator() || !pl.isAlive()) continue;
-                if (byPlayer(pl.getUuid()) != null) continue;
                 boolean raft = inRaftWorld(pl);
+                if (raft) {
+                    tickBlood(pl);        // lune de sang : indépendante du métronome
+                    tickNudges(pl);       // jalons de boucle (grâce / îles / donjons)
+                }
+                if (byPlayer(pl.getUuid()) != null) continue;
                 if (!raft && !onOcean(pl)) continue;   // monde-radeau : tout est mer
                 // les nuits noires/d'encre rapprochent les événements en mer
                 int step = Math.round(20 * Nights.dangerMul(pl.getServerWorld()));
@@ -205,6 +270,7 @@ public final class OceanEvents {
             // ménage des déconnectés (toutes les 5 min)
             if (clock.getTime() % 6000 == 0) {
                 NEXT.keySet().removeIf(u -> srv.getPlayerManager().getPlayer(u) == null);
+                BLOOD.keySet().removeIf(u -> srv.getPlayerManager().getPlayer(u) == null);
             }
         }
 
@@ -375,6 +441,12 @@ public final class OceanEvents {
                 default -> null;
             };
             if (msg != null) pl.sendMessage(Text.literal(msg), false);
+            // PONT barils → machines (1×/session) : le joueur vient de ramasser
+            // une belle pluie de débris, on pointe vers la transformation.
+            if (a.eventId == DEBRIS && a.picked >= 5 && NUDGE_MACHINES.add(a.player)) {
+                pl.sendMessage(Text.literal("§7💡 Tout ce bois vaut bien plus transformé : "
+                        + "pose un §ftamis§7 ou un §fgrill§7 — crafts dans le wiki, touche §fH§7."), false);
+            }
         }
     }
 
@@ -438,6 +510,7 @@ public final class OceanEvents {
             // disparu pendant l'event = ramassé → LOOT BOOSTÉ : bonus lâché sur place
             Vec3d p = en.getValue();
             it.remove();
+            a.picked++;
             if (!a.world.isChunkLoaded(((int) p.x) >> 4, ((int) p.z) >> 4)) continue;
             float r = a.world.random.nextFloat();
             ItemStack bonus = r < 0.20f ? new ItemStack(Items.EMERALD, 1 + a.world.random.nextInt(2))
@@ -704,7 +777,167 @@ public final class OceanEvents {
                 SoundCategory.PLAYERS, 0.9f, 0.7f);
         pl.sendMessage(Text.literal("§d👻 Échange conclu : §a" + o.rewardN() + "× ")
                 .append(o.reward().getName().copy().formatted(Formatting.GREEN)), false);
+        // PONT troc → économie (1×/session) : premier échange conclu → /shop.
+        if (NUDGE_SHOP.add(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§7💡 Le §f/shop§7 achète et rachète en continu, "
+                    + "sans attendre un fantôme — 6 rayons, dont un pour les bâtisseurs."), false);
+        }
         return 1;
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    //  LUNE DE SANG (nuit rare des mondes-radeau)
+    // ══════════════════════════════════════════════════════════════════
+    /** test admin : /ocean sang — force le lever immédiat (même de jour). */
+    private static int forceBlood(ServerPlayerEntity pl) {
+        if (pl == null || !inRaftWorld(pl)) return 0;
+        Blood b = BLOOD.computeIfAbsent(pl.getUuid(), u -> new Blood());
+        if (!b.active) startBlood(pl, b);
+        return 1;
+    }
+
+    /** appelée 1×/s par joueur en monde-radeau (boucle de planification). */
+    private static void tickBlood(ServerPlayerEntity pl) {
+        ServerWorld w = pl.getServerWorld();
+        Blood b = BLOOD.computeIfAbsent(pl.getUuid(), u -> new Blood());
+        long tod = w.getTimeOfDay() % 24000L;
+        boolean night = tod >= 13000L && tod < 23000L;
+
+        if (night != b.night) {
+            b.night = night;
+            if (night) {
+                // tirage AU CRÉPUSCULE uniquement : ~1 nuit sur 8, jamais en grâce
+                if (!b.active && playTicks(pl) >= GRACE_PLAY_TICKS
+                        && w.random.nextInt(BLOOD_CHANCE) == 0) {
+                    startBlood(pl, b);
+                }
+            } else if (b.active) {
+                endBlood(pl, b);            // l'aube chasse la lune
+            }
+        }
+        if (!b.active) return;
+        if (!night) { endBlood(pl, b); return; }   // filet (sommeil, /time set…)
+
+        b.age++;
+        if (b.age % BLOOD_SPAWN_PERIOD == 0) spawnBloodMobs(pl, w);
+        // ambiance : gouttes rouges au ras de l'eau autour du joueur (budget léger)
+        if (b.age % 2 == 0) {
+            double y = Rafts.seaSurfaceY(w) + 0.6;
+            w.spawnParticles(ParticleTypes.CRIMSON_SPORE, pl.getX(), y, pl.getZ(),
+                    6, 9, 0.6, 9, 0.0);
+            w.spawnParticles(ParticleTypes.LAVA, pl.getX(), y, pl.getZ(),
+                    1, 7, 0.2, 7, 0.0);
+        }
+        if (b.age % 45 == 0) {
+            w.playSound(null, pl.getBlockPos(), SoundEvents.AMBIENT_CRIMSON_FOREST_MOOD.value(),
+                    SoundCategory.AMBIENT, 0.8f, 0.55f);
+        }
+    }
+
+    private static void startBlood(ServerPlayerEntity pl, Blood b) {
+        b.active = true;
+        b.age = 0;
+        b.kills = 0;
+        ServerWorld w = pl.getServerWorld();
+        pl.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 60, 15));
+        pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4🌒 LUNE DE SANG 🌒")));
+        pl.networkHandler.sendPacket(new SubtitleS2CPacket(
+                Text.literal("§cLes abysses ont soif — tiens jusqu'à l'aube…")));
+        pl.sendMessage(Text.literal("§4🌒 LUNE DE SANG §f— des créatures hostiles remontent "
+                + "autour du raft. §7Chaque mob abattu rapporte de l'Or, prime de survie à l'aube."), false);
+        w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_WITHER_SPAWN,
+                SoundCategory.AMBIENT, 0.55f, 0.65f);
+        w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
+                SoundCategory.AMBIENT, 1f, 0.5f);
+    }
+
+    private static void endBlood(ServerPlayerEntity pl, Blood b) {
+        b.active = false;
+        ServerWorld w = pl.getServerWorld();
+        // les créatures de la lune se dissolvent avec elle (pas de gardien orphelin)
+        for (MobEntity m : w.getEntitiesByClass(MobEntity.class,
+                pl.getBoundingBox().expand(128), e -> e.getCommandTags().contains(BLOOD_TAG))) {
+            w.spawnParticles(ParticleTypes.SOUL, m.getX(), m.getY() + 0.8, m.getZ(),
+                    10, 0.3, 0.5, 0.3, 0.02);
+            m.discard();
+        }
+        pl.networkHandler.sendPacket(new TitleFadeS2CPacket(8, 45, 12));
+        pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§e☀ L'AUBE")));
+        pl.networkHandler.sendPacket(new SubtitleS2CPacket(
+                Text.literal("§7La lune de sang se retire…")));
+        Gold.add(pl.getUuid(), BLOOD_DAWN_BONUS);
+        pl.sendMessage(Text.literal("§e☀ §fTu as survécu à la lune de sang §7(" + b.kills
+                + " créature" + (b.kills > 1 ? "s" : "") + " abattue" + (b.kills > 1 ? "s" : "")
+                + ") §6+" + BLOOD_DAWN_BONUS + " " + Gold.SYMBOL + " §7de prime."), false);
+        w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
+                SoundCategory.AMBIENT, 0.8f, 1.1f);
+    }
+
+    /** 1-2 mobs par vague, cap dur {@link #BLOOD_MOB_CAP} vivants dans 48 blocs. */
+    private static void spawnBloodMobs(ServerPlayerEntity pl, ServerWorld w) {
+        int near = w.getEntitiesByClass(MobEntity.class,
+                pl.getBoundingBox().expand(48), e -> e.getCommandTags().contains(BLOOD_TAG)).size();
+        if (near >= BLOOD_MOB_CAP) return;
+        int burst = Math.min(1 + w.random.nextInt(2), BLOOD_MOB_CAP - near);
+        for (int i = 0; i < burst; i++) {
+            for (int tries = 0; tries < 5; tries++) {
+                double ang = w.random.nextDouble() * Math.PI * 2;
+                double dist = 10 + w.random.nextDouble() * 12;   // 10-22 blocs
+                double x = pl.getX() + Math.cos(ang) * dist;
+                double z = pl.getZ() + Math.sin(ang) * dist;
+                // BORDURE : on rabat dans la zone accessible (pattern débris/marchand)
+                Vec3d in = DriftEntity.clampToReach(w, pl.getX(), pl.getZ(), x, z, 4);
+                if (in == null) continue;
+                x = in.x; z = in.z;
+                if (!w.isChunkLoaded(((int) x) >> 4, ((int) z) >> 4)) continue;
+                int top = w.getTopY(Heightmap.Type.MOTION_BLOCKING, (int) x, (int) z);
+                BlockPos sp = new BlockPos((int) x, top - 1, (int) z);
+                if (!w.getFluidState(sp).isIn(FluidTags.WATER)) continue;
+                boolean drowned = w.random.nextFloat() < 0.72f;
+                MobEntity mob = (drowned ? EntityType.DROWNED : EntityType.GUARDIAN).create(w);
+                if (mob == null) continue;
+                mob.refreshPositionAndAngles(x, top - (drowned ? 0.5 : 1.5), z,
+                        w.random.nextFloat() * 360f, 0);
+                mob.initialize(w, w.getLocalDifficulty(sp), SpawnReason.EVENT, null);
+                mob.addCommandTag(BLOOD_TAG);
+                mob.setPersistent();                     // ne despawn pas en pleine nuit
+                mob.setTarget(pl);
+                w.spawnEntity(mob);
+                w.spawnParticles(ParticleTypes.SPLASH, x, top + 0.4, z, 14, 0.5, 0.3, 0.5, 0.1);
+                w.spawnParticles(ParticleTypes.CRIMSON_SPORE, x, top + 0.8, z, 8, 0.4, 0.5, 0.4, 0.01);
+                break;
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    //  NUDGES DE BOUCLE (barils → machines → îles → donjons → labo)
+    // ══════════════════════════════════════════════════════════════════
+    private static final long ISLANDS_PLAY_TICKS = 60L * 60 * 20;   // 1 h de jeu
+
+    /**
+     * Jalons de temps de jeu, 1×/session chacun, fenêtre d'une minute après le
+     * franchissement (un vétéran qui se reconnecte ne reçoit pas les vieux
+     * messages). Chat discret — les ponts événementiels (débris → machines,
+     * marchand → shop, vente → labo) vivent près de leur déclencheur.
+     */
+    private static void tickNudges(ServerPlayerEntity pl) {
+        long play = playTicks(pl);
+        if (crossed(play, GRACE_PLAY_TICKS) && NUDGE_MACHINES.add(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§7🧭 La grâce des débuts s'achève — la mer va s'agiter. "
+                    + "Transforme tes barils : §ftamis, grill, machines§7 (crafts : touche §fH§7)."), false);
+        } else if (crossed(play, ISLANDS_PLAY_TICKS) && NUDGE_ISLANDS.add(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§7🏝 Ta zone s'agrandit avec le temps de jeu — des §fîles§7 "
+                    + "émergent aux confins. Elles cachent villages et ressources rares."), false);
+        } else if (crossed(play, VETERAN_PLAY_TICKS) && NUDGE_DUNGEONS.add(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§7⚔ Cap sur les profondeurs : les §fcartes de donjon§7 "
+                    + "(caisses, /shop rayon LOOTS) mènent au vrai butin — de quoi financer le §flabo§7."), false);
+        }
+    }
+
+    /** vrai pendant la minute qui suit le franchissement du seuil. */
+    private static boolean crossed(long play, long threshold) {
+        return play >= threshold && play < threshold + 1200;
     }
 
     // ── inventaire ────────────────────────────────────────────────────

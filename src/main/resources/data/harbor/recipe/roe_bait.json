@@ -1,0 +1,8 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:pufferfish" },
+  { "item": "minecraft:slime_ball" }
+ ],
+ "result": { "id": "harbor:roe_bait", "count": 3 }
+}

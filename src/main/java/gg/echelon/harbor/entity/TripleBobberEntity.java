@@ -64,6 +64,15 @@ public class TripleBobberEntity extends ThrownItemEntity {
     private int wait = -1;
     private int hookTicks;
 
+    /** bouchon de la CANNE DES ABYSSES : table des profondeurs uniquement. */
+    private boolean deep;
+    /** multiplicateur d'attente (appâts, cf. {@code Fishing.waitMul}). */
+    private float waitMul = 1f;
+
+    public void setDeep(boolean deep) { this.deep = deep; }
+    public boolean isDeep() { return deep; }
+    public void setWaitMul(float mul) { this.waitMul = mul; }
+
     public TripleBobberEntity(EntityType<? extends ThrownItemEntity> type, World world) {
         super(type, world);
     }
@@ -136,8 +145,10 @@ public class TripleBobberEntity extends ThrownItemEntity {
                 SoundCategory.PLAYERS, 0.5f, 1.25f);
     }
 
-    /** 5 à 20 s avant la touche, tirés indépendamment pour chaque ligne. */
-    private int nextWait() { return 100 + this.random.nextInt(300); }
+    /** 5 à 20 s avant la touche (× appât), tirés indépendamment par ligne. */
+    private int nextWait() {
+        return Math.max(30, Math.round((100 + this.random.nextInt(300)) * waitMul));
+    }
 
     private void tickFishing() {
         // sorti de l'eau (marée, bloc posé…) : la ligne ne pêche plus, elle attend
@@ -174,10 +185,18 @@ public class TripleBobberEntity extends ThrownItemEntity {
      *
      * @return vrai si une prise a été livrée.
      */
-    public boolean reelIn(ServerPlayerEntity pl) {
+    public boolean reelIn(ServerPlayerEntity pl) { return reelIn(pl, null); }
+
+    /** relevé avec appât monté (biaise la table + roulette trophée). */
+    public boolean reelIn(ServerPlayerEntity pl, gg.echelon.harbor.game.Fishing.Bait bait) {
         boolean caught = state() == HOOKED;
         if (caught) {
-            ItemStack loot = roll(this.random);
+            ItemStack loot = gg.echelon.harbor.game.Fishing.rollCatch(pl, bait, deep);
+            if (bait != null && bait.doubleCatch > 0
+                    && pl.getRandom().nextFloat() < bait.doubleCatch) {
+                loot.setCount(loot.getCount() * 2);
+            }
+            gg.echelon.harbor.game.Fishing.maybeTrophy(pl, loot, bait);
             if (!pl.giveItemStack(loot)) pl.dropItem(loot, false);
             if (getWorld() instanceof ServerWorld sw) {
                 sw.spawnParticles(ParticleTypes.SPLASH, getX(), getY() + 0.15, getZ(),
@@ -190,25 +209,8 @@ public class TripleBobberEntity extends ThrownItemEntity {
         return caught;
     }
 
-    /**
-     * Table de prises HARBOR — la même que celle du filet de pêche
-     * ({@code FishingNetBlockEntity}), pour que la cuisine du mod reste le
-     * débouché naturel de la pêche. Choix assumé : aucune dépendance à l'API
-     * de loot tables vanilla, et des prises cohérentes avec le reste.
-     */
-    private static ItemStack roll(net.minecraft.util.math.random.Random r) {
-        float f = r.nextFloat();
-        return f < 0.20f ? new ItemStack(Items.COD)
-                : f < 0.36f ? new ItemStack(Items.SALMON)
-                : f < 0.50f ? new ItemStack(HarborFoods.RAW_LANTERNFISH)
-                : f < 0.60f ? new ItemStack(Items.KELP, 2)
-                : f < 0.68f ? new ItemStack(HarborFoods.RAW_SHARK_MEAT)
-                : f < 0.76f ? new ItemStack(Items.TROPICAL_FISH)
-                : f < 0.83f ? new ItemStack(Items.BONE)
-                : f < 0.88f ? new ItemStack(Items.PUFFERFISH)
-                : f < 0.94f ? new ItemStack(HarborFoods.RAW_ANGLERFISH)
-                : new ItemStack(Items.EMERALD);
-    }
+    // NOTE : la table de prises vit désormais dans {@code Fishing.rollCatch}
+    // (partagée triple canne / canne des abysses / nasse, biaisée par l'appât).
 
     /** un bouchon ne pousse pas et ne blesse personne. */
     @Override

@@ -53,7 +53,8 @@ public final class Shop {
     public static final int CAT_ALCHIMIE = 2;
     public static final int CAT_MINERAIS = 3;
     public static final int CAT_PECHE = 4;
-    public static final String[] CATEGORIES = {"AGRICULTURE", "LOOTS", "ALCHIMIE", "MINERAIS", "PÊCHE"};
+    public static final int CAT_BUILDER = 5;
+    public static final String[] CATEGORIES = {"AGRICULTURE", "LOOTS", "ALCHIMIE", "MINERAIS", "PÊCHE", "BUILDER"};
 
     /** marge du serveur : on rachète à 45 % du prix de vente. */
     public static final float SELL_RATIO = 0.45f;
@@ -180,7 +181,15 @@ public final class Shop {
         Gold.flushNow();
         ok(pl, "Vendu ×" + taken + " pour " + Gold.format(total) + " " + Gold.SYMBOL + ".");
         result(pl, ShopResultPayload.OK_SELL, taken);
+        // PONT DE BOUCLE (1×/session) : première vente → pointer vers le Négoce
+        // du labo, qui bonifie tous les prix de vente. Chat discret, pas actionbar.
+        if (SELL_NUDGED.add(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§7💡 Astuce : la recherche §fNégoce§7 du labo augmente tes prix de vente (jusqu'à +20 %)."), false);
+        }
     }
+
+    /** joueurs déjà nudgés cette session (reset au restart : volontaire, c'est un rappel doux). */
+    private static final java.util.Set<java.util.UUID> SELL_NUDGED = new java.util.HashSet<>();
 
     private static void result(ServerPlayerEntity pl, byte code, int qty) {
         ServerPlayNetworking.send(pl, new ShopResultPayload(Gold.balance(pl.getUuid()), code, qty));
@@ -489,6 +498,134 @@ public final class Shop {
         add(P, Items.SPRUCE_BOAT, 30);
         add(P, Items.BAMBOO_RAFT, 30);
         add(P, Items.OAK_CHEST_BOAT, 60);
+
+        // ── 5 · BUILDER ─────────────────────────────────────────────────
+        // Catalogue bâtisseur : blocs de construction en volume. Calibrage sur
+        // l'existant (STONE 4, OAK_PLANKS 4, OAK_LOG 6, GLOWSTONE 50,
+        // SEA_LANTERN 120). GARDE-FOU artisanat : les bûches sont à 8 ⛃ pour
+        // que « acheter la bûche → scier → revendre 4 planches (4×2) » soit au
+        // mieux NUL, jamais gagnant — même logique que les blocs de minerai à
+        // exactement 9× l'unité. Le clamp sell = buy − 1 reste structurel.
+        final int B = CAT_BUILDER;
+        // bois — toutes les essences (le chêne vit déjà en AGRICULTURE)
+        add(B, Items.SPRUCE_LOG, 8);
+        add(B, Items.BIRCH_LOG, 8);
+        add(B, Items.JUNGLE_LOG, 8);
+        add(B, Items.ACACIA_LOG, 8);
+        add(B, Items.DARK_OAK_LOG, 8);
+        add(B, Items.MANGROVE_LOG, 8);
+        add(B, Items.CHERRY_LOG, 10);
+        add(B, Items.CRIMSON_STEM, 12);
+        add(B, Items.WARPED_STEM, 12);
+        add(B, Items.SPRUCE_PLANKS, 4);
+        add(B, Items.BIRCH_PLANKS, 4);
+        add(B, Items.JUNGLE_PLANKS, 4);
+        add(B, Items.ACACIA_PLANKS, 4);
+        add(B, Items.DARK_OAK_PLANKS, 4);
+        add(B, Items.MANGROVE_PLANKS, 4);
+        add(B, Items.CHERRY_PLANKS, 5);
+        add(B, Items.BAMBOO_PLANKS, 4);
+        add(B, Items.CRIMSON_PLANKS, 5);
+        add(B, Items.WARPED_PLANKS, 5);
+        // pierres brutes & taillées
+        add(B, Items.GRANITE, 4);
+        add(B, Items.DIORITE, 4);
+        add(B, Items.ANDESITE, 4);
+        add(B, Items.POLISHED_GRANITE, 5);
+        add(B, Items.POLISHED_DIORITE, 5);
+        add(B, Items.POLISHED_ANDESITE, 5);
+        add(B, Items.STONE_BRICKS, 5);
+        add(B, Items.MOSSY_STONE_BRICKS, 8);
+        add(B, Items.CHISELED_STONE_BRICKS, 8);
+        add(B, Items.SMOOTH_STONE, 6);
+        add(B, Items.POLISHED_DEEPSLATE, 6);
+        add(B, Items.DEEPSLATE_BRICKS, 6);
+        add(B, Items.DEEPSLATE_TILES, 6);
+        add(B, Items.TUFF, 4);
+        add(B, Items.CALCITE, 6);
+        add(B, Items.DRIPSTONE_BLOCK, 6);
+        add(B, Items.BLACKSTONE, 6);
+        add(B, Items.POLISHED_BLACKSTONE, 8);
+        add(B, Items.BASALT, 5);
+        add(B, Items.SMOOTH_BASALT, 6);
+        add(B, Items.NETHERRACK, 4);
+        // briques & grès
+        add(B, Items.BRICKS, 12);
+        add(B, Items.MUD, 4);
+        add(B, Items.PACKED_MUD, 5);
+        add(B, Items.MUD_BRICKS, 8);
+        add(B, Items.NETHER_BRICKS, 10);
+        add(B, Items.RED_NETHER_BRICKS, 14);
+        add(B, Items.PRISMARINE_BRICKS, 70);
+        add(B, Items.SANDSTONE, 5);
+        add(B, Items.SMOOTH_SANDSTONE, 6);
+        add(B, Items.CUT_SANDSTONE, 6);
+        add(B, Items.CHISELED_SANDSTONE, 8);
+        add(B, Items.RED_SANDSTONE, 5);
+        add(B, Items.CLAY, 12);
+        // verre & teintés
+        add(B, Items.GLASS, 6);
+        add(B, Items.GLASS_PANE, 4);
+        add(B, Items.TINTED_GLASS, 40);
+        add(B, Items.WHITE_STAINED_GLASS, 8);
+        add(B, Items.LIGHT_BLUE_STAINED_GLASS, 8);
+        add(B, Items.CYAN_STAINED_GLASS, 8);
+        add(B, Items.BLUE_STAINED_GLASS, 8);
+        add(B, Items.GREEN_STAINED_GLASS, 8);
+        add(B, Items.YELLOW_STAINED_GLASS, 8);
+        add(B, Items.ORANGE_STAINED_GLASS, 8);
+        add(B, Items.RED_STAINED_GLASS, 8);
+        add(B, Items.BLACK_STAINED_GLASS, 8);
+        // béton & terre cuite
+        add(B, Items.WHITE_CONCRETE, 6);
+        add(B, Items.LIGHT_GRAY_CONCRETE, 6);
+        add(B, Items.GRAY_CONCRETE, 6);
+        add(B, Items.BLACK_CONCRETE, 6);
+        add(B, Items.RED_CONCRETE, 6);
+        add(B, Items.ORANGE_CONCRETE, 6);
+        add(B, Items.YELLOW_CONCRETE, 6);
+        add(B, Items.GREEN_CONCRETE, 6);
+        add(B, Items.CYAN_CONCRETE, 6);
+        add(B, Items.BLUE_CONCRETE, 6);
+        add(B, Items.TERRACOTTA, 6);
+        add(B, Items.WHITE_TERRACOTTA, 8);
+        add(B, Items.RED_TERRACOTTA, 8);
+        add(B, Items.CYAN_TERRACOTTA, 8);
+        // lumières
+        add(B, Items.LANTERN, 40);
+        add(B, Items.SOUL_LANTERN, 60);
+        add(B, Items.CANDLE, 25);
+        add(B, Items.END_ROD, 90);
+        add(B, Items.SHROOMLIGHT, 90);
+        add(B, Items.OCHRE_FROGLIGHT, 250);
+        add(B, Items.VERDANT_FROGLIGHT, 250);
+        add(B, Items.PEARLESCENT_FROGLIGHT, 250);
+        add(B, Items.CAMPFIRE, 45);
+        add(B, Items.SOUL_CAMPFIRE, 60);
+        // escaliers & dalles emblématiques
+        add(B, Items.OAK_STAIRS, 4);
+        add(B, Items.SPRUCE_STAIRS, 4);
+        add(B, Items.DARK_OAK_STAIRS, 4);
+        add(B, Items.STONE_BRICK_STAIRS, 5);
+        add(B, Items.DEEPSLATE_BRICK_STAIRS, 6);
+        add(B, Items.QUARTZ_STAIRS, 55);
+        add(B, Items.OAK_SLAB, 4);
+        add(B, Items.SPRUCE_SLAB, 4);
+        add(B, Items.STONE_BRICK_SLAB, 4);
+        add(B, Items.SMOOTH_STONE_SLAB, 5);
+        add(B, Items.QUARTZ_SLAB, 26);
+        // finitions du bâtisseur
+        add(B, Items.SCAFFOLDING, 8);
+        add(B, Items.LADDER, 5);
+        add(B, Items.IRON_BARS, 12);
+        add(B, Items.CHAIN, 15);
+        add(B, Items.FLOWER_POT, 10);
+        add(B, Items.ITEM_FRAME, 20);
+        add(B, Items.ARMOR_STAND, 30);
+        add(B, Items.PAINTING, 20);
+        add(B, Items.BOOKSHELF, 60);
+        add(B, Items.LECTERN, 45);
+        add(B, Items.WHITE_WOOL, 10);
     }
 
     /**
@@ -515,9 +652,12 @@ public final class Shop {
         }
         int[] perCat = new int[CATEGORIES.length];
         for (Entry e : CATALOG) perCat[e.cat()]++;
-        Harbor.LOGGER.info("Harbor — Shop : {} article(s) [{} agri, {} loots, {} alchimie, {} minerais, {} pêche]"
-                        + " — ratio vente/achat {}%..{}% ({} rejet(s)).",
-                CATALOG.size(), perCat[0], perCat[1], perCat[2], perCat[3], perCat[4],
-                Math.round(best * 100), Math.round(worst * 100), bad);
+        StringBuilder cats = new StringBuilder();
+        for (int c = 0; c < CATEGORIES.length; c++) {
+            if (c > 0) cats.append(", ");
+            cats.append(perCat[c]).append(' ').append(CATEGORIES[c].toLowerCase());
+        }
+        Harbor.LOGGER.info("Harbor — Shop : {} article(s) [{}] — ratio vente/achat {}%..{}% ({} rejet(s)).",
+                CATALOG.size(), cats, Math.round(best * 100), Math.round(worst * 100), bad);
     }
 }

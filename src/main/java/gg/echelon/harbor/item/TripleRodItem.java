@@ -55,11 +55,13 @@ public class TripleRodItem extends Item implements JobGatedItem {
 
         EquipmentSlot slot = hand == Hand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
         List<TripleBobberEntity> lines = sw.getEntitiesByClass(TripleBobberEntity.class,
-                pl.getBoundingBox().expand(64), b -> b.fisher() == pl);
+                pl.getBoundingBox().expand(64), b -> b.fisher() == pl && !b.isDeep());
 
         if (!lines.isEmpty()) {                       // ── RELEVÉ ──
+            gg.echelon.harbor.game.Fishing.Bait bait = gg.echelon.harbor.game.Fishing.baitOf(stack);
             int caught = 0;
-            for (TripleBobberEntity b : lines) if (b.reelIn(pl)) caught++;
+            for (TripleBobberEntity b : lines) if (b.reelIn(pl, bait)) caught++;
+            if (caught > 0) gg.echelon.harbor.game.Fishing.consumeBait(pl, stack); // 1 appât / relevé
             Jobs.onTripleRodCatch(pl, caught);
             if (caught == 0) {
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE,
@@ -74,8 +76,10 @@ public class TripleRodItem extends Item implements JobGatedItem {
         }
 
         // ── LANCER : 3 bouchons en éventail ──
+        float waitMul = gg.echelon.harbor.game.Fishing.waitMul(stack);
         for (float yawOff : new float[]{-SPREAD, 0f, SPREAD}) {
             TripleBobberEntity bob = new TripleBobberEntity(Harbor.TRIPLE_BOBBER, pl, world);
+            bob.setWaitMul(waitMul);
             Vec3d look = look(pl, yawOff);
             bob.setPosition(pl.getEyePos().add(look.multiply(0.4)));
             bob.setVelocity(look.x, look.y, look.z, SPEED, 0.6f);

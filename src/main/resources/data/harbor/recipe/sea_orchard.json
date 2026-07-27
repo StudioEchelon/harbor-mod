@@ -1,0 +1,5 @@
+{"type": "minecraft:crafting_shaped",
+ "pattern": ["L L", "PDP", "PPP"],
+ "key": {"P": {"item": "minecraft:oak_planks"}, "L": {"item": "minecraft:oak_log"},
+         "D": {"item": "minecraft:dirt"}},
+ "result": {"id": "harbor:sea_orchard", "count": 1}}

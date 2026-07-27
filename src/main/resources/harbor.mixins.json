@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AnvilEmeraldBookMixin",
+    "FishingBobberBaitMixin",
     "LivingEntityClimbMixin",
     "LivingEntityEatMixin",
     "PlayerAttackCooldownMixin",

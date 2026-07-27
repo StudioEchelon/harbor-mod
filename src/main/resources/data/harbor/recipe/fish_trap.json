@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "SsS",
+  "s s",
+  "SsS"
+ ],
+ "key": {
+  "S": { "item": "minecraft:stick" },
+  "s": { "item": "minecraft:string" }
+ },
+ "result": { "id": "harbor:fish_trap" }
+}

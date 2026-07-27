@@ -307,9 +307,31 @@ public final class Jobs {
     /** bananier récolté au clic droit (BananaPalmBlock.onUse). */
     public static void onBananaHarvest(ServerPlayerEntity pl) { addXp(pl, Job.AGRICULTEUR, 6); }
 
-    /** prise bonus du pêcheur (bonus passif). */
+    /** harpon-foëne : poisson embroché à distance (FoeneItem.use). */
+    public static void onFoeneCatch(ServerPlayerEntity pl) {
+        addXp(pl, Job.PECHEUR, 12);
+        maybeBonusFish(pl);
+    }
+
+    /** canne des abysses : {@code catches} prises de nuit (25 XP, dégressif). */
+    public static void onAbyssCatch(ServerPlayerEntity pl, int catches) {
+        if (catches <= 0) return;
+        addXp(pl, Job.PECHEUR, 25 + 10 * Math.min(catches - 1, 2));
+        maybeBonusFish(pl);
+    }
+
+    /** nasse relevée : 5 XP/prise, plafonné à 30 par relevé (pêche passive). */
+    public static void onTrapCollect(ServerPlayerEntity pl, int catches) {
+        if (catches <= 0) return;
+        addXp(pl, Job.PECHEUR, Math.min(30, 5 * catches));
+    }
+
+    /** XP pêcheur directe (trophées, filetage) — passe par le canal central. */
+    public static void addFisherXp(ServerPlayerEntity pl, int n) { addXp(pl, Job.PECHEUR, n); }
+
+    /** prise bonus du pêcheur (bonus passif + chapeau de pêcheur). */
     private static void maybeBonusFish(ServerPlayerEntity pl) {
-        if (pl.getRandom().nextFloat() >= bonusCatchChance(pl.getUuid())) return;
+        if (pl.getRandom().nextFloat() >= bonusCatchChance(pl.getUuid()) + Fishing.hatBonus(pl)) return;
         ItemStack fish = new ItemStack(switch (pl.getRandom().nextInt(4)) {
             case 0 -> Items.SALMON; case 1 -> Items.PUFFERFISH;
             case 2 -> Items.TROPICAL_FISH; default -> Items.COD;
@@ -478,6 +500,7 @@ public final class Jobs {
                 int d = Math.min(now - prev, 4);
                 addXp(pl, Job.PECHEUR, 15 * d);
                 for (int i = 0; i < d; i++) maybeBonusFish(pl);
+                Fishing.onVanillaCatch(pl, d);   // appâts + trophées de la canne vanilla
             }
         }
     }

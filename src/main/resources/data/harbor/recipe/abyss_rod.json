@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:fishing_rod" },
+  { "item": "harbor:raw_anglerfish" },
+  { "item": "minecraft:glow_ink_sac" }
+ ],
+ "result": { "id": "harbor:abyss_rod", "count": 1 }
+}

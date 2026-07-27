@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["GLG", "IEI", "SSS"],
+ "key": {
+  "G": {"item": "minecraft:glass"},
+  "L": {"item": "minecraft:lantern"},
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:echelonium"},
+  "S": {"item": "minecraft:stone_bricks"}
+ },
+ "result": {"id": "harbor:lighthouse"}
+}

@@ -322,6 +322,7 @@ public class HarborClient implements ClientModInitializer {
         HarborChestsClient.init();   // écran des coffres progressifs
         HarborMachinesClient.init();  // écran générique des machines (grill, tamis, creuset…)
         HarborRanchClient.init();     // BER du vivier (créatures qui nagent, sans entité) — Phase 1 ranch
+        HarborLighthouseClient.init(); // BER du phare défensif (tour + lanterne rotative + faisceau)
         gg.echelon.harbor.client.HarborRaidersClient.initClient();   // rendus mouette/glouton
         // Codex du marin (équivalent NEI) : touche H
         var codexKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
@@ -1411,6 +1412,44 @@ public class HarborClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
                 gg.echelon.harbor.Harbor.SHARK, gg.echelon.harbor.client.render.SharkRenderer::new);
 
+        // ── 12 mobs aquatiques (faune Harbor) : mesh générique + ondulation ──
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.CHEST_TURTLE, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "chest_turtle", "chest_turtle", 0.35f, 2.5f, 3f, 0.6f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.JELLYFISH, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "jellyfish", "jellyfish", 0.45f, 1.5f, 4f, 0.4f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.SARDINE_SCHOOL, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "sardine", "sardine", 0.25f, 6f, 8f, 0.3f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.MANTA_RAY, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "manta_ray", "manta_ray", 0.2f, 2f, 4f, 0.9f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.HULL_CRAB, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "hull_crab", "hull_crab", 0.25f, 3f, 3f, 0.4f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.PUFFER_GLOBE, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "puffer_globe", "puffer_globe", 0.25f, 5f, 5f, 0.35f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.SWORDFISH, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "swordfish", "swordfish", 0.25f, 5f, 4f, 0.6f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.MORAY, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "moray", "moray", 0.25f, 6f, 6f, 0.4f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.SIRENID, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "sirenid", "sirenid", 0.7f, 3f, 4f, 0.7f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.KRAKEN_JUVENILE, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "kraken_juvenile", "kraken_juvenile", 0.5f, 1.8f, 6f, 0.7f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.HERBIVORE_SHARK, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "herbivore_shark", "herbivore_shark", 0.45f, 4f, 5f, 0.8f));
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.BULL_SHARK, ctx -> new gg.echelon.harbor.client.render.SeaFaunaRenderer<>(
+                        ctx, "bull_shark", "bull_shark", 0.5f, 4f, 5f, 0.95f));
+
         // poissons des profondeurs : cod vanilla + peau sombre + photophores émissifs
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
                 gg.echelon.harbor.Harbor.LANTERNFISH,
@@ -1570,6 +1609,11 @@ public class HarborClient implements ClientModInitializer {
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
                 gg.echelon.harbor.HarborBlocks.CANNON_BE,
                 ctx -> new gg.echelon.harbor.client.render.CannonRenderer());
+
+        // grue de récupération : mât + bras + câble + crochet dessinés par le BER
+        net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
+                gg.echelon.harbor.HarborCrane.CRANE_BE,
+                ctx -> new gg.echelon.harbor.client.render.CraneRenderer());
 
         // coffres-minerais : vrai modèle de coffre MC 3D (base+couvercle+loquet)
         // texturé avec la matière du minerai, couvercle animé à l'ouverture (BER).

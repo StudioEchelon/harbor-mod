@@ -2,6 +2,8 @@ package gg.echelon.harbor;
 
 import gg.echelon.harbor.block.HatcheryBlock;
 import gg.echelon.harbor.block.HatcheryBlockEntity;
+import gg.echelon.harbor.block.LighthouseBlock;
+import gg.echelon.harbor.block.LighthouseBlockEntity;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.block.AbstractBlock;
@@ -38,6 +40,10 @@ public final class HarborNewItems {
     public static Block HATCHERY;
     public static Item HATCHERY_ITEM;
     public static BlockEntityType<HatcheryBlockEntity> HATCHERY_BE;
+    /** le phare défensif : tour anti-hostiles au faisceau de lumière. */
+    public static Block LIGHTHOUSE;
+    public static Item LIGHTHOUSE_ITEM;
+    public static BlockEntityType<LighthouseBlockEntity> LIGHTHOUSE_BE;
 
     private HarborNewItems() {}
 
@@ -74,6 +80,20 @@ public final class HarborNewItems {
                 Identifier.of(Harbor.MOD_ID, "hatchery"),
                 FabricBlockEntityTypeBuilder.create(HatcheryBlockEntity::new, HATCHERY).build());
 
+        // ── PHARE DÉFENSIF — tour rendue par BER (base MODEL + reste client),
+        //    luminance max : le phare éclaire réellement son coin de raft ──
+        LIGHTHOUSE = Registry.register(Registries.BLOCK,
+                Identifier.of(Harbor.MOD_ID, "lighthouse"),
+                new LighthouseBlock(AbstractBlock.Settings.create()
+                        .strength(2.5f).sounds(BlockSoundGroup.STONE)
+                        .luminance(s -> 15).nonOpaque()));
+        LIGHTHOUSE_ITEM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "lighthouse"),
+                new BlockItem(LIGHTHOUSE, new Item.Settings().rarity(Rarity.RARE)));
+        LIGHTHOUSE_BE = Registry.register(Registries.BLOCK_ENTITY_TYPE,
+                Identifier.of(Harbor.MOD_ID, "lighthouse"),
+                FabricBlockEntityTypeBuilder.create(LighthouseBlockEntity::new, LIGHTHOUSE).build());
+
         // onglet créatif Harbor existant (pattern HarborWeapons : pas de retouche
         // du builder de HarborBlocks, fichier sous pression)
         ItemGroupEvents.modifyEntriesEvent(RegistryKey.of(RegistryKeys.ITEM_GROUP,
@@ -81,6 +101,7 @@ public final class HarborNewItems {
             entries.add(NET_SHOTGUN);
             entries.add(LAB_TOKEN);
             entries.add(HATCHERY_ITEM);
+            entries.add(LIGHTHOUSE_ITEM);
         });
     }
 }

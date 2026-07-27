@@ -34,7 +34,7 @@ import static gg.echelon.harbor.client.HarborUi.t;
  *
  * <h2>Trois vues</h2>
  * <ol>
- *   <li>MENU : les 5 catégories en grandes tuiles ;</li>
+ *   <li>MENU : les catégories (Shop.CATEGORIES) en grandes tuiles ;</li>
  *   <li>CATÉGORIE : la grille scrollable des articles, clippée au scissor ;</li>
  *   <li>QUANTITÉ : fenêtre modale (champ éditable + raccourcis + totaux).</li>
  * </ol>
@@ -119,7 +119,7 @@ public class ShopScreen extends Screen {
     private final Text[] catCount = new Text[Shop.CATEGORIES.length];
     private final ItemStack[] catIcon = new ItemStack[Shop.CATEGORIES.length];
 
-    /** -1 = menu des catégories, 0..4 = grille d'une catégorie. */
+    /** -1 = menu des catégories, 0..n-1 = grille d'une catégorie. */
     private int view = -1;
     private float scroll, scrollTarget;
     private int cachedCellW = -1;
@@ -340,7 +340,7 @@ public class ShopScreen extends Screen {
         }
     }
 
-    // ── VUE 1 : menu des 5 catégories ───────────────────────────────────
+    // ── VUE 1 : menu des catégories (piloté par Shop.CATEGORIES) ────────
     private void renderMenu(DrawContext ctx, int mx, int my, int cx, int cy, int cw, int chh) {
         final int n = Shop.CATEGORIES.length;
         int gap = Math.max(3, cw / 90);

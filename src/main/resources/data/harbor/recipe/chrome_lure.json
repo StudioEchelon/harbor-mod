@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "N",
+  "N",
+  "S"
+ ],
+ "key": {
+  "N": { "item": "minecraft:iron_nugget" },
+  "S": { "item": "minecraft:string" }
+ },
+ "result": { "id": "harbor:chrome_lure", "count": 2 }
+}

@@ -205,8 +205,8 @@ public class DungeonsScreen extends Screen {
             rw.add(new ItemStack(Items.TRIDENT));
             rewards[i] = rw.toArray(new ItemStack[0]);
 
-            coinzText[i] = t(gg.echelon.harbor.game.CoinZ.SYMBOL + " "
-                    + gg.echelon.harbor.game.CoinZ.format(Math.round(200 * mult)));
+            coinzText[i] = t(gg.echelon.harbor.game.Gold.SYMBOL + " "
+                    + gg.echelon.harbor.game.Gold.format(Math.round(200 * mult)));
         }
         progressText = HarborUi.bold(t(tr("harbor.ui.dungeons.progress",
                 doneTypes, DungeonTypes.ALL.length)));

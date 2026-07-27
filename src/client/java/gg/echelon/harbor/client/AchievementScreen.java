@@ -217,7 +217,7 @@ public class AchievementScreen extends Screen {
         StringBuilder sb = new StringBuilder();
         if (a.keys() > 0) sb.append("🗝").append(a.keys()).append(' ');
         if (a.emeralds() > 0) sb.append("◆").append(a.emeralds()).append(' ');
-        if (a.coinz() > 0) sb.append("⛃").append(a.coinz());
+        if (a.coinz() > 0) sb.append("❖").append(a.coinz());
         return sb.toString().trim();
     }
 

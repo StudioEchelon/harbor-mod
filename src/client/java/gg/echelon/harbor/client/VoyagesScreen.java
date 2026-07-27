@@ -95,7 +95,7 @@ public class VoyagesScreen extends Screen {
 
         // solde CoinZ (pastille haut-droite, alignée sur la baseline du titre)
         HarborLayout.badge(ctx, textRenderer,
-                "⛃ " + gg.echelon.harbor.game.CoinZ.format(data.balance()),
+                "⛃ " + gg.echelon.harbor.game.Gold.format(data.balance()),
                 x + W - pad, bodyY + 10, 17, HarborLayout.GOLD);
 
         HarborLayout.title(ctx, textRenderer, x + pad, HarborLayout.titleY(bodyY),
@@ -164,7 +164,7 @@ public class VoyagesScreen extends Screen {
 
             // prime + permis
             ctx.drawText(textRenderer, t(tr("harbor.ui.voyages.reward",
-                            gg.echelon.harbor.game.CoinZ.format(c.rewardCoinz()), c.rewardXp())
+                            gg.echelon.harbor.game.Gold.format(c.rewardCoinz()), c.rewardXp())
                             + (c.rewardKeys() > 0 ? "  +" + c.rewardKeys() + "🗝" : "")),
                     tx, cy + 45, HarborLayout.GREEN, false);
 

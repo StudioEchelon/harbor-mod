@@ -1,6 +1,6 @@
 package gg.echelon.harbor.client;
 
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.game.Reputation;
 import gg.echelon.harbor.network.ComptoirActionPayload;
 import gg.echelon.harbor.network.ComptoirDataPayload;
@@ -91,7 +91,7 @@ public class ComptoirScreen extends Screen {
         int contentW = W - 2 * pad;
 
         // solde CoinZ (pastille haut-droite)
-        HarborLayout.badge(ctx, textRenderer, "⛃ " + CoinZ.format(data.balance()),
+        HarborLayout.badge(ctx, textRenderer, "⛃ " + Gold.format(data.balance()),
                 x + W - pad, bodyY + 10, 17, HarborLayout.GOLD);
 
         int top = HarborLayout.contentY(bodyY);
@@ -126,7 +126,7 @@ public class ComptoirScreen extends Screen {
 
         // valeur estimée
         ctx.drawText(textRenderer, t(tr("harbor.ui.comptoir.value")), cx, cy + 26, TXT2, false);
-        HarborLayout.right(ctx, textRenderer, CoinZ.format(data.cargoPayout()) + " ⛃",
+        HarborLayout.right(ctx, textRenderer, Gold.format(data.cargoPayout()) + " ⛃",
                 ax + aw - 20, cy + 25, HarborLayout.TEXT_H, HarborLayout.GOLD);
 
         // état du terminal
@@ -144,7 +144,7 @@ public class ComptoirScreen extends Screen {
         boolean can = data.nearTerminal() && data.cargoCount() > 0;
         int bw = 200, bx = ax + aw - bw - 16, by = ay + ah - 14 - HarborLayout.BTN_H;
         boolean hover = HarborLayout.hit(mouseX, mouseY, bx, by, bw, HarborLayout.BTN_H);
-        String label = tr("harbor.ui.comptoir.deposit", CoinZ.format(data.cargoPayout()));
+        String label = tr("harbor.ui.comptoir.deposit", Gold.format(data.cargoPayout()));
         HarborLayout.button(ctx, textRenderer, bx, by, bw, HarborLayout.BTN_H, label, hover, can, TEAL);
         if (can) depositZone = new int[]{bx, by, bw, HarborLayout.BTN_H};
     }

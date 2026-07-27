@@ -1,6 +1,6 @@
 package gg.echelon.harbor.client;
 
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.game.Market;
 import gg.echelon.harbor.network.MarketActionPayload;
 import gg.echelon.harbor.network.MarketDataPayload;
@@ -230,7 +230,7 @@ public class HdvScreen extends Screen {
         int sellW = Math.max(20, (int) (rowW * 0.20f));
         r.name = HarborUi.t(clip(n, nameW));
         r.seller = HarborUi.t(clip(seller, sellW));
-        r.priceText = HarborUi.bold(HarborUi.t(price + " " + CoinZ.SYMBOL));
+        r.priceText = HarborUi.bold(HarborUi.t(price + " " + Gold.SYMBOL));
         return r;
     }
 
@@ -595,7 +595,7 @@ public class HdvScreen extends Screen {
     private void drawMenuText(DrawContext ctx, int mouseX, int mouseY) {
         int x = mx0, w = mx1 - mx0;
         HarborLayout.left(ctx, textRenderer,
-                HarborUi.bold(HarborUi.t(CoinZ.SYMBOL + " " + CoinZ.format(data.coinz()))),
+                HarborUi.bold(HarborUi.t(Gold.SYMBOL + " " + Gold.format(data.coinz()))),
                 x, my0, 14, INK);
 
         for (int i = 0; i < 3; i++) {
@@ -631,7 +631,7 @@ public class HdvScreen extends Screen {
                         zStep[i][3] - zStep[i][1], PLATE_CREAM);
             }
             HarborLayout.label(ctx, textRenderer,
-                    HarborUi.bold(HarborUi.t(HarborUi.tr("harbor.ui.hdv.publish", askPrice + " " + CoinZ.SYMBOL))),
+                    HarborUi.bold(HarborUi.t(HarborUi.tr("harbor.ui.hdv.publish", askPrice + " " + Gold.SYMBOL))),
                     zPublish[0], zPublish[1], w, 18,
                     sellSlot >= 0 && !invStack(sellSlot).isEmpty() ? 0xFFFDF6EC : 0x99EFDCC4);
         }

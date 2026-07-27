@@ -18,9 +18,12 @@ import java.util.List;
  * {@code feedbackArg} = argument déjà formaté serveur). {@code feedbackKey}
  * vide = pas de message.</p>
  */
-public record CoinzUiPayload(long balance, int rank, List<Entry> top,
+public record CoinzUiPayload(long balance, long coinz, int rank, List<Entry> top,
                              String feedbackKey, String feedbackArg, boolean feedbackOk)
         implements CustomPayload {
+    // NOTE double monnaie : {@code balance}/{@code rank}/{@code top} portent
+    // désormais l'OR (monnaie de jeu, vedette de l'écran) ; {@code coinz} est
+    // le solde PREMIUM affiché dans l'encart secondaire.
 
     /** une ligne de classement. {@code self} = c'est le joueur destinataire. */
     public record Entry(String name, long amount, boolean self) {}
@@ -30,6 +33,7 @@ public record CoinzUiPayload(long balance, int rank, List<Entry> top,
     public static final PacketCodec<RegistryByteBuf, CoinzUiPayload> CODEC = PacketCodec.of(
             (p, buf) -> {
                 buf.writeVarLong(p.balance);
+                buf.writeVarLong(p.coinz);
                 buf.writeVarInt(p.rank);
                 buf.writeVarInt(p.top.size());
                 for (Entry e : p.top) {
@@ -43,6 +47,7 @@ public record CoinzUiPayload(long balance, int rank, List<Entry> top,
             },
             buf -> {
                 long bal = buf.readVarLong();
+                long coinz = buf.readVarLong();
                 int rank = buf.readVarInt();
                 int n = buf.readVarInt();
                 List<Entry> list = new ArrayList<>(n);
@@ -52,7 +57,7 @@ public record CoinzUiPayload(long balance, int rank, List<Entry> top,
                 String key = buf.readString();
                 String arg = buf.readString();
                 boolean ok = buf.readBoolean();
-                return new CoinzUiPayload(bal, rank, list, key, arg, ok);
+                return new CoinzUiPayload(bal, coinz, rank, list, key, arg, ok);
             });
 
     @Override public Id<? extends CustomPayload> getId() { return ID; }

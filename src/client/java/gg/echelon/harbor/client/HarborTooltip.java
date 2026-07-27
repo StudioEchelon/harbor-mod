@@ -25,7 +25,14 @@ public final class HarborTooltip {
 
     private static final Identifier SMOOTH = Identifier.of("harbor", "smooth");
     private static final Style FONT = Style.EMPTY.withFont(SMOOTH);
-    private static final int C1 = 0xE65AE68C, C2 = 0xE61E8452;   // vert logo Harbor
+    // ── DA « carte » des nouveaux écrans (staff/shop/jobs) : panneau crème,
+    // liseré brun, encres chaudes — fini le navy/vert de la première époque.
+    private static final int CARD = 0xF8F2E3C8;      // corps crème
+    private static final int RIM = 0xFF3D2317;       // liseré brun foncé
+    private static final int SEP = 0x593D2317;       // filet de séparation
+    private static final int INK = 0xFF3D2A1C;       // encre principale (titre, stats)
+    private static final int INK_SOFT = 0xFF6B5B48;  // encre secondaire (lore)
+    private static final int INK_FAINT = 0xFF8A7A62; // encre tertiaire (compteurs)
     /** hauteur réservée à un liseré de séparation de section. */
     private static final int SEP_H = 6;
 
@@ -107,19 +114,19 @@ public final class HarborTooltip {
             }
         }
         List<Stat> stats = new ArrayList<>();
-        if (dmg != 0) stats.add(new Stat(st("⚔ " + fmt(1 + dmg)), 0xCFF5DC));
-        if (spd != 0) stats.add(new Stat(st("⚡ " + fmt(4 + spd)), 0xCFF5DC));
-        if (armor != 0) stats.add(new Stat(st("⛨ " + fmt(armor)), 0xCFF5DC));
-        if (tough != 0) stats.add(new Stat(st("✦ " + fmt(tough)), 0xCFF5DC));
+        if (dmg != 0) stats.add(new Stat(st("⚔ " + fmt(1 + dmg)), 0x3D2A1C));
+        if (spd != 0) stats.add(new Stat(st("⚡ " + fmt(4 + spd)), 0x3D2A1C));
+        if (armor != 0) stats.add(new Stat(st("⛨ " + fmt(armor)), 0x3D2A1C));
+        if (tough != 0) stats.add(new Stat(st("✦ " + fmt(tough)), 0x3D2A1C));
 
         // rareté
         String rLabel;
         int rColor;
         switch (stack.getRarity()) {
-            case EPIC -> { rLabel = "ÉPIQUE"; rColor = 0x5AE68C; }
-            case RARE -> { rLabel = "RARE"; rColor = 0x5AE68C; }
-            case UNCOMMON -> { rLabel = "PEU COMMUN"; rColor = 0x8FD8A8; }
-            default -> { rLabel = "COMMUN"; rColor = 0x8FA89A; }
+            case EPIC -> { rLabel = "ÉPIQUE"; rColor = 0x8A4EC0; }
+            case RARE -> { rLabel = "RARE"; rColor = 0x2E6BA8; }
+            case UNCOMMON -> { rLabel = "PEU COMMUN"; rColor = 0x3E8A55; }
+            default -> { rLabel = "COMMUN"; rColor = 0x8A7A62; }
         }
         Text rarity = st(rLabel);
 
@@ -190,13 +197,12 @@ public final class HarborTooltip {
         // ── header : icône + titre centré + rareté centrée
         ctx.drawItem(stack, x + 7, y + 9);
         int cx = x + 13 + (w - 13) / 2;   // centré dans la zone à droite de l'icône
-        ctx.drawText(tr, title, cx - titleW / 2, y + 7, 0xFFFFFFFF, true);
+        ctx.drawText(tr, title, cx - titleW / 2, y + 7, INK, false);
         ctx.drawText(tr, rarity, cx - tr.getWidth(rarity) / 2, y + 19, 0xFF000000 | rColor, false);
 
-        // ── séparateur dégradé océan
+        // ── filet de séparation brun (une seule teinte : sobre, comme les cartes)
         int sy = y + 32;
-        ctx.fill(x + 10, sy, x + w / 2, sy + 1, C1);
-        ctx.fill(x + w / 2, sy, x + w - 10, sy + 1, C2);
+        ctx.fill(x + 10, sy, x + w - 10, sy + 1, SEP);
 
         int cy = sy + 5;
 
@@ -204,7 +210,7 @@ public final class HarborTooltip {
         if (!stats.isEmpty()) {
             int sx = x + w / 2 - statsW / 2;
             for (Stat s : stats) {
-                ctx.drawText(tr, s.txt, sx, cy, 0xFF000000 | s.color, true);
+                ctx.drawText(tr, s.txt, sx, cy, 0xFF000000 | s.color, false);
                 sx += tr.getWidth(s.txt) + 12;
             }
             cy += 14;
@@ -212,20 +218,19 @@ public final class HarborTooltip {
 
         // ── lore / enchantements
         for (OrderedText l : lines) {
-            ctx.drawText(tr, l, x + 10, cy, 0xFFAFC4B6, true);
+            ctx.drawText(tr, l, x + 10, cy, INK_SOFT, false);
             cy += 11;
         }
         if (!lines.isEmpty()) cy += 3;
 
-        // ── infos Harbor : sections séparées par le liseré dégradé océan
+        // ── infos Harbor : sections séparées par le même filet brun
         for (HarborTooltipInfo.Line l : info) {
             if (l.text() == null) {
                 int ly = cy + 2;
-                ctx.fill(x + 10, ly, x + w / 2, ly + 1, C1);
-                ctx.fill(x + w / 2, ly, x + w - 10, ly + 1, C2);
+                ctx.fill(x + 10, ly, x + w - 10, ly + 1, SEP);
                 cy += SEP_H;
             } else {
-                ctx.drawText(tr, l.text(), x + 10, cy, l.argb(), true);
+                ctx.drawText(tr, l.text(), x + 10, cy, l.argb(), false);
                 cy += 11;
             }
         }
@@ -250,23 +255,23 @@ public final class HarborTooltip {
             int max = stack.getMaxDamage(), left = max - stack.getDamage();
             float pct = left / (float) max;
             int bx0 = x + 10, bx1 = x + w - 10;
-            ctx.fill(bx0, cy + 3, bx1, cy + 6, 0x66000000);
-            int col = pct > 0.5f ? 0x54E63C : pct > 0.25f ? 0xFFC85A : 0xFF5A5A;
+            ctx.fill(bx0, cy + 3, bx1, cy + 6, 0x2E3D2317);
+            int col = pct > 0.5f ? 0x3E8A55 : pct > 0.25f ? 0xC08A3E : 0xB2483A;
             ctx.fill(bx0, cy + 3, bx0 + (int) ((bx1 - bx0) * pct), cy + 6, 0xFF000000 | col);
             Text dtx = st(left + "/" + max);
-            ctx.drawText(tr, dtx, bx1 - tr.getWidth(dtx), cy - 6, 0xFF8FA89A, false);
+            ctx.drawText(tr, dtx, bx1 - tr.getWidth(dtx), cy - 6, INK_FAINT, false);
         }
 
         m.pop();
     }
 
-    // ── panneau SMOOTH : SDF arrondi + ombre douce + liseré (fini le pixel)
+    // ── panneau « carte » : crème arrondi + liseré brun franc, comme les
+    // écrans PNG de la direction (staff/shop/jobs). Sobre : une ombre, un
+    // corps, un trait — pas de reflet ni de dégradé.
     private static void panel(DrawContext ctx, int x0, int y0, int w, int h) {
-        HarborShaders.rrect(ctx, x0 - 1, y0 + 2, w + 2, h + 1, 9, 0x66060B0F, 3f, 0);   // ombre douce
-        HarborShaders.rrect(ctx, x0 - 1, y0 - 1, w + 2, h + 2, 9, 0xF60D181E, 0, 0, 0.07f);
-        HarborShaders.outline(ctx, x0 - 1, y0 - 1, w + 2, h + 2, 9, 1.2f, 0x50000000 | (C1 & 0xFFFFFF));
-        // reflet supérieur discret
-        HarborShaders.rrect(ctx, x0 + 3, y0 + 1, w - 8, 2.2f, 1.1f, 0x22FFFFFF);
+        HarborShaders.rrect(ctx, x0 - 1, y0 + 2, w + 2, h + 1, 9, 0x552A1810, 3f, 0);   // ombre douce
+        HarborShaders.rrect(ctx, x0 - 1, y0 - 1, w + 2, h + 2, 9, CARD);
+        HarborShaders.outline(ctx, x0 - 1, y0 - 1, w + 2, h + 2, 9, 1.6f, RIM);
     }
 
     private static Text restyle(Text t) {

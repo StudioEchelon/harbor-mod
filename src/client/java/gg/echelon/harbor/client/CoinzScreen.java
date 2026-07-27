@@ -1,6 +1,7 @@
 package gg.echelon.harbor.client;
 
 import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.network.CoinzSendPayload;
 import gg.echelon.harbor.network.CoinzUiPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -64,7 +65,9 @@ public class CoinzScreen extends Screen {
     private static final int INK_SOFT = 0xB3122A46;      // secondaire sur le violet
     private static final int PLATE_CREAM = 0xFFF4F0FF;   // texte sur une plaque shadow
     private static final int PLATE_SOFT = 0xCCCDBFE6;    // secondaire sur plaque
-    private static final int GOLD = 0xFF000000 | CoinZ.GOLD;
+    /** OR (vedette de l'écran) et LILAS premium (encart CoinZ) — jamais confondus. */
+    private static final int GOLD = 0xFF000000 | Gold.COLOR;
+    private static final int LILAC = 0xFF000000 | CoinZ.GOLD;   // CoinZ.GOLD = lilas premium désormais
     private static final int OK = 0xFF6BE8A2;
     private static final int BAD = 0xFFE08A7E;
     private static final int TRACK = 0x33122A46;
@@ -91,6 +94,9 @@ public class CoinzScreen extends Screen {
     private Text feedback, feedbackFit;
     private boolean feedbackOk;
     private int feedbackFitW = -1;
+    /** encart CoinZ premium : « ❖ 1 250 CoinZ » (lilas). */
+    private Text premiumText;
+    private long premiumKey = Long.MIN_VALUE;
     private Text selfName, selfNameFit;
     private int selfNameFitW = -1;
     private Text lblBalance, lblRanking, lblSend, lblEarn, lblButton,
@@ -141,10 +147,11 @@ public class CoinzScreen extends Screen {
             CoinzUiPayload.Entry e = d.top().get(i);
             rowRank[i] = HarborUi.bold(t("#" + (i + 1)));
             rowName[i] = e.self() ? HarborUi.bold(t(e.name())) : t(e.name());
-            rowAmount[i] = HarborUi.bold(t(CoinZ.format(e.amount()) + " " + CoinZ.SYMBOL));
+            rowAmount[i] = HarborUi.bold(t(Gold.format(e.amount()) + " " + Gold.SYMBOL));
         }
         balanceKey = Long.MIN_VALUE;   // force un recalcul du gros solde
         rankKey = Integer.MIN_VALUE;
+        premiumKey = Long.MIN_VALUE;   // et de l'encart CoinZ premium
         setFeedback(d != null && !d.feedbackKey().isEmpty()
                 ? t(tr(d.feedbackKey(), d.feedbackArg())) : null,
                 d != null && d.feedbackOk());
@@ -170,12 +177,10 @@ public class CoinzScreen extends Screen {
         lblYou = HarborUi.bold(t(tr("harbor.ui.coinz.you")));
         phName = t(tr("harbor.ui.coinz.ph_name"));
         phAmount = t(tr("harbor.ui.coinz.ph_amount"));
+        // encart PREMIUM : comment obtenir des CoinZ (boutique web, votes)
         earnLines = new Text[]{
-                t("• " + tr("harbor.ui.coinz.earn.vote")),
                 t("• " + tr("harbor.ui.coinz.earn.shop")),
-                t("• " + tr("harbor.ui.coinz.earn.loto")),
-                t("• " + tr("harbor.ui.coinz.earn.trade")),
-                t("• " + tr("harbor.ui.coinz.earn.quests")),
+                t("• " + tr("harbor.ui.coinz.earn.vote")),
         };
     }
 
@@ -345,7 +350,7 @@ public class CoinzScreen extends Screen {
         HarborLayout.left(ctx, textRenderer, lblBalance, cx + 6, y + 2, 9, PLATE_SOFT);
         if (balanceKey != data.balance()) {
             balanceKey = data.balance();
-            balanceText = HarborUi.bold(t(CoinZ.SYMBOL + " " + CoinZ.format(data.balance())));
+            balanceText = HarborUi.bold(t(Gold.SYMBOL + " " + Gold.format(data.balance())));
         }
         drawScaled(ctx, balanceText, cx + 6, y + 12, leftW - 12, 1.7f, GOLD);
         if (rankKey != data.rank()) {
@@ -362,16 +367,21 @@ public class CoinzScreen extends Screen {
                     fx, r2y + fieldH, 10, feedbackOk ? OK : BAD);
         }
 
-        // sources de gain
+        // encart COINZ — PREMIUM : solde ❖ lilas + comment en obtenir
         if (earnH >= 26) {
             HarborLayout.left(ctx, textRenderer, lblEarn, cx + 6, earnTop + 1, 10, PLATE_SOFT);
+            if (premiumKey != data.coinz()) {
+                premiumKey = data.coinz();
+                premiumText = HarborUi.bold(t(CoinZ.SYMBOL + " " + CoinZ.format(data.coinz()) + " CoinZ"));
+            }
+            HarborLayout.left(ctx, textRenderer, premiumText, cx + 6, earnTop + 11, 10, LILAC);
             int ew = leftW - 12;
             if (earnFitW != ew) {
                 earnFitW = ew;
                 earnFit = new Text[earnLines.length];
                 for (int i = 0; i < earnLines.length; i++) earnFit[i] = clipText(earnLines[i], ew);
             }
-            int ly = earnTop + 12;
+            int ly = earnTop + 22;
             for (Text line : earnFit) {
                 if (ly + 9 > earnTop + earnH - 1) break;
                 ctx.drawText(textRenderer, line, cx + 6, ly, PLATE_CREAM, false);

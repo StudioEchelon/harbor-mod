@@ -148,7 +148,7 @@ public final class Bots {
             for (String name : POOL) {
                 Profile f = fallbackProfile(name);
                 BOT_UUIDS.add(f.uuid());
-                CoinZ.registerAlias(f.uuid(), f.name());
+                Gold.registerAlias(f.uuid(), f.name());
             }
             resolveProfilesAsync();
         });
@@ -299,16 +299,16 @@ public final class Bots {
         long cap = Math.max(0, Math.min(COINZ_CAP, best - COINZ_MARGIN));
         for (Active a : ONLINE.values()) {
             UUID id = a.profile.uuid();
-            long cur = CoinZ.balance(id);
+            long cur = Gold.balance(id);
             long grown = cur + 10 + RNG.nextInt(60);
             if (grown > cap) grown = cap;
-            if (grown != cur) CoinZ.set(id, grown);
+            if (grown != cur) Gold.set(id, grown);
         }
     }
 
     /** solde du MEILLEUR vrai joueur (bots exclus), 0 si aucun. */
     private static long bestRealBalance() {
-        for (Object[] row : CoinZ.top(64)) {
+        for (Object[] row : Gold.top(64)) {
             UUID id = (UUID) row[0];
             if (!BOT_UUIDS.contains(id)) return (Long) row[2];
         }
@@ -357,7 +357,7 @@ public final class Bots {
 
         // identité connue (baltop / affichage pseudo hors-usercache)
         BOT_UUIDS.add(p.uuid());
-        CoinZ.registerAlias(p.uuid(), p.name());
+        Gold.registerAlias(p.uuid(), p.name());
 
         ONLINE.put(p.name(), a);
 
@@ -546,7 +546,7 @@ public final class Bots {
                         PROFILES.put(name, p);
                         // le pseudo réel Mojang peut différer de la casse du pool
                         BOT_UUIDS.add(p.uuid());
-                        CoinZ.registerAlias(p.uuid(), p.name());
+                        Gold.registerAlias(p.uuid(), p.name());
                     }
                 } catch (Exception ignored) { /* repli géré à l'usage */ }
             }

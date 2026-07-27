@@ -421,7 +421,8 @@ public final class Rafts {
         // ARRONDI AU BLOC : la taille exacte bougerait de ~5 mm par scan (100 t),
         // donc « changement » permanent → paquet + log toutes les 5 s. Par pas
         // entiers, la bordure grandit d'un bloc toutes les ~15 min de jeu.
-        double size = Math.floor(Math.min(BORDER_MAX, Math.max(BORDER_BASE, BORDER_BASE + hours * 4.0)));
+        double size = Math.floor(Math.min(BORDER_MAX,
+                Math.max(BORDER_BASE, BORDER_BASE + hours * 4.0 + Lab.borderBonus(owner))));
 
         WorldBorder border = world.getWorldBorder();
         BlockPos h = home(owner);

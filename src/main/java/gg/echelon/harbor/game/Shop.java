@@ -105,14 +105,26 @@ public final class Shop {
                 context.server().execute(() -> handle(context.player(), payload)));
     }
 
+    /**
+     * NÉGOCE (Lab.T_TRADE) : prix de vente bonifié PAR JOUEUR, borné {@code buy-1}
+     * — l'invariant vente &lt; achat reste STRUCTUREL même au niveau 5
+     * (45 % × 1,20 = 54 % &lt; 100 %, et le clamp couvre tous les arrondis).
+     * Utilisé à l'ENCAISSEMENT ({@link #doSell}) ET à l'affichage ({@link #open}) :
+     * le client voit exactement ce que le serveur paiera.
+     */
+    private static int boostedSell(Entry e, float mul) {
+        return Math.min(e.buy() - 1, Math.max(e.sell(), Math.round(e.sell() * mul)));
+    }
+
     /** envoie le catalogue complet + le solde : ouvre l'écran côté client. */
     public static void open(ServerPlayerEntity pl) {
+        float mul = Lab.sellMul(pl.getUuid());
         List<ShopDataPayload.Line> lines = new ArrayList<>(CATALOG.size());
         for (Entry e : CATALOG) {
             lines.add(new ShopDataPayload.Line(
-                    Registries.ITEM.getId(e.item()).toString(), e.buy(), e.sell(), (byte) e.cat()));
+                    Registries.ITEM.getId(e.item()).toString(), e.buy(), boostedSell(e, mul), (byte) e.cat()));
         }
-        ServerPlayNetworking.send(pl, new ShopDataPayload(lines, CoinZ.balance(pl.getUuid())));
+        ServerPlayNetworking.send(pl, new ShopDataPayload(lines, Gold.balance(pl.getUuid())));
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -142,14 +154,14 @@ public final class Shop {
             return;
         }
         // débit ATOMIQUE : refuse net si le solde ne suit pas
-        if (!CoinZ.trySpend(pl.getUuid(), total)) {
-            deny(pl, "Solde insuffisant (" + CoinZ.format(total) + " " + CoinZ.SYMBOL + " requis).");
+        if (!Gold.trySpend(pl.getUuid(), total)) {
+            deny(pl, "Solde insuffisant (" + Gold.format(total) + " " + Gold.SYMBOL + " requis).");
             result(pl, ShopResultPayload.ERR_COINZ, 0);
             return;
         }
         give(pl, e.item(), qty);
-        CoinZ.flushNow();                                // la boutique est un chemin durable
-        ok(pl, "Acheté ×" + qty + " pour " + CoinZ.format(total) + " " + CoinZ.SYMBOL + ".");
+        Gold.flushNow();                                // la boutique est un chemin durable
+        ok(pl, "Acheté ×" + qty + " pour " + Gold.format(total) + " " + Gold.SYMBOL + ".");
         result(pl, ShopResultPayload.OK_BUY, qty);
     }
 
@@ -162,15 +174,16 @@ public final class Shop {
         }
         int taken = takeOwned(pl, e.item(), qty);        // on retire D'ABORD
         if (taken <= 0) { result(pl, ShopResultPayload.ERR_ITEMS, 0); return; }
-        long total = (long) e.sell() * taken;            // ... puis on crédite ce qui a VRAIMENT été pris
-        CoinZ.add(pl.getUuid(), total);
-        CoinZ.flushNow();
-        ok(pl, "Vendu ×" + taken + " pour " + CoinZ.format(total) + " " + CoinZ.SYMBOL + ".");
+        // NÉGOCE : même prix bonifié que celui affiché à l'ouverture de l'écran
+        long total = (long) boostedSell(e, Lab.sellMul(pl.getUuid())) * taken;   // ... on crédite ce qui a VRAIMENT été pris
+        Gold.add(pl.getUuid(), total);
+        Gold.flushNow();
+        ok(pl, "Vendu ×" + taken + " pour " + Gold.format(total) + " " + Gold.SYMBOL + ".");
         result(pl, ShopResultPayload.OK_SELL, taken);
     }
 
     private static void result(ServerPlayerEntity pl, byte code, int qty) {
-        ServerPlayNetworking.send(pl, new ShopResultPayload(CoinZ.balance(pl.getUuid()), code, qty));
+        ServerPlayNetworking.send(pl, new ShopResultPayload(Gold.balance(pl.getUuid()), code, qty));
     }
 
     // ── inventaire (36 slots principaux + main secondaire) ──────────────
@@ -328,6 +341,7 @@ public final class Shop {
         add(L, HarborBlocks.ANTENNA_ITEM, 90);
         add(L, HarborBlocks.HELM_ITEM, 160);
         add(L, HarborBlocks.COLLECTOR_ITEM, 350);
+        add(L, HarborBlocks.LAB_ITEM, 1200);
         add(L, Items.EMERALD, 24);
         add(L, Items.CHEST, 20);
         add(L, Items.BARREL, 20);

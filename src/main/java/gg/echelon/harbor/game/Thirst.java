@@ -59,6 +59,8 @@ public final class Thirst {
                 if (pl.isSprinting()) loss += 0.10f;
                 if (pl.getWorld().isDay() && pl.getWorld().isSkyVisible(pl.getBlockPos())
                         && !pl.isTouchingWater()) loss += 0.06f;
+                // GOURDE MARINE (Lab.T_CANTEEN) : drain ralenti de 8 → 45 %
+                loss *= Lab.thirstMul(pl.getUuid());
                 float t = Math.max(0f, get(pl.getUuid()) - loss);
                 THIRST.put(pl.getUuid(), t);
                 sync(pl);

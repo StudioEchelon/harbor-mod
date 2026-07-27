@@ -296,7 +296,7 @@ public final class Voyages {
         if (offer.diff >= 3 && Reputation.tier(pl.getUuid(), Reputation.ofContract(offer.type)) < 1) {
             deny(pl, "harbor.voyage.msg.need_rep"); return;
         }
-        if (!CoinZ.trySpend(pl.getUuid(), offer.permitCost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
+        if (!Gold.trySpend(pl.getUuid(), offer.permitCost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
         e.active.add(offer.copyForAccept(nextId++));
         dirty = true;
         pl.sendMessage(Text.translatable("harbor.voyage.msg.accepted",
@@ -306,7 +306,7 @@ public final class Voyages {
     }
 
     private static void reroll(ServerPlayerEntity pl) {
-        if (!CoinZ.trySpend(pl.getUuid(), REROLL_COST)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
+        if (!Gold.trySpend(pl.getUuid(), REROLL_COST)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
         rerollAll();
         lastRerollMs = System.currentTimeMillis();
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
@@ -337,7 +337,7 @@ public final class Voyages {
             return;
         }
         int cost = 200 + chainRank(next) * 150;
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
+        if (!Gold.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
         e.unlocked |= 1 << next;
         dirty = true;
         pl.sendMessage(Text.translatable("harbor.voyage.msg.unlocked",
@@ -460,14 +460,14 @@ public final class Voyages {
         e.completed[c.region] = e.completed[c.region] + 1;
         dirty = true;
 
-        CoinZ.add(pl.getUuid(), c.rewardCoinz);
+        Gold.add(pl.getUuid(), c.rewardCoinz);
         BattlePass.addXp(pl, c.rewardXp, "contrat " + c.type.name().toLowerCase());
         if (c.rewardKeys > 0) Crates.giveKey(pl, c.rewardKeys);
         // PHASE 3 : la faction du contrat rempli gagne de la RÉPUTATION (cérémonie incluse)
         Reputation.add(pl, Reputation.ofContract(c.type), 25 + 15 * c.diff);
 
         MutableText out = Text.translatable("harbor.voyage.msg.done").setStyle(Chat.style(0x5AE68C))
-                .append(Text.literal("  +" + CoinZ.format(c.rewardCoinz) + " CoinZ").setStyle(Chat.style(0xFFD060)));
+                .append(Text.literal("  +" + Gold.format(c.rewardCoinz) + " Or").setStyle(Chat.style(0xFFD060)));
         if (c.rewardKeys > 0) out.append(Text.literal("  +" + c.rewardKeys + " 🗝").setStyle(Chat.style(0xF2B33D)));
         pl.sendMessage(out, false);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
@@ -489,7 +489,7 @@ public final class Voyages {
         List<VoyagesDataPayload.C> active = new ArrayList<>(e.active.size());
         for (Contract c : e.active) active.add(c.net());
         int secs = (int) Math.max(0, (REROLL_INTERVAL_MS - (System.currentTimeMillis() - lastRerollMs)) / 1000);
-        ServerPlayNetworking.send(pl, new VoyagesDataPayload(screen, open, CoinZ.balance(pl.getUuid()),
+        ServerPlayNetworking.send(pl, new VoyagesDataPayload(screen, open, Gold.balance(pl.getUuid()),
                 e.unlocked, offers, active, e.completed.clone(), secs));
     }
 

@@ -1,7 +1,7 @@
 package gg.echelon.harbor.client;
 
 import gg.echelon.harbor.HarborSounds;
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.game.Shop;
 import gg.echelon.harbor.network.ShopActionPayload;
 import gg.echelon.harbor.network.ShopDataPayload;
@@ -167,8 +167,8 @@ public class ShopScreen extends Screen {
             r.buyP = l.buy();
             r.sellP = l.sell();
             r.maxStack = Math.max(1, item.getMaxCount());
-            r.buy = t(CoinZ.format(l.buy()) + " " + CoinZ.SYMBOL);
-            r.sell = t(CoinZ.format(l.sell()) + " " + CoinZ.SYMBOL);
+            r.buy = t(Gold.format(l.buy()) + " " + Gold.SYMBOL);
+            r.sell = t(Gold.format(l.sell()) + " " + Gold.SYMBOL);
             rows[i] = r;
             int c = l.cat();
             if (c >= 0 && c < byCat.size()) byCat.get(c).add(r);
@@ -308,7 +308,7 @@ public class ShopScreen extends Screen {
 
         // ── passe texte des chromes (bande + retour) ──
         ctx.draw();
-        if (tBalance == null) tBalance = bold(t(CoinZ.SYMBOL + " " + CoinZ.format(balance)));
+        if (tBalance == null) tBalance = bold(t(Gold.SYMBOL + " " + Gold.format(balance)));
         HarborLayout.right(ctx, textRenderer, tBalance, ix + iw - 2, iy, bandH, GOLD);
         if (backZone != null) {
             HarborLayout.label(ctx, textRenderer, T_BACK,
@@ -465,13 +465,13 @@ public class ShopScreen extends Screen {
         boolean canSell = qty > 0 && owned >= qty;
 
         if (tTotalBuy == null) {
-            tTotalBuy = t("ACHAT  " + CoinZ.format(totBuy) + " " + CoinZ.SYMBOL);
-            tTotalSell = t("VENTE  " + CoinZ.format(totSell) + " " + CoinZ.SYMBOL);
-            tAfterBuy = t("→ " + CoinZ.format(balance - totBuy));
-            tAfterSell = t("→ " + CoinZ.format(balance + totSell));
+            tTotalBuy = t("ACHAT  " + Gold.format(totBuy) + " " + Gold.SYMBOL);
+            tTotalSell = t("VENTE  " + Gold.format(totSell) + " " + Gold.SYMBOL);
+            tAfterBuy = t("→ " + Gold.format(balance - totBuy));
+            tAfterSell = t("→ " + Gold.format(balance + totSell));
             tOwned = t("en poche : " + owned + "   place : " + roomFor);
-            tUnit = t(CoinZ.format(modal.buyP) + " " + CoinZ.SYMBOL + " / "
-                    + CoinZ.format(modal.sellP) + " " + CoinZ.SYMBOL + " l'unité");
+            tUnit = t(Gold.format(modal.buyP) + " " + Gold.SYMBOL + " / "
+                    + Gold.format(modal.sellP) + " " + Gold.SYMBOL + " l'unité");
         }
 
         // ── PASSE 1 : formes ──

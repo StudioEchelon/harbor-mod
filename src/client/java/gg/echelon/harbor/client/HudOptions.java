@@ -76,6 +76,8 @@ public final class HudOptions {
     public static final Hud tpRequest   = new Hud("tpRequest", TC);
     public static final Hud thanks      = new Hud("thanks", BC);
     public static final Hud joinFeed    = new Hud("joinFeed", BR);
+    public static final Hud jobToast    = new Hud("jobToast", TR);
+    public static final Hud jobXp       = new Hud("jobXp", BC);
     public static final Hud sidebar     = new Hud("sidebar", MR);
     public static final Hud combo       = new Hud("combo", MC);
 
@@ -101,7 +103,7 @@ public final class HudOptions {
 
     static final Hud[] ALL = {
             toast, achievement, quest, clanEvent, worldEvent, oceanEvent,
-            voyage, tpRequest, thanks, joinFeed, sidebar, combo,
+            voyage, tpRequest, thanks, joinFeed, jobToast, jobXp, sidebar, combo,
             fps, cps, ping, coords, speed, armor, effects, keystrokes, target, waypoint
     };
 

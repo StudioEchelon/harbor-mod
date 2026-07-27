@@ -128,11 +128,11 @@ public final class Bestiary {
         if (!regionComplete(pl.getUuid(), region)) { deny(pl, "harbor.bestiary.incomplete"); return; }
         CLAIMED.put(pl.getUuid(), claimed | (1 << region));
         dirty = true;
-        CoinZ.add(pl.getUuid(), REGION_COINZ);
+        Gold.add(pl.getUuid(), REGION_COINZ);
         Research.addPr(pl.getUuid(), REGION_PR);   // récompense exacte en PR
         pl.sendMessage(Text.translatable("harbor.bestiary.reward",
                 Text.translatable(SeaRegions.nameKey(region)),
-                REGION_PR, CoinZ.format(REGION_COINZ)).setStyle(Chat.style(0xFFD060)), false);
+                REGION_PR, Gold.format(REGION_COINZ)).setStyle(Chat.style(0xFFD060)), false);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9f, 1.1f);
     }

@@ -1,7 +1,7 @@
 package gg.echelon.harbor.block;
 
 import gg.echelon.harbor.HarborBlocks;
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.network.OffshoreDataPayload;
 import gg.echelon.harbor.network.OffshoreHudPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -118,7 +118,7 @@ public class OffshoreRigBlockEntity extends BlockEntity {
 
     private OffshoreDataPayload snapshot(ServerPlayerEntity pl) {
         return new OffshoreDataPayload(pos, level, barrels(), capacity(level),
-                ratePerMin(level), COIN_PER_BARREL, CoinZ.balance(pl.getUuid()), upgradeCost(level));
+                ratePerMin(level), COIN_PER_BARREL, Gold.balance(pl.getUuid()), upgradeCost(level));
     }
 
     public void collect(ServerPlayerEntity pl) {
@@ -130,7 +130,7 @@ public class OffshoreRigBlockEntity extends BlockEntity {
             return;
         }
         long gain = (long) barrels * COIN_PER_BARREL;
-        CoinZ.add(pl.getUuid(), gain);
+        Gold.add(pl.getUuid(), gain);
         stock -= barrels;                 // garde la fraction en cours
         lastHudBarrels = -1;              // force un refresh HUD au prochain tick
         markDirty();
@@ -139,7 +139,7 @@ public class OffshoreRigBlockEntity extends BlockEntity {
         world.spawnParticles(ParticleTypes.HAPPY_VILLAGER,
                 pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, 12, 0.5, 0.4, 0.5, 0.02);
         pl.sendMessage(Text.literal("§a⛽ " + barrels + " barils récoltés → ")
-                .append(CoinZ.display(gain)), true);
+                .append(Gold.display(gain)), true);
         broadcastHud(world, barrels(), false);
         openFor(pl);
     }
@@ -148,9 +148,9 @@ public class OffshoreRigBlockEntity extends BlockEntity {
         accrue();
         if (level >= MAX_LEVEL) { openFor(pl); return; }
         int cost = upgradeCost(level);
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) {
-            pl.sendMessage(Text.literal("§cPas assez de CoinZ — il faut " + CoinZ.format(cost)
-                    + " " + CoinZ.SYMBOL + "."), true);
+        if (!Gold.trySpend(pl.getUuid(), cost)) {
+            pl.sendMessage(Text.literal("§cPas assez d'Or — il faut " + Gold.format(cost)
+                    + " " + Gold.SYMBOL + "."), true);
             openFor(pl);
             return;
         }

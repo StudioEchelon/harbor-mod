@@ -113,12 +113,12 @@ public final class Exchange {
         int allow = Math.min(n, EM_BUY_CAP - d.emBuy);
         if (allow <= 0) { deny(pl, "harbor.bourse.cap"); return; }
         long cost = allow * EM_BUY_COST;
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.bourse.no_coinz"); return; }
+        if (!Gold.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.bourse.no_coinz"); return; }
         d.emBuy += allow;
         save();
         ItemStack em = new ItemStack(Items.EMERALD, allow);
         if (!pl.giveItemStack(em)) pl.dropItem(em, false);
-        ok(pl, Text.translatable("harbor.bourse.embuy_ok", allow, CoinZ.format(cost)));
+        ok(pl, Text.translatable("harbor.bourse.embuy_ok", allow, Gold.format(cost)));
         send(pl, false);
     }
 
@@ -128,8 +128,8 @@ public final class Exchange {
         if (have <= 0) { deny(pl, "harbor.bourse.no_emerald"); return; }
         removeEmeralds(pl, have);
         long gain = have * EM_SELL_GAIN;
-        CoinZ.add(pl.getUuid(), gain);
-        ok(pl, Text.translatable("harbor.bourse.emsell_ok", have, CoinZ.format(gain)));
+        Gold.add(pl.getUuid(), gain);
+        ok(pl, Text.translatable("harbor.bourse.emsell_ok", have, Gold.format(gain)));
         send(pl, false);
     }
 
@@ -139,11 +139,11 @@ public final class Exchange {
         int allow = Math.min(n, PR_BUY_CAP - d.prBuy);
         if (allow <= 0) { deny(pl, "harbor.bourse.cap"); return; }
         long cost = allow * PR_BUY_COST;
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.bourse.no_coinz"); return; }
+        if (!Gold.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.bourse.no_coinz"); return; }
         d.prBuy += allow;
         save();
         Research.addPr(pl.getUuid(), allow);
-        ok(pl, Text.translatable("harbor.bourse.prbuy_ok", allow, CoinZ.format(cost)));
+        ok(pl, Text.translatable("harbor.bourse.prbuy_ok", allow, Gold.format(cost)));
         send(pl, false);
     }
 
@@ -156,8 +156,8 @@ public final class Exchange {
         d.prSell += allow;
         save();
         long gain = allow * PR_SELL_GAIN;
-        CoinZ.add(pl.getUuid(), gain);
-        ok(pl, Text.translatable("harbor.bourse.prsell_ok", allow, CoinZ.format(gain)));
+        Gold.add(pl.getUuid(), gain);
+        ok(pl, Text.translatable("harbor.bourse.prsell_ok", allow, Gold.format(gain)));
         send(pl, false);
     }
 
@@ -186,7 +186,7 @@ public final class Exchange {
         if (pl == null) return;
         Day d = today(pl.getUuid());
         ServerPlayNetworking.send(pl, new BourseDataPayload(open,
-                CoinZ.balance(pl.getUuid()), Research.pr(pl.getUuid()),
+                Gold.balance(pl.getUuid()), Research.pr(pl.getUuid()),
                 (int) EM_BUY_COST, (int) EM_SELL_GAIN, (int) PR_BUY_COST, (int) PR_SELL_GAIN,
                 EM_BUY_CAP - d.emBuy, PR_BUY_CAP - d.prBuy, PR_SELL_CAP - d.prSell,
                 countEmeralds(pl)));

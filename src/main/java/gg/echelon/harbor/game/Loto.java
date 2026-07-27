@@ -36,7 +36,7 @@ import static net.minecraft.server.command.CommandManager.literal;
  *
  * <p>Fermer l'écran ne stoppe rien : la partie continue et /loto la
  * retrouve. Pas de persistance disque : à l'arrêt du serveur, les parties
- * non terminées sont remboursées (prix des tickets) via CoinZ.</p>
+ * non terminées sont remboursées (prix des tickets) via Gold.</p>
  */
 public final class Loto {
 
@@ -103,10 +103,10 @@ public final class Loto {
             for (var e : GAMES.entrySet()) {
                 Game g = e.getValue();
                 if (!g.finished && !g.tickets.isEmpty())
-                    CoinZ.add(e.getKey(), (long) TICKET_PRICE * g.tickets.size());
+                    Gold.add(e.getKey(), (long) TICKET_PRICE * g.tickets.size());
             }
             GAMES.clear();
-            CoinZ.flushNow();
+            Gold.flushNow();
         });
     }
 
@@ -123,9 +123,9 @@ public final class Loto {
                     pl.sendMessage(Text.literal("§cMaximum " + MAX_TICKETS + " tickets par partie."), false);
                     return;
                 }
-                if (!CoinZ.trySpend(pl.getUuid(), TICKET_PRICE)) {
+                if (!Gold.trySpend(pl.getUuid(), TICKET_PRICE)) {
                     pl.sendMessage(Text.literal("§cSolde insuffisant — un ticket coûte ")
-                            .append(CoinZ.display(TICKET_PRICE)).append(Text.literal("§c.")), false);
+                            .append(Gold.display(TICKET_PRICE)).append(Text.literal("§c.")), false);
                     pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_VILLAGER_NO, SoundCategory.PLAYERS, 0.7f, 1.0f);
                     return;
                 }
@@ -192,14 +192,14 @@ public final class Loto {
 
         if (amount > 0) {
             g.totalWon += amount;
-            CoinZ.add(pl.getUuid(), amount);
+            Gold.add(pl.getUuid(), amount);
             String label = switch (tier) {
                 case 3 -> "CARTON PLEIN !";
                 case 2 -> "DOUBLE QUINE !";
                 default -> "QUINE !";
             };
             pl.sendMessage(Text.literal("§6🎱 LOTO — §e" + label + " §7+")
-                    .append(CoinZ.display(amount)), false);
+                    .append(Gold.display(amount)), false);
             if (tier == 3) {
                 pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 0.8f, 1.0f);
                 pl.getServerWorld().spawnParticles(ParticleTypes.FIREWORK,
@@ -236,6 +236,6 @@ public final class Loto {
         int[] drawn = new int[g.drawn];
         for (int i = 0; i < g.drawn; i++) drawn[i] = g.order.get(i);
         ServerPlayNetworking.send(pl, new LotoStatePayload(g.phase(), tickets, drawn,
-                (byte) g.paidTiers, g.totalWon, MAX_DRAWS, CoinZ.balance(pl.getUuid())));
+                (byte) g.paidTiers, g.totalWon, MAX_DRAWS, Gold.balance(pl.getUuid())));
     }
 }

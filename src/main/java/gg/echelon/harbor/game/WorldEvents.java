@@ -307,7 +307,7 @@ public final class WorldEvents {
         for (UUID id : e.participants) {
             ServerPlayerEntity pl = world.getServer().getPlayerManager().getPlayer(id);
             if (pl == null || !Expedition.inExpeditionSea(pl.getServerWorld())) continue;
-            CoinZ.add(id, coin);
+            Gold.add(id, coin);
             BattlePass.addXp(pl, xp, "world_event");
             Crates.giveKey(pl, 1);
             Reputation.add(pl, fac, rep);
@@ -325,7 +325,7 @@ public final class WorldEvents {
             pl.sendMessage(Text.translatable("harbor.worldevent.msg.reward")
                     .setStyle(Chat.style(0x5AE68C))
                     .append(Text.literal("  +").setStyle(Chat.style(0xFFD060)))
-                    .append(CoinZ.display(coin)), false);
+                    .append(Gold.display(coin)), false);
             rewarded++;
         }
         // le « vault » éclate : gerbe de loot contesté au site (course au butin)

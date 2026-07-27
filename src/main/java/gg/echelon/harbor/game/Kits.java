@@ -438,7 +438,10 @@ public final class Kits {
         Long last = mine == null ? null : mine.get(k.name);
         if (last == null) return 0;
         long elapsed = now - last;
-        long cd = k.cooldownSec * 1000L;
+        // INTENDANCE (Lab.T_STEWARD) : cooldown effectif réduit de 5 → 30 %.
+        // Point UNIQUE : claim() (validation) et sendData() (readyMs affiché)
+        // passent tous deux par ici — le client reçoit le temps déjà réduit.
+        long cd = (long) (k.cooldownSec * 1000L * Lab.kitCdMul(id));
         return elapsed >= cd ? 0 : cd - elapsed;
     }
 

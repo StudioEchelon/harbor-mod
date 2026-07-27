@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/template_anvil",
+ "textures": {
+  "particle": "minecraft:block/emerald_block",
+  "body": "minecraft:block/emerald_block",
+  "top": "minecraft:block/anvil_top"
+ }
+}

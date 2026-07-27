@@ -80,6 +80,8 @@ public class FishingNetBlockEntity extends MachineBlockEntity {
                 : new ItemStack(Items.EMERALD);
         be.addCatch(take);
         be.sync();
+        // XP pêcheur : le filet n'a pas de propriétaire → crédite le joueur le plus proche
+        gg.echelon.harbor.game.Jobs.onNetCatch((ServerWorld) world, pos);
         ((ServerWorld) world).spawnParticles(ParticleTypes.SPLASH,
                 pos.getX() + 0.5, pos.getY() + 0.2, pos.getZ() + 0.5, 10, 0.35, 0.1, 0.35, 0.08);
         world.playSound(null, pos, SoundEvents.ENTITY_FISHING_BOBBER_SPLASH, SoundCategory.BLOCKS, 0.6f, 1.1f);

@@ -254,7 +254,7 @@ public final class Cargo {
             nextMin[i] = t >= Reputation.MAX_TIER ? -1 : Reputation.tierMin(t + 1);
         }
         ServerPlayNetworking.send(pl, new ComptoirDataPayload(open, tab,
-                CoinZ.balance(pl.getUuid()), nearComptoir(pl), count, payout,
+                Gold.balance(pl.getUuid()), nearComptoir(pl), count, payout,
                 pts, tier, curMin, nextMin));
     }
 
@@ -304,7 +304,7 @@ public final class Cargo {
             }
             long pay = Math.round((double) base * living * Ranks.sellBonus(pl.getUuid())
                     * Research.sellBonus(pl.getUuid()) * Prestige.sellBonus(pl.getUuid()));  // PHASE 5
-            CoinZ.add(pl.getUuid(), pay);
+            Gold.add(pl.getUuid(), pay);
             totalCoin += pay;
             repByFaction[f.ordinal()] += (int) Math.max(1, base / 8);
             sold++;
@@ -316,7 +316,7 @@ public final class Cargo {
         // CÉRÉMONIE : message + son + gerbe + barres de réputation qui se remplissent
         pl.sendMessage(Text.translatable("harbor.cargo.sold", sold).setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("  +").setStyle(Chat.style(0xFFD060)))
-                .append(CoinZ.display(totalCoin)), false);
+                .append(Gold.display(totalCoin)), false);
         world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.9f, 1.2f);
         world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, pl.getX(), pl.getY() + 1, pl.getZ(), 28, 0.6, 0.7, 0.6, 0.05);
         for (Reputation.Faction f : Reputation.Faction.values()) {

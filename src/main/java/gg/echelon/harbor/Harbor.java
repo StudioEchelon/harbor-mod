@@ -304,7 +304,10 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ItemCommands.init();  // /give, /i, /more, /repair, /enchant, /hat, /ci
         gg.echelon.harbor.game.WorldCommands.init(); // /time, /day, /night, /weather, /sun, /ptime, /pweather
         gg.echelon.harbor.game.MoveCommands.init();  // /speed
-        gg.echelon.harbor.game.CoinZ.init();          // monnaie de référence (solde persistant par UUID) + /coinz
+        gg.echelon.harbor.game.CoinZ.init();          // CoinZ PREMIUM (boutique web/votes, solde persistant par UUID) + /coinz
+        gg.echelon.harbor.game.Gold.init();           // OR, monnaie de progression en jeu (shop/HDV/loto/pay) — migre les CoinZ au 1er run
+        gg.echelon.harbor.game.GoldCommands.init();   // /or (solde) + /or give|take|set (admin)
+        gg.echelon.harbor.game.Jobs.init();           // MÉTIERS : 5 métiers, 50 niveaux, paliers d'Or/clés (/metiers) — après Gold
         gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
@@ -318,6 +321,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Economy.init();        // /balance, /pay, /baltop (branchés sur CoinZ)
         // ── PHASE 5 : ENDGAME & PRESTIGE (le haut de la courbe) ──
         gg.echelon.harbor.game.Research.init();       // arbre de recherche data-driven (PR + 5 branches-métier) + /recherche
+        gg.echelon.harbor.game.EmeraldAnvil.init();   // enclume en émeraude : station des Enchantements Émeraude — après HarborBlocks/EmeraldEnchants
         gg.echelon.harbor.game.Prestige.init();       // Grand Départ (prestige, bonus permanents, anti-wipe) + /granddepart /prestige
         gg.echelon.harbor.game.Bestiary.init();       // bestiaire des espèces + récompenses de complétion + /bestiaire
         gg.echelon.harbor.game.Leaderboards.init();   // classements agrégés + /classements
@@ -326,6 +330,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.MiscCommands.init();  // /suicide, /ping, /top, /jump, /ext, /wb, /ec, /anvil…
         gg.echelon.harbor.game.Loto.init();          // /loto : bingo français (tickets CoinZ, tirage ~2 s) — après CoinZ
         gg.echelon.harbor.game.Shop.init();          // /shop : boutique du serveur à prix fixes (CoinZ) — après CoinZ/HarborBlocks
+        gg.echelon.harbor.game.Lab.init();           // /labo : laboratoire de recherche (améliorations à niveaux) — après CoinZ
         LOGGER.info("Harbor — cap sur l'horizon. ⚓");
     }
 }

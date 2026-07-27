@@ -18,14 +18,14 @@ import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
 
 /**
- * ÉCONOMIE Essentials, branchée sur {@link CoinZ} — LA monnaie de référence
- * d'Harbor (boutique web + battlepass). Plus d'émeraude physique.
+ * ÉCONOMIE Essentials, branchée sur {@link Gold} — l'OR, monnaie d'échange
+ * entre joueurs et de progression. Plus d'émeraude physique.
  * <ul>
- *   <li>/balance [joueur] (alias /bal, /money) — solde CoinZ (fonctionne hors ligne) ;</li>
- *   <li>/pay &lt;joueur&gt; &lt;montant&gt; — transfert de CoinZ entre soldes ;</li>
- *   <li>/baltop — classement des soldes CoinZ (hors ligne inclus).</li>
+ *   <li>/balance [joueur] (alias /bal, /money, /or) — solde d'Or (fonctionne hors ligne) ;</li>
+ *   <li>/pay &lt;joueur&gt; &lt;montant&gt; — transfert d'Or entre soldes ;</li>
+ *   <li>/baltop — classement des soldes d'Or (hors ligne inclus).</li>
  * </ul>
- * Affichage DA : ⛃ CoinZ en or. 1 € = 100 CoinZ.
+ * Affichage DA : ⛃ Or (0xFFD060). Les CoinZ premium (❖ lilas) vivent à part.
  */
 public final class Economy {
 
@@ -56,25 +56,30 @@ public final class Economy {
         });
     }
 
+    /** PUBLIC : réutilisé par {@code /or} (GoldCommands) comme alias de solde. */
+    public static int balanceOf(ServerPlayerEntity asker, String targetName) {
+        return balance(asker, targetName);
+    }
+
     private static int balance(ServerPlayerEntity asker, String targetName) {
         if (asker == null) return 0;
-        UUID target = targetName == null ? asker.getUuid() : CoinZ.resolve(targetName);
+        UUID target = targetName == null ? asker.getUuid() : Gold.resolve(targetName);
         if (target == null) {
             asker.sendMessage(Text.literal("§cJoueur introuvable."), false);
             return 0;
         }
         boolean self = target.equals(asker.getUuid());
-        long bal = CoinZ.balance(target);
-        MutableText out = Text.literal(CoinZ.SYMBOL + " ").setStyle(Chat.style(CoinZ.GOLD))
-                .append(Text.literal((self ? "Ton solde" : CoinZ.nameOf(target)) + " : ")
+        long bal = Gold.balance(target);
+        MutableText out = Text.literal(Gold.SYMBOL + " ").setStyle(Chat.style(Gold.COLOR))
+                .append(Text.literal((self ? "Ton solde" : Gold.nameOf(target)) + " : ")
                         .setStyle(Chat.style(0xE8F5EC)))
-                .append(Text.literal(CoinZ.format(bal) + " CoinZ").setStyle(Chat.style(CoinZ.GOLD)));
+                .append(Text.literal(Gold.format(bal) + " Or").setStyle(Chat.style(Gold.COLOR)));
         asker.sendMessage(out, false);
         return 1;
     }
 
     /**
-     * transfert de CoinZ entre deux soldes. Rendu PUBLIC pour que le
+     * transfert d'Or entre deux soldes. Rendu PUBLIC pour que le
      * portefeuille {@code /coinz} (écran + payload) réutilise EXACTEMENT cette
      * logique — vérifications et messages compris — au lieu de la dupliquer.
      * Renvoie 1 si le transfert a eu lieu, 0 sinon.
@@ -85,43 +90,43 @@ public final class Economy {
             from.sendMessage(Text.literal("§cMontant invalide."), false);
             return 0;        // (portefeuille /coinz) pourrait ne pas le faire.
         }
-        UUID to = CoinZ.resolve(name);
+        UUID to = Gold.resolve(name);
         if (to == null || to.equals(from.getUuid())) {
             from.sendMessage(Text.literal("§cDestinataire introuvable."), false);
             return 0;
         }
-        if (!CoinZ.trySpend(from.getUuid(), amount)) {
-            from.sendMessage(Text.literal("§cSolde CoinZ insuffisant (tu as "
-                    + CoinZ.format(CoinZ.balance(from.getUuid())) + ")."), false);
+        if (!Gold.trySpend(from.getUuid(), amount)) {
+            from.sendMessage(Text.literal("§cSolde d'Or insuffisant (tu as "
+                    + Gold.format(Gold.balance(from.getUuid())) + ")."), false);
             return 0;
         }
-        CoinZ.add(to, amount);
-        from.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(CoinZ.GOLD))
-                .append(Text.literal("Tu as versé " + CoinZ.format(amount) + " CoinZ à "
-                        + CoinZ.nameOf(to) + ".").setStyle(Chat.style(0xE8F5EC))), false);
-        Notices.toast(from, "⛃", "toast.harbor.coinz.sent", CoinZ.format(amount), Notices.GOLD);
+        Gold.add(to, amount);
+        from.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
+                .append(Text.literal("Tu as versé " + Gold.format(amount) + " Or à "
+                        + Gold.nameOf(to) + ".").setStyle(Chat.style(0xE8F5EC))), false);
+        Notices.toast(from, "⛃", "toast.harbor.gold.sent", Gold.format(amount), Notices.GOLD);
         ServerPlayerEntity toPl = server == null ? null : server.getPlayerManager().getPlayer(to);
         if (toPl != null) {
-            toPl.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(CoinZ.GOLD))
+            toPl.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
                     .append(Text.literal(from.getGameProfile().getName() + " t'a versé "
-                            + CoinZ.format(amount) + " CoinZ.").setStyle(Chat.style(0xE8F5EC))), false);
+                            + Gold.format(amount) + " Or.").setStyle(Chat.style(0xE8F5EC))), false);
             toPl.getServerWorld().playSound(null, toPl.getBlockPos(),
                     SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.6f, 1.4f);
-            Notices.toast(toPl, "⛃", "toast.harbor.coinz.recv", CoinZ.format(amount), Notices.GOLD);
+            Notices.toast(toPl, "⛃", "toast.harbor.gold.recv", Gold.format(amount), Notices.GOLD);
         }
         return 1;
     }
 
     private static int baltop(ServerPlayerEntity pl) {
         if (pl == null) return 0;
-        List<Object[]> top = CoinZ.top(10);
-        pl.sendMessage(Text.literal("🏆 Fortunes du port :").setStyle(Chat.style(CoinZ.GOLD)), false);
+        List<Object[]> top = Gold.top(10);
+        pl.sendMessage(Text.literal("🏆 Fortunes du port :").setStyle(Chat.style(Gold.COLOR)), false);
         int rank = 1;
         for (Object[] row : top) {
             pl.sendMessage(Text.literal("  " + rank + ". ").setStyle(Chat.style(0x445E66))
                     .append(Text.literal((String) row[1]).setStyle(Chat.style(0xE8F5EC)))
-                    .append(Text.literal(" — " + CoinZ.format((Long) row[2]) + " ⛃")
-                            .setStyle(Chat.style(CoinZ.GOLD))), false);
+                    .append(Text.literal(" — " + Gold.format((Long) row[2]) + " ⛃")
+                            .setStyle(Chat.style(Gold.COLOR))), false);
             rank++;
         }
         if (top.isEmpty()) pl.sendMessage(Text.literal("  §7Aucun solde pour l'instant."), false);

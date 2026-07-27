@@ -51,11 +51,11 @@ public final class Leaderboards {
         ServerPlayNetworking.send(pl, new LeaderboardsDataPayload(boards));
     }
 
-    /** richesse : CoinZ.top → {uuid, name, long}. */
+    /** richesse : Gold.top → {uuid, name, long}. */
     private static Board coinBoard() {
         List<Row> rows = new ArrayList<>();
-        for (Object[] r : CoinZ.top(TOP)) {
-            rows.add(new Row(String.valueOf(r[1]), CoinZ.format(((Number) r[2]).longValue()) + " ⛃"));
+        for (Object[] r : Gold.top(TOP)) {
+            rows.add(new Row(String.valueOf(r[1]), Gold.format(((Number) r[2]).longValue()) + " ⛃"));
         }
         return new Board(rows);
     }

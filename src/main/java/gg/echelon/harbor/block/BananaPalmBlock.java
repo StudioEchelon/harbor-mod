@@ -85,6 +85,8 @@ public class BananaPalmBlock extends PlantBlock {
             if (rnd.nextFloat() < 0.30f) {
                 dropStack(world, pos, new ItemStack(gg.echelon.harbor.HarborBlocks.BANANA_PALM_ITEM, 1));
             }
+            if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl)
+                gg.echelon.harbor.game.Jobs.onBananaHarvest(spl);   // XP agriculteur
             world.setBlockState(pos, state.with(AGE, 0), 2);
             world.playSound(null, pos, SoundEvents.BLOCK_SWEET_BERRY_BUSH_PICK_BERRIES,
                     SoundCategory.BLOCKS, 1f, 0.9f);

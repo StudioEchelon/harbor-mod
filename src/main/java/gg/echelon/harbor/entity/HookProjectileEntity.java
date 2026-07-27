@@ -57,6 +57,9 @@ public class HookProjectileEntity extends ThrownItemEntity {
     private Entity pullTarget;
     private int pullTicks;
     private Vec3d pullStart;
+    /** durée effective de CETTE traction : PULL_DURATION raccourci par le
+     *  laboratoire (piste « vitesse de harpon », jusqu'à ~40 % plus rapide). */
+    private int pullDuration = PULL_DURATION;
 
     public HookProjectileEntity(EntityType<? extends ThrownItemEntity> type, World world) {
         super(type, world);
@@ -265,6 +268,10 @@ public class HookProjectileEntity extends ThrownItemEntity {
         pullTarget = e;
         pullTicks = 0;
         pullStart = e.getPos();
+        pullDuration = getOwner() instanceof PlayerEntity ple
+                ? Math.max(8, Math.round(PULL_DURATION
+                        * gg.echelon.harbor.game.Lab.pullSpeedMul(ple.getUuid())))
+                : PULL_DURATION;
         if (e instanceof DriftEntity d) d.setHarpoonPulled(true);
         this.setVelocity(Vec3d.ZERO);
         this.setPosition(e.getPos().add(0, e.getHeight() * 0.5, 0));
@@ -300,7 +307,7 @@ public class HookProjectileEntity extends ThrownItemEntity {
         }
 
         pullTicks++;
-        double raw = Math.min(1.0, pullTicks / (double) PULL_DURATION);
+        double raw = Math.min(1.0, pullTicks / (double) pullDuration);
         double ease = raw * raw * (3 - 2 * raw);   // smoothstep : accélère doucement, ralentit à l'arrivée
 
         // trajectoire tirée le long de la corde : lerp + léger arc + houle

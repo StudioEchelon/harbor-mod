@@ -268,7 +268,7 @@ public final class Research {
         if (n.emerald() > 0 && countItem(pl, Items.EMERALD) < n.emerald()) { deny(pl, "harbor.research.msg.no_emerald"); return; }
         if (n.echelonium() > 0 && countItem(pl, HarborBlocks.ECHELONIUM) < n.echelonium()) { deny(pl, "harbor.research.msg.no_echelonium"); return; }
         // CoinZ en dernier parmi les débits (dépense atomique) : si KO, rien n'a bougé.
-        if (n.coinz() > 0 && !CoinZ.trySpend(pl.getUuid(), n.coinz())) { deny(pl, "harbor.research.msg.no_coinz"); return; }
+        if (n.coinz() > 0 && !Gold.trySpend(pl.getUuid(), n.coinz())) { deny(pl, "harbor.research.msg.no_coinz"); return; }
 
         // débits (les vérifs sont passées : aucun échec partiel possible)
         e.pr -= n.prCost();
@@ -464,7 +464,7 @@ public final class Research {
     private static void send(ServerPlayerEntity pl, boolean open) {
         Entry e = get(pl.getUuid());
         int total = totalUnlocked(pl.getUuid());
-        ServerPlayNetworking.send(pl, new ResearchDataPayload(open, e.pr, CoinZ.balance(pl.getUuid()),
+        ServerPlayNetworking.send(pl, new ResearchDataPayload(open, e.pr, Gold.balance(pl.getUuid()),
                 e.unlocked.clone(), Prestige.stars(pl.getUuid()), Prestige.eligible(pl),
                 total, Prestige.NEED_NODES, Reputation.bestTier(pl.getUuid()), Prestige.NEED_REP));
     }

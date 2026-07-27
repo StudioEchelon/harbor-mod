@@ -95,7 +95,7 @@ public class ResearchScreen extends Screen {
                 tr("harbor.ui.research.headline"), contentW - 240, CREAM);
         int rightX = x + W - pad;
         int used = HarborLayout.badge(ctx, textRenderer,
-                "⛃ " + gg.echelon.harbor.game.CoinZ.format(data.coinz()),
+                "⛃ " + gg.echelon.harbor.game.Gold.format(data.coinz()),
                 rightX, bodyY + 10, 17, HarborLayout.GOLD);
         String pr = "✦ " + data.pr() + " PR";
         int pw = textRenderer.getWidth(t(pr)) + 20;
@@ -196,7 +196,7 @@ public class ResearchScreen extends Screen {
     /** ligne de coûts secondaires (CoinZ / émeraude / echelonium / réputation). */
     private String costExtra(Research.Node n) {
         StringBuilder b = new StringBuilder();
-        if (n.coinz() > 0) b.append(gg.echelon.harbor.game.CoinZ.format(n.coinz())).append("⛃ ");
+        if (n.coinz() > 0) b.append(gg.echelon.harbor.game.Gold.format(n.coinz())).append("⛃ ");
         if (n.emerald() > 0) b.append(n.emerald()).append("❇ ");
         if (n.echelonium() > 0) b.append(n.echelonium()).append("✦e ");
         if (n.repGate() >= 0) b.append("⚑").append(n.repTier());

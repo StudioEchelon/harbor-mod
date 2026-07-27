@@ -204,6 +204,16 @@ public final class Cosmetics {
         }
     }
 
+    /** déblocage GRATUIT (récompense de métier/succès) — idempotent, ignore rang et prix. */
+    public static void grant(ServerPlayerEntity pl, String id) {
+        Cosmetic c = byId(id);
+        if (c == null) return;
+        State st = state(pl.getUuid());
+        if (!st.unlocked.add(c.id())) return;   // déjà possédé
+        save();
+        sendData(pl);
+    }
+
     private static void buy(ServerPlayerEntity pl, State st, Cosmetic c) {
         if (st.unlocked.contains(c.id())) return;   // déjà possédé
         if (Ranks.rankIdx(pl.getUuid()) < c.minRank()) {
@@ -218,6 +228,19 @@ public final class Cosmetics {
         save();
         Notices.toast(pl, "✔", "toast.harbor.cosmetics.bought", Notices.GOLD);
         sendData(pl);   // rafraîchit l'écran (nouveau solde + déblocage)
+    }
+
+    /** déblocage OFFERT par code (récompense de battlepass) : pas de débit
+     *  CoinZ, pas de condition de rang. No-op si déjà possédé / id inconnu. */
+    public static void unlock(ServerPlayerEntity pl, String id) {
+        Cosmetic c = byId(id);
+        if (pl == null || c == null) return;
+        State st = state(pl.getUuid());
+        if (st.unlocked.contains(c.id())) return;
+        st.unlocked.add(c.id());
+        save();
+        Notices.toast(pl, "✔", "toast.harbor.cosmetics.bought", Notices.GOLD);
+        sendData(pl);
     }
 
     private static void equip(ServerPlayerEntity pl, State st, Cosmetic c) {

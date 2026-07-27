@@ -60,7 +60,7 @@ public class HarborPauseScreen extends Screen {
         }
         entries = java.util.List.of(
                 new Entry(tr("harbor.ui.pause.resume"), TEAL, this::close),
-                new Entry(tr("harbor.ui.pause.codex"), LILAC, () -> client.setScreen(new CodexScreen(false))),
+                new Entry(tr("harbor.ui.pause.codex"), LILAC, () -> client.setScreen(new WikiScreen(true))),
                 new Entry(tr("harbor.ui.pause.dungeons"), ORANGE, () -> command("donjons")),
                 new Entry(tr("harbor.ui.pause.voice"), ACC_CYAN, () -> client.setScreen(new VoiceRoomsScreen())),
                 new Entry(tr("harbor.ui.pause.rank"), YELLOW, () -> command("rang")),

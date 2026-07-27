@@ -90,8 +90,17 @@ public final class Pressure {
         boolean wetsuit = gg.echelon.harbor.HarborArmor.hasFullWetsuit(pl);
         // Sang froid (enchant Émeraude) + PLONGÉE ABYSSALE (recherche, Phase 5) :
         // profondeur sûre étendue, cumulable → accès aux ABYSSES → chaîne endgame.
+        // POUMONS D'ACIER (Lab.T_LUNGS) : +2..14 blocs de profondeur sûre, cumulable
+        int lungsLv = Lab.level(pl.getUuid(), Lab.T_LUNGS);
         int safe = PLAYER_SAFE + (wetsuit ? 60 : 0) + EmeraldEnchants.extraSafeDepth(pl)
-                + Research.extraSafeDepth(pl.getUuid());
+                + Research.extraSafeDepth(pl.getUuid()) + Lab.LUNGS_DEPTH[lungsLv];
+        // niveau 5 : l'air sous l'eau dure ~+30 % — on REND 5 points d'air par
+        // seconde pendant que la jauge draine (drain vanilla : 20/s → net 15/s,
+        // soit ×1,33 de durée). Simple, serveur, aucune mixin. Ne s'applique que
+        // dans les mondes-mer Harbor (seul périmètre où Pressure tourne).
+        if (lungsLv >= Lab.MAX_LEVEL && pl.getAir() > 0 && pl.getAir() < pl.getMaxAir()) {
+            pl.setAir(Math.min(pl.getMaxAir(), pl.getAir() + 5));
+        }
         if (depth <= safe) {
             send(pl, depth, depth > safe - 15 ? DANGER_WARN : DANGER_NONE);
             return;

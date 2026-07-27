@@ -255,7 +255,10 @@ public final class SeaEvents {
                 if (!pw.getFluidState(below).isIn(net.minecraft.registry.tag.FluidTags.WATER)) continue;
                 // PERF : tirage aléatoire (gratuit) AVANT le scan d'entités (cher) —
                 // même densité de spawn, 25 % de scans en moins.
-                if (pw.random.nextFloat() > 0.75f) continue;
+                // LABORATOIRE : la piste « génération de barils » multiplie le
+                // rythme (probabilité de tirage) ET le plafond local de débris.
+                float labMul = Lab.driftRateMul(pl.getUuid());
+                if (pw.random.nextFloat() > Math.min(1f, 0.75f * labMul)) continue;
                 // FUITE CORRIGÉE — c'était la principale source d'accumulation.
                 // Le plafond comptait les débris dans 56 blocs, alors que DriftEntity
                 // ne despawn QUE si aucun joueur n'est à 140 blocs (DriftEntity:96-99),
@@ -270,7 +273,7 @@ public final class SeaEvents {
                 // qui est compté est exactement tout ce qui ne peut pas disparaître.
                 int near = pw.getEntitiesByClass(gg.echelon.harbor.entity.DriftEntity.class,
                         pl.getBoundingBox().expand(140), e2 -> true).size();
-                if (near >= 12) continue;
+                if (near >= Math.round(12 * labMul)) continue;
                 Vec3d cur = gg.echelon.harbor.entity.DriftEntity.current(pw);
                 // spawn resserré : les débris arrivent plus vite à portée de vue et
                 // restent dans la zone comptée (avant : 45-70 blocs + ±30 latéral).

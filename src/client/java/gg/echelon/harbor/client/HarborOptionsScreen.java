@@ -151,7 +151,7 @@ public class HarborOptionsScreen extends Screen {
                 rows.add(new Note(tr("harbor.ui.options.controls.note2")));
                 rows.add(new Gap(6));
                 rows.add(new Action(tr("harbor.ui.options.controls.open"),
-                        () -> client.setScreen(new KeybindsScreen(this, options))));
+                        () -> client.setScreen(new HarborControlsScreen(this, options))));
                 rows.add(new Gap(8));
                 rows.add(toggle(tr("harbor.ui.options.sneak_toggle"), options.getSneakToggled()));
                 rows.add(toggle(tr("harbor.ui.options.sprint_toggle"), options.getSprintToggled()));

@@ -72,13 +72,15 @@ public final class CoinZCommands {
     public static void sendUi(ServerPlayerEntity pl, String fbKey, String fbArg, boolean fbOk) {
         if (pl == null) return;
         UUID me = pl.getUuid();
+        // le portefeuille met l'OR en vedette (solde, classement, envoi) et
+        // transmet le solde CoinZ premium pour l'encart secondaire.
         List<CoinzUiPayload.Entry> rows = new ArrayList<>();
-        for (Object[] r : CoinZ.top(TOP_SIZE)) {
+        for (Object[] r : Gold.top(TOP_SIZE)) {
             UUID id = (UUID) r[0];
             rows.add(new CoinzUiPayload.Entry((String) r[1], (Long) r[2], id.equals(me)));
         }
         ServerPlayNetworking.send(pl, new CoinzUiPayload(
-                CoinZ.balance(me), CoinZ.rank(me), rows,
+                Gold.balance(me), CoinZ.balance(me), Gold.rank(me), rows,
                 fbKey == null ? "" : fbKey, fbArg == null ? "" : fbArg, fbOk));
     }
 
@@ -111,14 +113,14 @@ public final class CoinZCommands {
             sendUi(pl, "harbor.ui.coinz.fb.self", "", false);
             return;
         }
-        if (CoinZ.balance(pl.getUuid()) < amount) {
-            sendUi(pl, "harbor.ui.coinz.fb.funds", CoinZ.format(CoinZ.balance(pl.getUuid())), false);
+        if (Gold.balance(pl.getUuid()) < amount) {
+            sendUi(pl, "harbor.ui.coinz.fb.funds", Gold.format(Gold.balance(pl.getUuid())), false);
             return;
         }
-        // logique de transfert : celle de /pay, pas une copie
+        // logique de transfert : celle de /pay (en OR), pas une copie
         if (Economy.pay(pl, name, (int) amount) == 1) {
             sendUi(pl, "harbor.ui.coinz.fb.sent",
-                    CoinZ.format(amount) + " " + CoinZ.SYMBOL + " → " + CoinZ.nameOf(to), true);
+                    Gold.format(amount) + " " + Gold.SYMBOL + " → " + Gold.nameOf(to), true);
         } else {
             sendUi(pl, "harbor.ui.coinz.fb.failed", "", false);
         }
@@ -143,14 +145,15 @@ public final class CoinZCommands {
             default -> CoinZ.set(id, amount);
         };
         String verb = mode == 0 ? "crédité de" : mode == 1 ? "débité de" : "fixé à";
-        src.sendFeedback(() -> Text.literal("§6⛃ " + CoinZ.nameOf(id) + " " + verb + " "
+        // DA premium : ❖ lilas (§d), pour ne jamais confondre avec l'Or ⛃ doré
+        src.sendFeedback(() -> Text.literal("§d❖ " + CoinZ.nameOf(id) + " " + verb + " "
                 + CoinZ.format(amount) + " CoinZ §7(solde : " + CoinZ.format(bal) + ")"), true);
         ServerPlayerEntity pl = CoinZ.server() != null ? CoinZ.server().getPlayerManager().getPlayer(id) : null;
         if (pl != null && mode != 1) {
-            pl.sendMessage(Text.literal("§6⛃ §fTon solde CoinZ est maintenant de §6" + CoinZ.format(bal)), false);
+            pl.sendMessage(Text.literal("§d❖ §fTon solde CoinZ est maintenant de §d" + CoinZ.format(bal)), false);
         }
         if (pl != null) {
-            Notices.toast(pl, "⛃", "toast.harbor.coinz.balance", CoinZ.format(bal), Notices.GOLD);
+            Notices.toast(pl, "❖", "toast.harbor.coinz.balance", CoinZ.format(bal), Notices.GOLD);
         }
         return 1;
     }

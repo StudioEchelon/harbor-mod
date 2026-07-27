@@ -329,7 +329,7 @@ public class HarborClient implements ClientModInitializer {
                         org.lwjgl.glfw.GLFW.GLFW_KEY_H, "key.category.harbor"));
         ClientPerf.tick("kb-codex", client -> {
             while (codexKey.wasPressed()) {
-                if (client.currentScreen == null) client.setScreen(new CodexScreen(false));
+                if (client.currentScreen == null) client.setScreen(new WikiScreen(true));
             }
         });
 
@@ -371,6 +371,8 @@ public class HarborClient implements ClientModInitializer {
         JoinFeedHud.init();    // fil de connexions join/leave (bas-droite, détourné du chat)
         AchievementToastHud.init();   // toast « succès débloqué » (item + nom, coin haut-droit)
         QuestToastHud.init();   // toast « objectif accompli » (Journal de bord, coin haut-gauche)
+        JobToastHud.init();     // toast « niveau de métier » (bannière + éclat, coin haut-droit)
+        JobXpHud.init();        // micro-barre d'XP de métier (flash au-dessus de la hotbar)
         // ── overlays PvP (tous éditables, tous masqués par défaut sauf EffectsHud) ──
         PvpHuds.init();        // FPS / CPS / ping / coordonnées+profondeur / vitesse
         ArmorHud.init();       // durabilité armure + main (rouge clignotant sous 10 %)
@@ -403,6 +405,9 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> gg.echelon.harbor.client.NightFx.handle(payload));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client2) -> gg.echelon.harbor.client.NightFx.reset());
+        // ARMEMENT : portées de grappin effectives (WaypointFx) — retour aux bases
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client2) -> LabClientState.reset());
         // FUITES CLIENT : ces trois états n'étaient purgés nulle part et
         // survivaient d'un serveur à l'autre (cosmétiques de tous les joueurs
         // croisés, éclairs en vol, événements marins expirés).
@@ -608,6 +613,23 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof KitsScreen ks) ks.update(payload);
                     else ctx.client().setScreen(new KitsScreen(payload));
+                }));
+
+        // /metiers → les 5 métiers (niveaux, jauges, paliers)
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.JobsDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof JobsScreen js) js.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new JobsScreen(payload));
+                }));
+
+        // /labo, bloc laboratoire → améliorations à niveaux (façon CoC).
+        // open()=false : simple refresh — on ne force JAMAIS l'ouverture (une
+        // fin de recherche pousse un payload même écran fermé).
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LabDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    LabClientState.apply(payload);   // portée de grappin effective (WaypointFx)
+                    if (ctx.client().currentScreen instanceof LaboScreen ls) ls.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new LaboScreen(payload));
                 }));
 
         // /coinz → portefeuille (solde, classement, envoi)
@@ -910,6 +932,12 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof ResearchScreen rs) rs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new ResearchScreen(payload));
+                }));
+        // enclume en émeraude : ouvre ou rafraîchit (l'écran relit l'inventaire local)
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.EmeraldAnvilDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof EmeraldAnvilScreen es) es.refresh();
+                    else if (payload.open()) ctx.client().setScreen(new EmeraldAnvilScreen());
                 }));
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.BestiaryDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {

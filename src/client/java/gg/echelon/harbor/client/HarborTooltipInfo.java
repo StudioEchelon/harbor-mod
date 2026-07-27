@@ -50,11 +50,11 @@ public final class HarborTooltipInfo {
     private static final Line SEP = new Line(null, 0);
 
     // palette cohérente avec la DA du tooltip
-    private static final int BODY = 0xFFAFC4B6;      // texte courant
-    private static final int ACTIVE = 0xFF5AE68C;    // bonus actif (vert logo)
-    private static final int INACTIVE = 0xFF8FA89A;  // bonus inactif / hint
-    private static final int GOLD = 0xFFE6C85A;      // économie
-    private static final int STAT = 0xFFCFF5DC;      // chiffres
+    private static final int BODY = 0xFF6B5B48;      // texte courant (encre douce sur crème)
+    private static final int ACTIVE = 0xFF3E8A55;    // bonus actif (vert profond)
+    private static final int INACTIVE = 0xFF8A7A62;  // bonus inactif / hint
+    private static final int GOLD = 0xFFA8792E;      // économie (or foncé lisible sur crème)
+    private static final int STAT = 0xFF3D2A1C;      // chiffres (encre principale)
 
     private static final Style FONT =
             Style.EMPTY.withFont(Identifier.of("harbor", "smooth"));

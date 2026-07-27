@@ -40,7 +40,7 @@ import gg.echelon.harbor.util.SafeIO;
  * Hooks prêts pour la Phase 4 : {@link #sonarRange}, {@link #cannonSockets}.</p>
  *
  * <p>L'accès aux paliers est GATÉ par la {@link Reputation} (il faut monter chez
- * une faction pour agrandir sa coque), en plus du coût CoinZ. UI d'achat = écran
+ * une faction pour agrandir sa coque), en plus du coût Gold. UI d'achat = écran
  * texte cliquable {@code /coque} (même patron que {@code /warp}).</p>
  */
 public final class HullTiers {
@@ -131,8 +131,8 @@ public final class HullTiers {
             return 0;
         }
         int cost = upgradeCost(lvl);
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) {
-            pl.sendMessage(Text.translatable("harbor.hull.no_coinz", CoinZ.format(cost)).setStyle(Chat.style(0xE0645A)), false);
+        if (!Gold.trySpend(pl.getUuid(), cost)) {
+            pl.sendMessage(Text.translatable("harbor.hull.no_coinz", Gold.format(cost)).setStyle(Chat.style(0xE0645A)), false);
             return 0;
         }
         LEVELS.put(pl.getUuid(), nextLvl);
@@ -165,7 +165,7 @@ public final class HullTiers {
             req[i] = requiredTier(i + 1);       // palier de réputation pour ATTEINDRE (i+1)
         }
         ServerPlayNetworking.send(pl, new HullDataPayload(open, level(pl.getUuid()), max,
-                CoinZ.balance(pl.getUuid()), Reputation.bestTier(pl.getUuid()),
+                Gold.balance(pl.getUuid()), Reputation.bestTier(pl.getUuid()),
                 cap, sonar, cannon, cost, req));
     }
 

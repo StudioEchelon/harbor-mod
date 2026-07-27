@@ -63,6 +63,7 @@ public final class PermNodes {
     public static final String KIT_MANAGE = "harbor.kit.manage";
     public static final String PERMS_MANAGE = "harbor.perms.manage";
     public static final String COINZ_ADMIN = "harbor.coinz.admin";
+    public static final String GOLD_ADMIN = "harbor.gold.admin";
 
     // confort : contourne le gating par grade des commandes de confort (/back, /near, /top, /hat)
     public static final String COMFORT_BYPASS = "harbor.command.comfort";
@@ -120,7 +121,8 @@ public final class PermNodes {
                     new Node(KIT_BYPASS, "Kits sans cooldown"),
                     new Node(KIT_MANAGE, "Créer / éditer les kits"),
                     new Node(PERMS_MANAGE, "Gérer les permissions /perm /perms"),
-                    new Node(COINZ_ADMIN, "Gérer la monnaie /coinz give|take|set"),
+                    new Node(COINZ_ADMIN, "Gérer les CoinZ (premium) /coinz give|take|set"),
+                    new Node(GOLD_ADMIN, "Gérer l'Or (jeu) /or give|take|set"),
                     new Node(COMFORT_BYPASS, "Commandes de confort sans grade (/back /near /top /hat)"),
                     new Node(BOTS_ADMIN, "Gérer les faux joueurs /bots"),
                     new Node(ALL, "★ TOUT (wildcard)"))),

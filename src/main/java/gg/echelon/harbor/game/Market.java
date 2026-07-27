@@ -157,7 +157,7 @@ public final class Market {
         CATALOG.add(new Entry(new ItemStack(gg.echelon.harbor.HarborRanch.PLORT_LANTERN_EGG, 1), 36, 5));
         CATALOG.add(new Entry(new ItemStack(gg.echelon.harbor.HarborRanch.PLORT_GLIMMER_SCALE, 1), 50, 5));
         // palier 2 « abyssal » (Phase 2) : ces plorts se VENDENT en émeraudes
-        // (via sellHand), pas en CoinZ. Vitrine du cours seulement.
+        // (via sellHand), pas en Gold. Vitrine du cours seulement.
         CATALOG.add(new Entry(new ItemStack(gg.echelon.harbor.HarborRanch.PLORT_ABYSS_PEARL, 1), 120, 5));
         CATALOG.add(new Entry(new ItemStack(gg.echelon.harbor.HarborRanch.PLORT_VOID_SCALE, 1), 300, 5));
     }
@@ -230,7 +230,7 @@ public final class Market {
             hist.add(new MarketDataPayload.Purchase(h.stack.copy(), h.price, h.seller));
         }
         ServerPlayNetworking.send(pl, new MarketDataPayload(out,
-                CREDITS.getOrDefault(pl.getUuid(), 0), CoinZ.balance(pl.getUuid()), hist, hdv));
+                CREDITS.getOrDefault(pl.getUuid(), 0), Gold.balance(pl.getUuid()), hist, hdv));
     }
 
     // ── actions ───────────────────────────────────────────────────────
@@ -272,22 +272,22 @@ public final class Market {
         if (hand.getItem() == HarborBlocks.ECHELONIUM) {
             int total = Math.round(12 * hand.getCount() * Ranks.sellBonus(pl.getUuid())
                     * EmeraldEnchants.treasurerBonus(pl));   // Trésorier (enchant Émeraude)
-            CoinZ.add(pl.getUuid(), total);
+            Gold.add(pl.getUuid(), total);
             hand.setCount(0);
-            ok(pl, "Echelonium vendu : " + total + " CoinZ.");
+            ok(pl, "Echelonium vendu : " + total + " Gold.");
             return;
         }
         if (hand.getItem() == Items.EMERALD) {
             int total = Math.round(EMERALD_TO_COINZ * hand.getCount() * Ranks.sellBonus(pl.getUuid())
                     * EmeraldEnchants.treasurerBonus(pl));   // Trésorier (enchant Émeraude)
-            CoinZ.add(pl.getUuid(), total);
+            Gold.add(pl.getUuid(), total);
             hand.setCount(0);
-            ok(pl, "Émeraudes converties : " + total + " CoinZ.");
+            ok(pl, "Émeraudes converties : " + total + " Gold.");
             return;
         }
         // PONT PLORTS RARES → ÉMERAUDES (Phase 2) : les plorts abyssaux se
         // paient en émeraudes (butin de haut niveau), reconvertibles en CoinZ
-        // via le pont émeraude→CoinZ ci-dessus. Testé AVANT le barème CoinZ.
+        // via le pont émeraude→CoinZ ci-dessus. Testé AVANT le barème Gold.
         int emVal = gg.echelon.harbor.HarborRanch.plortEmeraldValue(hand.getItem());
         if (emVal > 0) {
             int ems = emVal * hand.getCount();
@@ -303,9 +303,9 @@ public final class Market {
         if (plortVal > 0) {
             int total = Math.round(plortVal * hand.getCount() * Ranks.sellBonus(pl.getUuid())
                     * Research.sellBonus(pl.getUuid()) * Prestige.sellBonus(pl.getUuid()));  // PHASE 5
-            CoinZ.add(pl.getUuid(), total);
+            Gold.add(pl.getUuid(), total);
             hand.setCount(0);
-            ok(pl, "Plorts vendus : " + total + " CoinZ.");
+            ok(pl, "Plorts vendus : " + total + " Gold.");
             return;
         }
         for (int i = 0; i < CATALOG.size(); i++) {
@@ -315,9 +315,9 @@ public final class Market {
                 int total = Math.round(unit * hand.getCount() * Ranks.sellBonus(pl.getUuid())
                         * EmeraldEnchants.treasurerBonus(pl)                                  // Trésorier (enchant Émeraude)
                         * Research.sellBonus(pl.getUuid()) * Prestige.sellBonus(pl.getUuid())); // PHASE 5
-                CoinZ.add(pl.getUuid(), total);
+                Gold.add(pl.getUuid(), total);
                 hand.setCount(0);
-                ok(pl, "Vendu pour " + total + " CoinZ.");
+                ok(pl, "Vendu pour " + total + " Gold.");
                 return;
             }
         }
@@ -337,8 +337,8 @@ public final class Market {
             return;
         }
         // HDV payé en CoinZ (comme la boutique web) : débit atomique de l'acheteur.
-        if (!CoinZ.trySpend(pl.getUuid(), found.price)) {
-            deny(pl, "Pas assez de CoinZ (" + found.price + " requis).");
+        if (!Gold.trySpend(pl.getUuid(), found.price)) {
+            deny(pl, "Pas assez d'Or (" + found.price + " requis).");
             return;
         }
         LISTINGS.remove(found);
@@ -352,12 +352,12 @@ public final class Market {
         mine.add(0, h);
         while (mine.size() > MAX_HISTORY) mine.remove(mine.size() - 1);
         if (!pl.giveItemStack(found.stack)) pl.dropItem(found.stack, false);
-        // le vendeur (vrai joueur OU bot, via son UUID) est crédité DIRECTEMENT en CoinZ.
-        CoinZ.add(found.seller, found.price);
+        // le vendeur (vrai joueur OU bot, via son UUID) est crédité DIRECTEMENT en Gold.
+        Gold.add(found.seller, found.price);
         ServerPlayerEntity seller = server.getPlayerManager().getPlayer(found.seller);
         if (seller != null) {
             seller.sendMessage(Text.literal("§a🖥 HarborOS : ton annonce s'est vendue ! §7(+"
-                    + found.price + " CoinZ)"), false);
+                    + found.price + " Or)"), false);
         }
         ok(pl, "Acheté à " + found.sellerName + ".");
         save();
@@ -391,7 +391,7 @@ public final class Market {
         l.price = p;
         LISTINGS.add(l);
         src.setCount(0);
-        ok(pl, "Annonce publiée : " + p + " CoinZ.");
+        ok(pl, "Annonce publiée : " + p + " Gold.");
         save();
     }
 

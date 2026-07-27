@@ -1,6 +1,6 @@
 package gg.echelon.harbor.client;
 
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.game.Reputation;
 import gg.echelon.harbor.network.HullActionPayload;
 import gg.echelon.harbor.network.HullDataPayload;
@@ -81,7 +81,7 @@ public class HullScreen extends Screen {
         int contentW = W - 2 * pad;
 
         // solde CoinZ (pastille haut-droite)
-        HarborLayout.badge(ctx, textRenderer, "⛃ " + CoinZ.format(data.balance()),
+        HarborLayout.badge(ctx, textRenderer, "⛃ " + Gold.format(data.balance()),
                 x + W - pad, bodyY + 10, 17, HarborLayout.GOLD);
 
         HarborLayout.title(ctx, textRenderer, x + pad, HarborLayout.titleY(bodyY),
@@ -203,7 +203,7 @@ public class HullScreen extends Screen {
 
         iy += 4;
         ctx.drawText(textRenderer, t(tr("harbor.ui.hull.cost")), ix, iy, TXT2, false);
-        HarborLayout.right(ctx, textRenderer, CoinZ.format(cost) + " ⛃", ix + rowW, iy - 1,
+        HarborLayout.right(ctx, textRenderer, Gold.format(cost) + " ⛃", ix + rowW, iy - 1,
                 HarborLayout.TEXT_H, okCoin ? HarborLayout.GOLD : RED);
         iy += 13;
         if (needTier > 0) {

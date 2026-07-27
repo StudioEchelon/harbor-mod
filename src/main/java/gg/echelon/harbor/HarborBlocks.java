@@ -78,6 +78,9 @@ public final class HarborBlocks {
     public static Block CANNON;
     public static Item CANNON_ITEM;
     public static BlockEntityType<gg.echelon.harbor.block.CannonBlockEntity> CANNON_BE;
+    // ── enclume en émeraude : station des Enchantements Émeraude ──
+    public static Block EMERALD_ANVIL;
+    public static Item EMERALD_ANVIL_ITEM;
     public static Item TREASURE_MAP;
     public static Item DUNGEON_MAP;
     public static Item GOLDEN_TREASURE;
@@ -93,6 +96,9 @@ public final class HarborBlocks {
     public static Block STACK_SPAWNER;
     public static Item STACK_SPAWNER_ITEM;
     public static BlockEntityType<gg.echelon.harbor.block.StackSpawnerBlockEntity> STACK_SPAWNER_BE;
+    // ── laboratoire de recherche (améliorations à niveaux, façon CoC) ──
+    public static Block LAB;
+    public static Item LAB_ITEM;
     // ── PHASE 5 « ENDGAME & PRESTIGE » ──
     public static Block RESEARCH_TABLE;
     public static Item RESEARCH_TABLE_ITEM;
@@ -223,6 +229,15 @@ public final class HarborBlocks {
         ANTENNA_ITEM = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "antenna"),
                 new BlockItem(ANTENNA, new Item.Settings()));
+
+        // ── laboratoire de recherche : bloc du raft, clic droit → écran ──
+        LAB = Registry.register(Registries.BLOCK,
+                Identifier.of(Harbor.MOD_ID, "lab"),
+                new gg.echelon.harbor.block.LabBlock(AbstractBlock.Settings.create()
+                        .strength(2.0f).sounds(BlockSoundGroup.COPPER)));
+        LAB_ITEM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "lab"),
+                new BlockItem(LAB, new Item.Settings().rarity(net.minecraft.util.Rarity.UNCOMMON)));
 
         // ── PHASE 5 : Table de Recherche, Grand Départ, Plan ──
         RESEARCH_TABLE = Registry.register(Registries.BLOCK,
@@ -433,6 +448,15 @@ public final class HarborBlocks {
                 Identifier.of(Harbor.MOD_ID, "golden_treasure"),
                 new Item(new Item.Settings().rarity(net.minecraft.util.Rarity.RARE)));
 
+        // ── enclume en émeraude : clic droit → écran (EmeraldAnvil.open) ──
+        EMERALD_ANVIL = Registry.register(Registries.BLOCK,
+                Identifier.of(Harbor.MOD_ID, "emerald_anvil"),
+                new gg.echelon.harbor.block.EmeraldAnvilBlock(AbstractBlock.Settings.create()
+                        .strength(4.0f).sounds(BlockSoundGroup.ANVIL).requiresTool().nonOpaque()));
+        EMERALD_ANVIL_ITEM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "emerald_anvil"),
+                new BlockItem(EMERALD_ANVIL, new Item.Settings().rarity(net.minecraft.util.Rarity.UNCOMMON)));
+
         EMERALD_BOOK = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "emerald_book"),
                 new gg.echelon.harbor.item.EmeraldBookItem(
@@ -519,6 +543,7 @@ public final class HarborBlocks {
                     entries.add(DUNGEON_MAP);
                     entries.add(GOLDEN_TREASURE);
                     entries.add(EMERALD_BOOK);
+                    entries.add(EMERALD_ANVIL_ITEM);
                     entries.add(SONAR_ITEM);
                     entries.add(SEA_PLANTER_ITEM);
                     entries.add(FISHING_NET_ITEM);
@@ -530,6 +555,7 @@ public final class HarborBlocks {
                     entries.add(CRATE_ITEM);
                     entries.add(CRATE_KEY);
                     entries.add(STACK_SPAWNER_ITEM);
+                    entries.add(LAB_ITEM);
                     // PHASE 5 « endgame & prestige »
                     entries.add(RESEARCH_TABLE_ITEM);
                     entries.add(GRAND_DEPART_ITEM);

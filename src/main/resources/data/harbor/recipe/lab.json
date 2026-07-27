@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "GGG",
+  "CEC",
+  "CCC"
+ ],
+ "key": {
+  "G": {
+   "item": "minecraft:glass"
+  },
+  "C": {
+   "item": "minecraft:copper_ingot"
+  },
+  "E": {
+   "item": "harbor:echelonium"
+  }
+ },
+ "result": {
+  "id": "harbor:lab"
+ }
+}

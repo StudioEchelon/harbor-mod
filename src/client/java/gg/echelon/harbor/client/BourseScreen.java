@@ -1,6 +1,6 @@
 package gg.echelon.harbor.client;
 
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.network.BourseActionPayload;
 import gg.echelon.harbor.network.BourseDataPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -84,7 +84,7 @@ public class BourseScreen extends Screen {
 
         // soldes CoinZ + PR (pastilles haut-droite, chaînées)
         int rightX = x + W - pad;
-        int used = HarborLayout.badge(ctx, textRenderer, "⛃ " + CoinZ.format(data.balance()),
+        int used = HarborLayout.badge(ctx, textRenderer, "⛃ " + Gold.format(data.balance()),
                 rightX, bodyY + 10, 17, HarborLayout.GOLD);
         String pr = "✦ " + data.pr() + " PR";
         int pw = textRenderer.getWidth(t(pr)) + 20;

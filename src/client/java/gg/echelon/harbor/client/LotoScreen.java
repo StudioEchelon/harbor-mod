@@ -1,6 +1,6 @@
 package gg.echelon.harbor.client;
 
-import gg.echelon.harbor.game.CoinZ;
+import gg.echelon.harbor.game.Gold;
 import gg.echelon.harbor.network.LotoActionPayload;
 import gg.echelon.harbor.network.LotoDrawPayload;
 import gg.echelon.harbor.network.LotoStatePayload;
@@ -156,7 +156,7 @@ public class LotoScreen extends Screen {
         buyRect = startRect = replayRect = null;
 
         // solde, posé sur le bleu clair juste au-dessus de l'afficheur
-        String bal = CoinZ.SYMBOL + " " + CoinZ.format(balance);
+        String bal = Gold.SYMBOL + " " + Gold.format(balance);
         ctx.drawText(textRenderer, HarborUi.bold(HarborUi.t(bal)),
                 bx + bw - textRenderer.getWidth(bal), by - 12, INK_NAVY, false);
         if (tickets.length > 0) {
@@ -186,7 +186,7 @@ public class LotoScreen extends Screen {
         for (String[] r : rows) {
             ctx.drawText(textRenderer, HarborUi.bold(HarborUi.t(r[0])), bx + 12, ry, INK_NAVY, false);
             ctx.drawText(textRenderer, HarborUi.t(r[1]), bx + (int) (bw * 0.38f), ry, INK_SOFT, false);
-            Text g = HarborUi.bold(HarborUi.t(r[2] + " " + CoinZ.SYMBOL));
+            Text g = HarborUi.bold(HarborUi.t(r[2] + " " + Gold.SYMBOL));
             ctx.drawText(textRenderer, g, bx + bw - 12 - textRenderer.getWidth(g), ry, MARK, false);
             ry += rowH;
         }
@@ -231,7 +231,7 @@ public class LotoScreen extends Screen {
                     bx + bw / 2, by + bh / 2, INK_SOFT, 1f);
             return;
         }
-        Text t = HarborUi.big("+" + CoinZ.format(totalWon) + " " + CoinZ.SYMBOL);
+        Text t = HarborUi.big("+" + Gold.format(totalWon) + " " + Gold.SYMBOL);
         float sc = bh * 0.30f / textRenderer.fontHeight;
         ctx.getMatrices().push();
         ctx.getMatrices().translate(bx + bw / 2f, by + bh * 0.52f, 0);
@@ -273,7 +273,7 @@ public class LotoScreen extends Screen {
                 boolean canBuy = tickets.length < 4 && balance >= 250;
                 String buy = tickets.length >= 4 ? "4 PAPIERS MAX"
                         : balance < 250 ? "SOLDE INSUFFISANT"
-                        : "ACHETER UN PAPIER — 250 " + CoinZ.SYMBOL;
+                        : "ACHETER UN PAPIER — 250 " + Gold.SYMBOL;
                 buyRect = new int[]{sx + sw / 2 - bw - 6, by, bw, bh};
                 drawButton(ctx, buyRect, buy, canBuy, mx, my);
                 startRect = new int[]{sx + sw / 2 + 6, by, bw, bh};

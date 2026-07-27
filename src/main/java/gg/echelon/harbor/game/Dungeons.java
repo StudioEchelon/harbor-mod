@@ -573,11 +573,11 @@ public final class Dungeons {
         // difficulté ET le rewardMult du type de donjon.
         BattlePass.addXp(pl, 300 + 150 * r.difficulty, "donjon");
         long prime = Math.round((100 + 100 * r.difficulty) * mult);
-        CoinZ.add(pl.getUuid(), prime);
+        Gold.add(pl.getUuid(), prime);
 
         pl.sendMessage(Text.literal("§a⚓ Butin : §2" + (10 + 8 * r.difficulty) + " émeraudes §b+ "
                 + (1 + 2 * r.difficulty) + " diamants §7+ ")
-                .append(CoinZ.display(prime)), false);
+                .append(Gold.display(prime)), false);
 
         world.spawnParticles(ParticleTypes.REVERSE_PORTAL, pl.getX(), pl.getY() + 1, pl.getZ(),
                 60, 0.5, 1, 0.5, 0.1);

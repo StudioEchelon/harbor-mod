@@ -20,10 +20,13 @@ import java.util.UUID;
 import gg.echelon.harbor.util.SafeIO;
 
 /**
- * CoinZ — LA monnaie de référence d'Harbor (boutique web, battlepass, /pay).
+ * CoinZ — la monnaie PREMIUM d'Harbor (équivalent gemmes de Clash Royale /
+ * Robux) : boutique web (1 € = 100 CoinZ), récompenses de vote, cosmétiques,
+ * rangées payantes du battlepass. Le quotidien du jeu (shop, HDV, loto, /pay…)
+ * tourne sur {@link Gold} — AUCUN état partagé, aucune conversion Or → CoinZ.
  * Solde PERSISTANT par UUID, fonctionne joueur HORS LIGNE (on stocke par UUID,
  * pas besoin d'être connecté). Persistance JSON dans le dossier du monde,
- * pattern {@link Votes}/{@link Portals}. Taux d'affichage : 1 € = 100 CoinZ.
+ * pattern {@link Votes}/{@link Portals}.
  *
  * <p>API centrale : {@link #balance(UUID)}, {@link #add(UUID, long)},
  * {@link #trySpend(UUID, long)}, {@link #set(UUID, long)}. Toute mutation
@@ -31,9 +34,11 @@ import gg.echelon.harbor.util.SafeIO;
  */
 public final class CoinZ {
 
-    /** symbole + couleur or de la DA (⛃ = jeton). */
-    public static final String SYMBOL = "⛃";      // ⛃
-    public static final int GOLD = 0xFFD060;           // or CoinZ
+    /** DA premium : ◆ lilas (l'or ⛃/0xFFD060 est passé à {@link Gold} — les
+     *  deux monnaies ne doivent JAMAIS se confondre à l'écran). Le champ garde
+     *  son nom historique {@code GOLD} pour ne pas casser les appels en cours. */
+    public static final String SYMBOL = "❖";      // gemme premium
+    public static final int GOLD = 0xB2A2E8;           // lilas premium (HarborUi.LILAC)
     public static final int CENTS_PER_EURO = 100;      // 1 € = 100 CoinZ
 
     private static final Map<UUID, Long> BALANCES = new HashMap<>();
@@ -79,7 +84,8 @@ public final class CoinZ {
         if (id == null) return 0;
         long v = Math.max(0, balance(id) + n);
         BALANCES.put(id, v);
-        if (n > 0) Achievements.onCoinzEarned(id, n);
+        // hooks succès « monnaie gagnée/dépensée en jouant » : déplacés vers
+        // Gold (c'est l'Or qui se gagne en jouant, pas le premium).
         dirty = true;
         return v;
     }
@@ -90,7 +96,6 @@ public final class CoinZ {
         long v = balance(id);
         if (v < n) return false;
         BALANCES.put(id, v - n);
-        Achievements.onCoinzSpent(id, n);
         dirty = true;
         return true;
     }

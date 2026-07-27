@@ -352,7 +352,18 @@ public class DriftEntity extends Entity {
                     "§c🦈 §7La bouée émettait un signal… quelque chose ARRIVE.");
         }
 
-        for (ItemStack s : loot(variant(), rnd)) give(pl, s);
+        // LABORATOIRE : « qualité de butin » gonfle les quantités (0..+40 %),
+        // « double butin » rejoue TOUT le loot (0..25 %). Récolte à la main et
+        // au harpon passent toutes deux ici — un seul point de branchement.
+        float labBonus = gg.echelon.harbor.game.Lab.lootBonus(pl.getUuid());
+        boolean labDouble = rnd.nextFloat() < gg.echelon.harbor.game.Lab.doubleLootChance(pl.getUuid());
+        for (ItemStack s : loot(variant(), rnd)) {
+            if (labBonus > 0f) s.setCount(Math.max(1, Math.round(s.getCount() * (1f + labBonus))));
+            ItemStack dup = labDouble ? s.copy() : null;
+            give(pl, s);
+            if (dup != null) give(pl, dup);
+        }
+        if (labDouble) pl.sendMessage(net.minecraft.text.Text.literal("§6✦ §fButin doublé !"), true);
         gg.echelon.harbor.game.FirstCatch.onCollect(pl);   // onboarding « premier butin »
         gg.echelon.harbor.game.Achievements.onDriftCollected(pl, variant());
         ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SPLASH,
@@ -397,10 +408,17 @@ public class DriftEntity extends Entity {
     private PlayerEntity reeler;
     private int reelTicks;
 
-    public void hook(PlayerEntity pl) {
+    public void hook(PlayerEntity pl) { hook(pl, false); }
+
+    /** {@code fast} : spé « Harpon lourd » du fusil — traction 25 % plus vite. */
+    public void hook(PlayerEntity pl, boolean fast) {
         reeler = pl;
         reelTicks = 80;
+        reelFast = fast;
     }
+
+    /** spé « Harpon lourd » : la corde tire 25 % plus vite (0,55 → 0,6875). */
+    private boolean reelFast;
 
     /** appelé depuis tick() serveur : la corde tire tant qu'elle est tendue. */
     /** PERF : altitude de surface rafraîchie 1 tick sur 10 (cf. tick()). */
@@ -423,7 +441,7 @@ public class DriftEntity extends Entity {
             else collect(reeler);
             return;
         }
-        setVelocity(to.normalize().multiply(0.55).add(0, 0.02, 0));
+        setVelocity(to.normalize().multiply(reelFast ? 0.6875 : 0.55).add(0, 0.02, 0));
         velocityDirty = true;
         if (reelTicks % 4 == 0) {
             ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SPLASH,

@@ -59,10 +59,10 @@ import java.util.UUID;
 public final class ScoreboardHud {
 
     private static final String OBJECTIVE_NAME = "harbor_board";
-    private static final int MAX_LINES = 6;
+    private static final int MAX_LINES = 7;   // +1 : l'Or et les CoinZ coexistent
 
     /** identités de "porteur de score" fictives — jamais affichées (le champ display du paquet les remplace). */
-    private static final String[] ROW = {"§0", "§1", "§2", "§3", "§4", "§5"};
+    private static final String[] ROW = {"§0", "§1", "§2", "§3", "§4", "§5", "§6"};
 
     /** scoreboard hôte JAMAIS attaché au serveur : sert uniquement à construire {@link #OBJECTIVE}. */
     private static final Scoreboard HOST = new Scoreboard();
@@ -125,7 +125,7 @@ public final class ScoreboardHud {
     // ══ CALCUL DE L'ÉTAT (logique inchangée) ═══════════════════════════════
 
     /** état LIVE agrégé d'un joueur — identique aux données de l'ancien ScoreboardPayload. */
-    private record State(long coinz, int pr, int branch,
+    private record State(long gold, long coinz, int pr, int branch,
                          int voyType, int voyProg, int voyTarget,
                          int repFaction, int repTier,
                          int online, int region) {}
@@ -133,6 +133,7 @@ public final class ScoreboardHud {
     private static State build(ServerPlayerEntity pl, int online) {
         UUID id = pl.getUuid();
 
+        long gold = Gold.balance(id);
         long coinz = CoinZ.balance(id);
         int pr = Research.pr(id);
         int branch = bestBranch(id);
@@ -151,7 +152,7 @@ public final class ScoreboardHud {
 
         int region = SeaRegions.regionId(pl.getX(), pl.getZ());
 
-        return new State(coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier, online, region);
+        return new State(gold, coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier, online, region);
     }
 
     /** branche-métier la mieux avancée (plus grand nombre de nœuds débloqués), -1 = aucune. */
@@ -170,8 +171,11 @@ public final class ScoreboardHud {
         MutableText[] out = new MutableText[MAX_LINES];
         int n = 0;
 
+        // deux monnaies, deux lignes, deux couleurs : Or (jaune) / CoinZ (lilas)
+        out[n++] = line("harbor.hud.board.gold",
+                Text.literal(fmtAmount(Gold.SYMBOL, s.gold())).formatted(Formatting.YELLOW));
         out[n++] = line("harbor.hud.board.coinz",
-                Text.literal(formatCoinz(s.coinz())).formatted(Formatting.YELLOW));
+                Text.literal(fmtAmount(CoinZ.SYMBOL, s.coinz())).formatted(Formatting.LIGHT_PURPLE));
 
         MutableText research = Text.literal(String.valueOf(s.pr())).formatted(Formatting.AQUA);
         if (s.branch() >= 0 && s.branch() < Research.BRANCH_META.length) {
@@ -216,10 +220,10 @@ public final class ScoreboardHud {
                 .append(value);
     }
 
-    /** solde CoinZ : symbole + nombre groupé par milliers. */
-    private static String formatCoinz(long n) {
+    /** solde : symbole de la monnaie + nombre groupé par milliers. */
+    private static String fmtAmount(String symbol, long n) {
         StringBuilder sb = new StringBuilder(Long.toString(Math.abs(n)));
         for (int i = sb.length() - 3; i > 0; i -= 3) sb.insert(i, ' ');
-        return "⛃ " + (n < 0 ? "-" : "") + sb;
+        return symbol + " " + (n < 0 ? "-" : "") + sb;
     }
 }

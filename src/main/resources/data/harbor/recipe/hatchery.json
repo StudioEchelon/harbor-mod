@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["KFK", "FEF", "PPP"],
+ "key": {
+  "K": {"item": "minecraft:kelp"},
+  "F": {"item": "minecraft:string"},
+  "E": {"item": "harbor:echelonium"},
+  "P": {"item": "minecraft:oak_planks"}
+ },
+ "result": {"id": "harbor:hatchery"}
+}

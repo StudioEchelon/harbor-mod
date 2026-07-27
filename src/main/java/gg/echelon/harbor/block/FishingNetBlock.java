@@ -52,6 +52,16 @@ public class FishingNetBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player,
                                  BlockHitResult hit) {
+        if (world.isClient) return ActionResult.SUCCESS;
+        // façon Raft : main vide → on relève le filet d'un geste
+        if (player.getMainHandStack().isEmpty() && !player.isSneaking()
+                && world.getBlockEntity(pos) instanceof FishingNetBlockEntity be
+                && HarborMachines.takeOutput(be, player)) {
+            be.sync();   // le rendu des poissons dans le filet doit se vider
+            world.playSound(null, pos, net.minecraft.sound.SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE,
+                    net.minecraft.sound.SoundCategory.BLOCKS, 0.9f, 1.0f);
+            return ActionResult.SUCCESS;
+        }
         return HarborMachines.open(world, pos, player);
     }
 

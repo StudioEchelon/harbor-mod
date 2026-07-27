@@ -123,13 +123,18 @@ public final class HudOptions {
             if (!Files.exists(f)) return;
             String json = Files.readString(f);
             for (Hud h : ALL) {
-                h.visible = num(json, h.id + "_visible", h.defVisible ? 1 : 0) >= 0.5;
-                h.scale = clampScale(num(json, h.id + "_scale", 1.0));
-                h.anchor = MathHelper.clamp((int) num(json, h.id + "_anchor", h.defAnchor), 0, 8);
-                h.offX = (float) num(json, h.id + "_x", 0);
-                h.offY = (float) num(json, h.id + "_y", 0);
-                h.tint = (int) num(json, h.id + "_tint", -1);
-                if (h.tint != -1) h.tint &= 0xFFFFFF;
+                // tolérance PAR HUD : un token corrompu (fichier édité à la main)
+                // ne doit pas remettre aux défauts tous les HUDs SUIVANTS — que
+                // save() (Échap de l'éditeur) aurait ensuite écrits pour de bon.
+                try {
+                    h.visible = num(json, h.id + "_visible", h.defVisible ? 1 : 0) >= 0.5;
+                    h.scale = clampScale(num(json, h.id + "_scale", 1.0));
+                    h.anchor = MathHelper.clamp((int) num(json, h.id + "_anchor", h.defAnchor), 0, 8);
+                    h.offX = (float) num(json, h.id + "_x", 0);
+                    h.offY = (float) num(json, h.id + "_y", 0);
+                    h.tint = (int) num(json, h.id + "_tint", -1);
+                    if (h.tint != -1) h.tint &= 0xFFFFFF;
+                } catch (RuntimeException ignored) {}
             }
             tint_chat = (int) num(json, "chat_tint", -1);
             if (tint_chat != -1) tint_chat &= 0xFFFFFF;

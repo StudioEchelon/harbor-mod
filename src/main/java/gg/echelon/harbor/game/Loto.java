@@ -98,6 +98,15 @@ public final class Loto {
 
         Perf.tick("loto", Loto::tick);
 
+        // FUITE : une partie TERMINÉE ne sert plus qu'à réafficher le résultat —
+        // au départ du joueur, on la retire (les parties en cours restent en
+        // pause et se retrouvent au /loto suivant, comportement inchangé).
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, srv) -> {
+                    Game g = GAMES.get(handler.player.getUuid());
+                    if (g != null && g.finished) GAMES.remove(handler.player.getUuid());
+                });
+
         // arrêt serveur : parties non terminées annulées, tickets remboursés
         ServerLifecycleEvents.SERVER_STOPPING.register(srv -> {
             for (var e : GAMES.entrySet()) {

@@ -60,6 +60,9 @@ public final class Crates {
         add(HarborBlocks.HARPOON, 1, 1, 6);
         add(HarborBlocks.PIRATE_PISTOL, 1, 1, 6);
         add(HarborBlocks.TREASURE_MAP, 1, 1, 5);
+        // rare — jeton de laboratoire ~3 % (3/103) : une amélioration gratuite
+        // et instantanée au labo (clic droit pour créditer)
+        add(gg.echelon.harbor.HarborNewItems.LAB_TOKEN, 1, 1, 3);
         // épique
         add(HarborBlocks.HARPOON_GUN, 1, 2, 4);
         add(HarborBlocks.TROMBLON, 1, 2, 3);
@@ -80,9 +83,21 @@ public final class Crates {
                 // retenir un joueur indéfiniment.
                 if (now < p.giveAt() && p.giveAt() - now <= 20 * 60) continue;
                 it.remove();
-                if (p.player().isDisconnected()) continue;
-                p.player().getInventory().offerOrDrop(p.stack().copy());
-                p.player().getServerWorld().playSound(null, p.player().getBlockPos(),
+                // BUG : l'instance mémorisée devient périmée si le joueur MEURT et
+                // respawn pendant l'anim (nouvelle ServerPlayerEntity) — l'item
+                // partait dans l'inventaire d'une entité retirée. Et un déconnecté
+                // perdait sa récompense (clé consommée, rien reçu). On re-résout
+                // par UUID : instance FRAÎCHE, et à défaut drop au pied de la caisse.
+                ServerPlayerEntity live = server.getPlayerManager().getPlayer(p.player().getUuid());
+                if (live == null) {
+                    var w = p.player().getServerWorld();
+                    var at = p.player().getBlockPos();
+                    w.spawnEntity(new net.minecraft.entity.ItemEntity(w,
+                            at.getX() + 0.5, at.getY() + 1.0, at.getZ() + 0.5, p.stack().copy()));
+                    continue;
+                }
+                live.getInventory().offerOrDrop(p.stack().copy());
+                live.getServerWorld().playSound(null, live.getBlockPos(),
                         SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9f,
                         p.rarity() >= 2 ? 1.0f : 1.2f);
                 if (p.rarity() >= 2) {   // annonce stylée épique/légendaire

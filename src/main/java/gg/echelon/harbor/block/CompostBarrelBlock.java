@@ -72,6 +72,22 @@ public class CompostBarrelBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player,
                                  BlockHitResult hit) {
+        if (world.isClient) return ActionResult.SUCCESS;
+        if (world.getBlockEntity(pos) instanceof CompostBarrelBlockEntity be) {
+            ItemStack hand = player.getMainHandStack();
+            // façon Raft : les épluchures en main → droit dans le baril
+            if (compostable(hand) && HarborMachines.feedSlot(be, 0, hand)) {
+                world.playSound(null, pos, net.minecraft.sound.SoundEvents.BLOCK_COMPOSTER_FILL,
+                        net.minecraft.sound.SoundCategory.BLOCKS, 0.9f, 1.0f);
+                return ActionResult.SUCCESS;
+            }
+            // main vide → on ramasse la terre prête
+            if (hand.isEmpty() && !player.isSneaking() && HarborMachines.takeOutput(be, player)) {
+                world.playSound(null, pos, net.minecraft.sound.SoundEvents.BLOCK_ROOTED_DIRT_BREAK,
+                        net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.0f);
+                return ActionResult.SUCCESS;
+            }
+        }
         return HarborMachines.open(world, pos, player);
     }
 

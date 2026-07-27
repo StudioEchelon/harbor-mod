@@ -70,6 +70,27 @@ public class CrucibleBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player,
                                  BlockHitResult hit) {
+        if (world.isClient) return ActionResult.SUCCESS;
+        if (world.getBlockEntity(pos) instanceof CrucibleBlockEntity be) {
+            net.minecraft.item.ItemStack hand = player.getMainHandStack();
+            // façon Raft : matière en main → slot 0, seau vide → slot 1
+            for (int slot = 0; slot <= 1; slot++) {
+                if (!hand.isEmpty() && be.kind().acceptsAt(slot, hand)
+                        && HarborMachines.feedSlot(be, slot, hand)) {
+                    world.playSound(null, pos, slot == 1
+                                    ? net.minecraft.sound.SoundEvents.ITEM_BUCKET_EMPTY
+                                    : net.minecraft.sound.SoundEvents.BLOCK_STONE_PLACE,
+                            net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.0f);
+                    return ActionResult.SUCCESS;
+                }
+            }
+            // main vide → on récupère le seau plein
+            if (hand.isEmpty() && !player.isSneaking() && HarborMachines.takeOutput(be, player)) {
+                world.playSound(null, pos, net.minecraft.sound.SoundEvents.ENTITY_ITEM_PICKUP,
+                        net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.0f);
+                return ActionResult.SUCCESS;
+            }
+        }
         return HarborMachines.open(world, pos, player);
     }
 

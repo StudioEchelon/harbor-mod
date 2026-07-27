@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "ZZZ",
+  " SI",
+  "S I"
+ ],
+ "key": {
+  "Z": { "item": "harbor:zircon_ingot" },
+  "S": { "item": "minecraft:stick" },
+  "I": { "item": "minecraft:string" }
+ },
+ "result": { "id": "harbor:triple_rod" }
+}

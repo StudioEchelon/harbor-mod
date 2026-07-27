@@ -60,7 +60,7 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     /** ctor CLIENT : inventaire fantôme de la bonne taille. */
     public HarborMachineScreenHandler(int syncId, PlayerInventory playerInventory, MachineKind kind) {
         this(syncId, playerInventory, new SimpleInventory(kind.slotCount()), kind,
-                new ArrayPropertyDelegate(2));
+                new ArrayPropertyDelegate(4));
     }
 
     /** ctor SERVEUR : branché sur le vrai BlockEntity. */
@@ -71,7 +71,7 @@ public class HarborMachineScreenHandler extends ScreenHandler {
         this.inventory = inventory;
         this.props = props;
         checkSize(inventory, kind.slotCount());
-        checkDataCount(props, 2);
+        checkDataCount(props, 4);
         inventory.onOpen(playerInventory.player);
 
         // ── entrées, centrées ────────────────────────────────────────
@@ -134,6 +134,18 @@ public class HarborMachineScreenHandler extends ScreenHandler {
         return Math.min(1f, Math.max(0f, progress() / (float) progressMax()));
     }
 
+    // ── carburant (grill, purificateur) ──────────────────────────────
+    public boolean hasFuelGauge() { return kind.fuelSlot() >= 0; }
+
+    /** 0..1 pour la jauge de carburant (0 si machine sans carburant). */
+    public float fuelRatio() {
+        int max = props.get(3);
+        return max <= 0 ? 0f : Math.min(1f, Math.max(0f, props.get(2) / (float) max));
+    }
+
+    /** vrai si la machine à carburant est à sec (jauge rouge / état arrêté). */
+    public boolean fuelEmpty() { return hasFuelGauge() && props.get(2) <= 0; }
+
     @Override
     public ItemStack quickMove(PlayerEntity player, int slotIndex) {
         ItemStack moved = ItemStack.EMPTY;
@@ -145,8 +157,14 @@ public class HarborMachineScreenHandler extends ScreenHandler {
             if (slotIndex < size) {
                 if (!insertItem(original, size, this.slots.size(), true)) return ItemStack.EMPTY;
                 slot.onQuickTransfer(original, moved);
-            } else if (kind.inputs() > 0 && kind.accepts(original)) {
-                if (!insertItem(original, 0, kind.inputs(), false)) return ItemStack.EMPTY;
+            } else if (kind.inputs() > 0) {
+                // routage PAR SLOT : le carburant va au slot carburant, jamais
+                // dans l'entrée (et inversement) — insertItem ignore canInsert.
+                boolean any = false;
+                for (int i = 0; i < kind.inputs() && !original.isEmpty(); i++) {
+                    if (kind.acceptsAt(i, original) && insertItem(original, i, i + 1, false)) any = true;
+                }
+                if (!any) return ItemStack.EMPTY;
             } else {
                 return ItemStack.EMPTY;
             }

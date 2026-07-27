@@ -57,10 +57,18 @@ public final class JobsScreen extends Screen {
 
     public JobsScreen(JobsDataPayload d) {
         super(Text.literal("Métiers"));
-        this.data = d;
+        this.data = sane(d);
     }
 
-    public void update(JobsDataPayload d) { this.data = d; }
+    public void update(JobsDataPayload d) { JobsDataPayload s = sane(d); if (s != null) this.data = s; }
+
+    /** BORNES : le rendu indexe 0..4 en dur — un payload d'une autre version
+     *  (tableaux plus courts) crasherait render() à chaque frame. On le refuse. */
+    private static JobsDataPayload sane(JobsDataPayload d) {
+        if (d == null || d.level().length < 5 || d.xpIn().length < 5
+                || d.xpNeed().length < 5 || d.total().length < 5) return null;
+        return d;
+    }
 
     @Override
     protected void init() {
@@ -76,6 +84,7 @@ public final class JobsScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        if (data == null) { close(); return; }   // payload refusé par sane() : rien à dessiner
         long now = Util.getMeasuringTimeMs();
         float fade = MathHelper.clamp((now - openedAt) / 150f, 0f, 1f);
         ctx.fill(0, 0, width, height, ((int) (fade * 0xB4) << 24));

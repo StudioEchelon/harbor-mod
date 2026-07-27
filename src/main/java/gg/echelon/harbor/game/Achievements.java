@@ -501,7 +501,9 @@ public final class Achievements {
             root.add(en.getKey().toString(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            // SafeIO comme partout ailleurs : un kill en pleine écriture laissait
+            // un fichier tronqué → load() vide → succès re-débloqués (et re-payés).
+            gg.echelon.harbor.util.SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde achievements impossible", ex);
         }
@@ -514,6 +516,10 @@ public final class Achievements {
             if (!Files.exists(f)) return;
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
             for (var en : root.entrySet()) {
+                // tolérance PAR ENTRÉE (pattern Rafts/Cosmetics) : une entrée
+                // illisible ne doit pas vider TOUS les profils — sinon le scan
+                // périodique re-débloque tout et la sauvegarde écrase le fichier.
+                try {
                 JsonObject o = en.getValue().getAsJsonObject();
                 Entry e = new Entry();
                 e.bits[0] = o.has("b0") ? o.get("b0").getAsLong() : 0L;
@@ -526,6 +532,9 @@ public final class Achievements {
                 e.driftVariants = o.has("dv") ? o.get("dv").getAsInt() : 0;
                 e.dungeonTypes = o.has("dt") ? o.get("dt").getAsInt() : 0;
                 DATA.put(UUID.fromString(en.getKey()), e);
+                } catch (Exception ex) {
+                    Harbor.LOGGER.warn("Harbor — profil achievements illisible ignoré ({})", en.getKey());
+                }
             }
             Harbor.LOGGER.info("Harbor — achievements : {} profil(s) chargé(s).", DATA.size());
         } catch (Exception ex) {

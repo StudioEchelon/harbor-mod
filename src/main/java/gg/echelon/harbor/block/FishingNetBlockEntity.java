@@ -61,7 +61,20 @@ public class FishingNetBlockEntity extends MachineBlockEntity {
         // le gate « % 20 », donc 19 ticks sur 20 pour rien, sur chaque filet.
         if (world.isClient) return;
         if (world.getTime() % 20 != 0) return;
-        if (be.catchCount() >= 4) return;
+
+        // ÇA A MORDU : tant qu'une prise attend, le filet frétille — petites
+        // éclaboussures toutes les ~5 s + clapotis discret, visible de loin.
+        int caught = be.catchCount();
+        if (caught > 0 && world.getTime() % 100 == 0) {
+            ((ServerWorld) world).spawnParticles(ParticleTypes.SPLASH,
+                    pos.getX() + 0.5, pos.getY() + 0.15, pos.getZ() + 0.5,
+                    2 + caught, 0.3, 0.05, 0.3, 0.04);
+            if (world.random.nextFloat() < 0.5f) {
+                world.playSound(null, pos, SoundEvents.ENTITY_FISH_SWIM, SoundCategory.BLOCKS, 0.35f, 1.3f);
+            }
+        }
+
+        if (caught >= 4) return;
         if (!world.getFluidState(pos.down()).isIn(FluidTags.WATER)) return;
         // ~1 prise / 60-90 s par filet
         if (world.random.nextFloat() > 1f / 75f) return;

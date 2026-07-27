@@ -11,6 +11,7 @@ import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.boss.BossBar;
 import net.minecraft.entity.boss.ServerBossBar;
 import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
@@ -37,8 +38,11 @@ import java.util.UUID;
 
 /**
  * Donjons custom : salves télégraphiées (cercle de flammes avant le spawn),
- * barils de poudre, et BOSS final — le Capitaine Maudit (bossbar, invocations,
- * charge, enrage à mi-vie). Récompenses puis retour au portail.
+ * barils de poudre, coffres de salve, et BOSS final — le Capitaine Maudit
+ * (bossbar, invocations, charge, VRAIE seconde phase à mi-vie : renforts,
+ * frappes de flammes, cadence accélérée). À la mort du boss : coffre de
+ * récompenses matérialisé dans l'arène, 15 s pour le vider, puis retour au
+ * portail. Premier clear d'un type = butin ×2 + annonce serveur.
  */
 public final class Dungeons {
 
@@ -64,16 +68,21 @@ public final class Dungeons {
         int wave;
         int totalWaves;
         int type;              // 0..9 — voir DungeonTypes
-        int phase;             // 0 = compte à rebours, 1 = combat, 2 = BOSS
+        int phase;             // 0 = compte à rebours, 1 = combat, 2 = BOSS, 3 = butin
         int stateTicks;
         final Set<UUID> mobs = new HashSet<>();
         final Set<BlockPos> barrels = new HashSet<>();
         final List<Pending> pending = new ArrayList<>();
+        /** coffres de salve posés en cours de run — retirés si la run échoue. */
+        final List<BlockPos> chests = new ArrayList<>();
         // boss
         UUID bossId;
         ServerBossBar bossBar;
         int abilityTicks;
         boolean enraged;
+        Vec3d lastBossPos;
+        // frappe de flammes (phase enragée)
+        BlockPos bossStrikePos; int bossStrikeTicks = -1;
         // onde de choc
         BlockPos pendingStrike; long strikeAt;
         int waveTick = -1;         // ticks depuis le lancement de l'onde (-1 = aucune)
@@ -113,7 +122,11 @@ public final class Dungeons {
         r.name = name;
         r.difficulty = difficulty;
         r.type = type;
-        r.totalWaves = Math.max(2, 2 + difficulty + DungeonTypes.ALL[type].extraWaves());
+        // RYTHME : les premiers types sont courts (2 salves), les derniers longs
+        // (3 salves), le Sans-Tête pousse à 4 via extraWaves. La difficulté ne
+        // rallonge plus la run (elle densifie et durcit les salves à la place).
+        r.totalWaves = Math.max(2, Math.min(4,
+                (type >= 5 ? 3 : 2) + DungeonTypes.ALL[type].extraWaves()));
         r.phase = 0;
         r.stateTicks = 70;
         RUNS.put(pl.getUuid(), r);
@@ -130,13 +143,39 @@ public final class Dungeons {
             // Joueur déconnecté → on RÉSOUT la dimension mémorisée au démarrage
             // (Rafts.worldById rouvre le monde-radeau privé si besoin) : c'est la
             // seule façon que cleanup() atteigne les mobs persistants de la run.
-            ServerWorld resolved = pl != null ? pl.getServerWorld() : null;
-            if (resolved == null && r.worldId != null) resolved = Rafts.worldById(srv, r.worldId);
+            // EXPLOIT : on résout TOUJOURS le monde mémorisé au démarrage. En se
+            // basant sur le monde COURANT du joueur, un /spawn ou /warp en pleine
+            // run faisait chercher mobs et boss dans la mauvaise dimension → tous
+            // « morts » → win() gratuit (loot + XP + prime), et cleanup() ratait
+            // les mobs persistants restés à vie dans l'arène.
+            ServerWorld resolved = r.worldId != null ? Rafts.worldById(srv, r.worldId) : null;
+            if (resolved == null && pl != null) resolved = pl.getServerWorld();
             final ServerWorld world = resolved != null ? resolved : srv.getOverworld();
             if (pl == null || pl.isDead()) {
-                fail(r, pl, world);
+                // phase 3 = boss déjà tombé : la victoire est acquise, on referme
+                // proprement sans message d'échec.
+                if (r.phase == 3) cleanup(r, world);
+                else fail(r, pl, world);
                 done.add(r.player);
                 continue;
+            }
+            // joueur téléporté hors du monde de la run → run échouée (le donjon
+            // ne se gagne pas depuis le spawn), nettoyage dans le BON monde.
+            if (pl.getServerWorld() != world) {
+                if (r.phase == 3) cleanup(r, world);
+                else fail(r, pl, world);
+                done.add(r.player);
+                continue;
+            }
+            // ABANDON : s'éloigner franchement de l'arène (remonter le puits,
+            // s'échapper à la pioche…) referme le donjon. Vérif 1×/s, 0 scan.
+            if (r.phase < 3 && world.getTime() % 20 == 0) {
+                double dx = pl.getX() - r.center.getX(), dz = pl.getZ() - r.center.getZ();
+                if (dx * dx + dz * dz > 60 * 60 || pl.getY() - r.center.getY() > 30) {
+                    fail(r, pl, world);
+                    done.add(r.player);
+                    continue;
+                }
             }
 
             // télégraphes : cercle de flammes des âmes, puis le mob surgit
@@ -193,14 +232,46 @@ public final class Dungeons {
                         pl.sendMessage(Text.literal(r.wave >= r.totalWaves
                                 ? "§4✔ Dernière salve nettoyée… quelque chose approche."
                                 : "§a✔ Salve " + r.wave + " nettoyée !"), true);
+                        spawnWaveChest(r, pl, world);
                         r.phase = 0;
                         r.stateTicks = 80;
+                    } else {
+                        // compteur lisible + rappel des fuyards (l'enderman qui se
+                        // téléporte hors de l'arène ne doit pas bloquer la salve)
+                        pl.sendMessage(Text.literal("§7⚔ Ennemis restants : §c" + r.mobs.size()), true);
+                        for (UUID id : r.mobs) {
+                            var e = world.getEntity(id);
+                            if (e != null && e.isAlive()
+                                    && !e.getBlockPos().isWithinDistance(r.center, 28)) {
+                                BlockPos back = ringSpot(world, r.center, 5);
+                                if (back != null) {
+                                    e.refreshPositionAfterTeleport(back.getX() + 0.5, back.getY(), back.getZ() + 0.5);
+                                    world.spawnParticles(ParticleTypes.PORTAL, back.getX() + 0.5,
+                                            back.getY() + 1, back.getZ() + 0.5, 12, 0.3, 0.5, 0.3, 0.05);
+                                }
+                            }
+                        }
                     }
                 }
             } else if (r.phase == 2) {
                 tickBoss(r, pl, world, done);
+            } else if (r.phase == 3) {
+                // BUTIN : le coffre est posé, compte à rebours avant le retour
+                if (r.stateTicks % 20 == 0) {
+                    pl.sendMessage(Text.literal("§6⚓ Retour au portail dans §f"
+                            + (r.stateTicks / 20) + " s §6— vide le coffre !"), true);
+                }
+                if (--r.stateTicks <= 0) {
+                    world.spawnParticles(ParticleTypes.REVERSE_PORTAL, pl.getX(), pl.getY() + 1, pl.getZ(),
+                            60, 0.5, 1, 0.5, 0.1);
+                    pl.teleport(world, r.returnPos.getX() + 0.5, r.returnPos.getY(), r.returnPos.getZ() + 0.5,
+                            pl.getYaw(), pl.getPitch());
+                    world.playSound(null, r.returnPos, SoundEvents.BLOCK_END_PORTAL_SPAWN,
+                            SoundCategory.BLOCKS, 0.5f, 1.6f);
+                    done.add(r.player);
+                }
             }
-            if (r.phase >= 1) special(r, pl, world);
+            if (r.phase == 1 || r.phase == 2) special(r, pl, world);
         }
         for (UUID id : done) RUNS.remove(id);
     }
@@ -303,18 +374,24 @@ public final class Dungeons {
         }
     }
 
+    /** joueurs à portée de l'arène (scaling équipe : +40 % de vie des mobs par
+     *  joueur supplémentaire). Boucle sur les joueurs du monde — pas de scan. */
+    private static int teamCount(ServerWorld world, BlockPos center) {
+        int n = 0;
+        for (ServerPlayerEntity p : world.getPlayers()) {
+            if (!p.isSpectator() && p.getBlockPos().isWithinDistance(center, 30)) n++;
+        }
+        return Math.max(1, n);
+    }
+
     // ── salves ────────────────────────────────────────────────────────
-    private static final EntityType<?>[][] WAVES_BY_DIFF = {
-            {EntityType.ZOMBIE, EntityType.DROWNED},                                        // ✦1 LAGON
-            {EntityType.DROWNED, EntityType.SKELETON, EntityType.HUSK},                     // ✦2 ABYSSES
-            {EntityType.WITHER_SKELETON, EntityType.SKELETON, EntityType.VINDICATOR},       // ✦3 MAUDIT
-    };
     private static final String[] MOB_NAMES = {"§b☠ Noyé", "§d☠ Écumeur", "§c☠ Maudit"};
 
     private static void spawnWave(Run r, ServerPlayerEntity pl, ServerWorld world) {
         r.wave++;
         r.phase = 1;
-        int count = 3 + r.wave * 2 + r.difficulty;
+        int team = teamCount(world, r.center);
+        int count = 3 + r.wave * 2 + r.difficulty + 2 * (team - 1);
         EntityType<?>[] pool = DungeonTypes.ALL[r.type].mobs();
 
         pl.networkHandler.sendPacket(new TitleFadeS2CPacket(4, 30, 8));
@@ -341,22 +418,52 @@ public final class Dungeons {
         }
     }
 
+    /** coffre de salve : apparaît quand la salle est nettoyée — petit butin
+     *  immédiat qui donne le goût d'y retourner. Retiré si la run échoue. */
+    private static void spawnWaveChest(Run r, ServerPlayerEntity pl, ServerWorld world) {
+        BlockPos cp = ringSpot(world, r.center, 3 + world.random.nextInt(3));
+        if (cp == null) return;
+        world.setBlockState(cp, Blocks.CHEST.getDefaultState(), 3);
+        if (!(world.getBlockEntity(cp) instanceof ChestBlockEntity chest)) return;
+        var rnd = world.random;
+        chest.setStack(11, new ItemStack(Items.EMERALD, 2 + r.wave + r.difficulty));
+        chest.setStack(13, new ItemStack(rnd.nextBoolean() ? Items.GOLDEN_CARROT : Items.COOKED_SALMON,
+                2 + rnd.nextInt(3)));
+        if (rnd.nextFloat() < 0.30f) chest.setStack(15, new ItemStack(Items.GOLD_INGOT, 2 + rnd.nextInt(3)));
+        if (r.difficulty >= 3 && rnd.nextFloat() < 0.25f) {
+            chest.setStack(4, new ItemStack(gg.echelon.harbor.HarborBlocks.CRATE_KEY, 1));
+        }
+        r.chests.add(cp);
+        world.spawnParticles(ParticleTypes.GLOW, cp.getX() + 0.5, cp.getY() + 0.8, cp.getZ() + 0.5,
+                20, 0.4, 0.5, 0.4, 0.02);
+        world.playSound(null, cp, SoundEvents.BLOCK_ENDER_CHEST_OPEN, SoundCategory.BLOCKS, 0.8f, 1.4f);
+        pl.sendMessage(Text.literal("§6🧰 Un coffre de salve apparaît !"), false);
+    }
+
     private static void spawnMob(Run r, ServerPlayerEntity pl, ServerWorld world, BlockPos sp, EntityType<?> type) {
         var mob = type.create(world);
         if (!(mob instanceof HostileEntity h)) return;
         h.refreshPositionAndAngles(sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5,
                 world.random.nextFloat() * 360f, 0);
+        int team = teamCount(world, r.center);
         var hp = h.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH);
         if (hp != null) {
-            hp.setBaseValue(hp.getBaseValue() * (1 + 0.25 * r.difficulty + 0.1 * r.wave));
+            hp.setBaseValue(hp.getBaseValue() * (1 + 0.25 * r.difficulty + 0.1 * r.wave)
+                    * (1 + 0.4 * (team - 1)));
             h.setHealth((float) hp.getBaseValue());
         }
         var spd = h.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
-        if (spd != null) spd.setBaseValue(spd.getBaseValue() * (1 + 0.06 * r.difficulty));
+        if (spd != null) spd.setBaseValue(spd.getBaseValue() * (1 + 0.06 * r.difficulty
+                + (r.type == 9 ? 0.10 : 0)));
+        // ÉCART RÉEL entre types : les derniers donjons frappent plus fort
+        var atk = h.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE);
+        if (atk != null && r.type >= 6) {
+            atk.setBaseValue(atk.getBaseValue() * (1.15 + 0.10 * (r.type - 6)));
+        }
         h.setCustomName(Text.literal(MOB_NAMES[r.difficulty - 1]));
         if (r.type == 7) {   // ARSENAL ROUILLÉ : blindés
-            h.equipStack(net.minecraft.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-            h.equipStack(net.minecraft.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            h.equipStack(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            h.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
         }
         h.setPersistent();
         h.initialize(world, world.getLocalDifficulty(sp), SpawnReason.EVENT, null);
@@ -373,6 +480,8 @@ public final class Dungeons {
         r.phase = 2;
         BlockPos sp = ringSpot(world, r.center, 6);
         if (sp == null) sp = r.center;
+        int team = teamCount(world, r.center);
+        double teamMult = 1 + 0.4 * (team - 1);
 
         // entrée en scène : foudre cosmétique + champignon de particules
         LightningEntity bolt = EntityType.LIGHTNING_BOLT.create(world);
@@ -388,7 +497,7 @@ public final class Dungeons {
             var jk = gg.echelon.harbor.Harbor.KRAKEN.create(world);
             if (jk != null) {
                 var hp2 = jk.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH);
-                if (hp2 != null) { hp2.setBaseValue(120 + 30 * r.difficulty); jk.setHealth((float) hp2.getBaseValue()); }
+                if (hp2 != null) { hp2.setBaseValue((120 + 30 * r.difficulty) * teamMult); jk.setHealth((float) hp2.getBaseValue()); }
                 jk.refreshPositionAndAngles(sp.getX() + 0.5, sp.getY() - 6, sp.getZ() + 0.5, 0, 0);
                 world.spawnEntity(jk);
                 r.bossId = jk.getUuid();
@@ -402,9 +511,9 @@ public final class Dungeons {
         if (boss == null) return;
         boss.refreshPositionAndAngles(sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0, 0);
         var hp = boss.getAttributeInstance(EntityAttributes.GENERIC_MAX_HEALTH);
-        if (hp != null) { hp.setBaseValue((70 + 40 * r.difficulty) * (r.type == 9 ? 1.5 : 1)); boss.setHealth((float) hp.getBaseValue()); }
+        if (hp != null) { hp.setBaseValue((70 + 40 * r.difficulty) * (r.type == 9 ? 1.5 : 1) * teamMult); boss.setHealth((float) hp.getBaseValue()); }
         var dmg = boss.getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE);
-        if (dmg != null) dmg.setBaseValue(5 + 2.0 * r.difficulty);
+        if (dmg != null) dmg.setBaseValue(5 + 2.0 * r.difficulty + (r.type >= 7 ? 2 : 0));
         boss.setCustomName(Text.literal("§4☠ Capitaine Maudit"));
         boss.setCustomNameVisible(true);
         boss.setTarget(pl);
@@ -419,19 +528,26 @@ public final class Dungeons {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4☠ LE CAPITAINE MAUDIT ☠")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("§7Il garde l'or de l'épave…")));
         world.playSound(null, sp, SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 0.8f, 1.35f);
+        world.playSound(null, sp, SoundEvents.ENTITY_ENDER_DRAGON_AMBIENT, SoundCategory.HOSTILE, 0.6f, 0.6f);
     }
 
     private static void tickBoss(Run r, ServerPlayerEntity pl, ServerWorld world, List<UUID> done) {
         var e = world.getEntity(r.bossId);
         if (!(e instanceof HostileEntity boss) || !boss.isAlive()) {
-            // victoire !
-            win(r, pl, world);
-            done.add(r.player);
+            // victoire ! le coffre du Capitaine se matérialise dans l'arène
+            startLoot(r, pl, world);
             return;
         }
+        r.lastBossPos = boss.getPos();
         r.bossBar.setPercent(Math.max(0f, boss.getHealth() / boss.getMaxHealth()));
         boss.setTarget(pl);
         r.abilityTicks++;
+
+        // ambiance sourde : cloche grave qui bat pendant tout le combat
+        if (r.abilityTicks % 150 == 0) {
+            world.playSound(null, r.center, SoundEvents.BLOCK_BELL_RESONATE,
+                    SoundCategory.HOSTILE, 0.5f, 0.5f);
+        }
 
         // aura : fumée d'âme qui suinte
         if (r.abilityTicks % 8 == 0) {
@@ -439,8 +555,8 @@ public final class Dungeons {
                     2, 0.3, 0.4, 0.3, 0.01);
         }
 
-        // CHARGE : bond vers le joueur toutes les 5 s
-        if (r.abilityTicks % 100 == 0) {
+        // CHARGE : bond vers le joueur toutes les 5 s (4 s enragé)
+        if (r.abilityTicks % (r.enraged ? 80 : 100) == 0) {
             Vec3d dir = pl.getPos().subtract(boss.getPos());
             double d = dir.horizontalLength();
             if (d > 2.5) {
@@ -454,14 +570,16 @@ public final class Dungeons {
             }
         }
 
-        // ONDE DE CHOC : télégraphe (cri + particules qui convergent) puis vague au sol
-        if (r.abilityTicks % 160 == 130) {
+        // ONDE DE CHOC : télégraphe (cri + particules qui convergent) puis vague
+        // au sol — cadence ACCÉLÉRÉE en phase enragée.
+        int wp = r.enraged ? 110 : 160;
+        if (r.abilityTicks % wp == wp - 30) {
             world.playSound(null, boss.getBlockPos(), SoundEvents.ENTITY_EVOKER_PREPARE_ATTACK,
                     SoundCategory.HOSTILE, 1f, 0.7f);
             world.spawnParticles(ParticleTypes.SCULK_CHARGE_POP, boss.getX(), boss.getY() + 0.3, boss.getZ(),
                     30, 2.5, 0.2, 2.5, -0.15);
         }
-        if (r.abilityTicks % 160 == 145) {
+        if (r.abilityTicks % wp == wp - 15) {
             r.waveTick = 0;
             r.waveHit = false;
             r.waveCenter = boss.getPos();
@@ -502,20 +620,55 @@ public final class Dungeons {
                     SoundCategory.HOSTILE, 0.8f, 0.8f);
         }
 
-        // ENRAGE à mi-vie : plus rapide, aura de flammes
+        // PHASE 2 à mi-vie : plus rapide, renforts immédiats, frappes de flammes
         if (!r.enraged && boss.getHealth() < boss.getMaxHealth() / 2) {
             r.enraged = true;
             var spd = boss.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED);
             if (spd != null) spd.setBaseValue(spd.getBaseValue() * 1.35);
             r.bossBar.setColor(BossBar.Color.PURPLE);
+            r.bossBar.setName(Text.literal("☠ Capitaine Maudit — §5ENRAGÉ§f — " + r.name.toUpperCase()));
             pl.networkHandler.sendPacket(new TitleFadeS2CPacket(2, 24, 6));
             pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§5⚡ IL S'ÉNERVE ⚡")));
+            pl.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("§7Renforts… et le sol va brûler.")));
             world.playSound(null, boss.getBlockPos(), SoundEvents.ENTITY_ENDER_DRAGON_GROWL,
                     SoundCategory.HOSTILE, 0.7f, 1.5f);
+            // renforts d'enrage : l'équipage du type surgit autour de lui
+            EntityType<?>[] pool = DungeonTypes.ALL[r.type].mobs();
+            for (int i = 0; i < 2 + r.difficulty; i++) {
+                BlockPos sp = ringSpot(world, boss.getBlockPos(), 4);
+                if (sp != null) r.pending.add(new Pending(sp, pool[world.random.nextInt(pool.length)], 22 + i * 4));
+            }
         }
         if (r.enraged && r.abilityTicks % 4 == 0) {
             world.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, boss.getX(), boss.getY() + 0.8, boss.getZ(),
                     2, 0.25, 0.5, 0.25, 0.015);
+        }
+
+        // FRAPPE DE FLAMMES (enragé seulement) : marque ta position, brûle 1,2 s après
+        if (r.enraged && r.abilityTicks % 90 == 45) {
+            r.bossStrikePos = pl.getBlockPos();
+            r.bossStrikeTicks = 25;
+            world.playSound(null, r.bossStrikePos, SoundEvents.ENTITY_BLAZE_AMBIENT,
+                    SoundCategory.HOSTILE, 0.9f, 0.7f);
+        }
+        if (r.bossStrikeTicks >= 0) {
+            if (r.bossStrikeTicks % 4 == 0 && r.bossStrikePos != null) {
+                world.spawnParticles(ParticleTypes.FLAME,
+                        r.bossStrikePos.getX() + 0.5, r.bossStrikePos.getY() + 0.2, r.bossStrikePos.getZ() + 0.5,
+                        14, 1.1, 0.15, 1.1, 0.02);
+            }
+            if (--r.bossStrikeTicks < 0 && r.bossStrikePos != null) {
+                world.spawnParticles(ParticleTypes.LAVA,
+                        r.bossStrikePos.getX() + 0.5, r.bossStrikePos.getY() + 0.3, r.bossStrikePos.getZ() + 0.5,
+                        25, 1.2, 0.3, 1.2, 0.05);
+                world.playSound(null, r.bossStrikePos, SoundEvents.ENTITY_GENERIC_EXPLODE.value(),
+                        SoundCategory.HOSTILE, 0.7f, 1.3f);
+                if (pl.getBlockPos().isWithinDistance(r.bossStrikePos, 2.5)) {
+                    pl.damage(world.getDamageSources().onFire(), 3 + 2f * r.difficulty);
+                    pl.setOnFireFor(2);
+                }
+                r.bossStrikePos = null;
+            }
         }
 
         // purge des invocations mortes (pour ne pas les compter à la victoire)
@@ -546,50 +699,140 @@ public final class Dungeons {
     }
 
     // ── fins de run ───────────────────────────────────────────────────
-    private static void win(Run r, ServerPlayerEntity pl, ServerWorld world) {
-        cleanup(r, world);
+    /** boss tombé : stats + prime immédiates, coffre de récompenses matérialisé
+     *  dans l'arène (particules + son), puis phase 3 = 15 s pour le vider. */
+    private static void startLoot(Run r, ServerPlayerEntity pl, ServerWorld world) {
+        cleanup(r, world);   // purge mobs restants + bossbar + barils
+        boolean first = DungeonStats.clearsByType(pl.getUuid())[r.type] == 0;
         DungeonStats.record(pl, r.type);
         // PHASE 5 : le donjon nourrit la recherche (PR + un Plan à redéployer)
         Research.award(pl, Research.Source.DUNGEON, 1);
         ItemStack plan = new ItemStack(gg.echelon.harbor.HarborBlocks.PLAN);
         if (!pl.giveItemStack(plan)) pl.dropItem(plan, false);
+
         pl.networkHandler.sendPacket(new TitleFadeS2CPacket(8, 60, 15));
-        pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§6✦ DONJON TERMINÉ ✦")));
+        pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(first
+                ? "§6✦ PREMIER CLEAR — BUTIN ×2 ✦" : "§6✦ DONJON TERMINÉ ✦")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§f" + r.name.toUpperCase() + "  §7— le Capitaine est tombé")));
         world.playSound(null, pl.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
                 SoundCategory.PLAYERS, 0.9f, 1f);
-
-        float mult = DungeonTypes.ALL[r.type].rewardMult();
-        pl.giveItemStack(new ItemStack(Items.EMERALD, Math.round((10 + 8 * r.difficulty) * mult)));
-        pl.giveItemStack(new ItemStack(Items.DIAMOND, Math.round((1 + 2 * r.difficulty) * mult)));
-        if (r.difficulty >= 2 && world.random.nextFloat() < 0.35f * r.difficulty) {
-            pl.giveItemStack(new ItemStack(Items.TRIDENT));
-            pl.sendMessage(Text.literal("§b⚡ Le trident du Capitaine est à toi !"), false);
+        if (first) {
+            // annonce serveur : le premier clear d'un type se fête
+            world.getServer().getPlayerManager().broadcast(Text.literal(
+                    "§6☠ §e" + pl.getGameProfile().getName() + "§6 a vaincu §c"
+                            + DungeonTypes.ALL[r.type].name() + "§6 pour la première fois !"), false);
         }
 
-        // BRANCHE la victoire sur la colonne vertébrale (même esprit que la prime
-        // kraken du Logbook) : XP de battlepass + prime CoinZ, scalées par la
-        // difficulté ET le rewardMult du type de donjon.
-        BattlePass.addXp(pl, 300 + 150 * r.difficulty, "donjon");
-        long prime = Math.round((100 + 100 * r.difficulty) * mult);
+        float mult = DungeonTypes.ALL[r.type].rewardMult();
+        // colonne vertébrale (même esprit que la prime kraken du Logbook) :
+        // XP de battlepass + prime CoinZ, scalées par la difficulté ET le
+        // rewardMult du type — doublées au premier clear.
+        BattlePass.addXp(pl, (300 + 150 * r.difficulty) * (first ? 2 : 1), "donjon");
+        long prime = Math.round((100 + 100 * r.difficulty) * mult) * (first ? 2 : 1);
         Gold.add(pl.getUuid(), prime);
+        pl.sendMessage(Text.literal("§a⚓ Prime : ").append(Gold.display(prime))
+                .append(Text.literal("§7 — le coffre du Capitaine t'attend.")), false);
 
-        pl.sendMessage(Text.literal("§a⚓ Butin : §2" + (10 + 8 * r.difficulty) + " émeraudes §b+ "
-                + (1 + 2 * r.difficulty) + " diamants §7+ ")
-                .append(Gold.display(prime)), false);
+        // COFFRE DU CAPITAINE : là où le boss est tombé (ou au centre), avec
+        // foudre cosmétique + gerbe de particules + son de coffre.
+        BlockPos cp = r.lastBossPos != null
+                ? BlockPos.ofFloored(r.lastBossPos) : r.center;
+        if (!world.getBlockState(cp).isAir() || !world.getBlockState(cp.down()).isSolidBlock(world, cp.down())) {
+            BlockPos alt = ringSpot(world, r.center, 2);
+            cp = alt != null ? alt : r.center.up();
+        }
+        world.setBlockState(cp, Blocks.CHEST.getDefaultState(), 3);
+        if (world.getBlockEntity(cp) instanceof ChestBlockEntity chest) {
+            fillRewardChest(world, chest, r, first);
+        }
+        r.chests.add(cp);
+        world.spawnParticles(ParticleTypes.TOTEM_OF_UNDYING,
+                cp.getX() + 0.5, cp.getY() + 1, cp.getZ() + 0.5, 50, 0.6, 0.8, 0.6, 0.15);
+        world.spawnParticles(ParticleTypes.FIREWORK,
+                cp.getX() + 0.5, cp.getY() + 1.5, cp.getZ() + 0.5, 30, 0.5, 0.7, 0.5, 0.08);
+        world.playSound(null, cp, SoundEvents.BLOCK_CHEST_OPEN, SoundCategory.BLOCKS, 1f, 0.8f);
+        world.playSound(null, cp, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.9f, 0.8f);
 
-        world.spawnParticles(ParticleTypes.REVERSE_PORTAL, pl.getX(), pl.getY() + 1, pl.getZ(),
-                60, 0.5, 1, 0.5, 0.1);
-        pl.teleport(world, r.returnPos.getX() + 0.5, r.returnPos.getY(), r.returnPos.getZ() + 0.5,
-                pl.getYaw(), pl.getPitch());
-        world.playSound(null, r.returnPos, SoundEvents.BLOCK_END_PORTAL_SPAWN, SoundCategory.BLOCKS, 0.5f, 1.6f);
+        // point d'accroche du chantier « jetons de laboratoire »
+        bonusTokenDrop(r.type, r.difficulty);
+
+        r.phase = 3;
+        r.stateTicks = 300;   // 15 s pour vider le coffre avant le retour
+    }
+
+    /** loot du coffre du Capitaine — par type (rewardMult) et difficulté,
+     *  doublé au premier clear du type. */
+    private static void fillRewardChest(ServerWorld world, ChestBlockEntity chest, Run r, boolean first) {
+        var rnd = world.random;
+        int d = r.difficulty;
+        float mult = DungeonTypes.ALL[r.type].rewardMult() * (first ? 2f : 1f);
+        chest.setStack(10, new ItemStack(Items.EMERALD,
+                Math.min(64, Math.round((10 + 8 * d) * mult))));
+        chest.setStack(12, new ItemStack(Items.DIAMOND,
+                Math.min(64, Math.round((1 + 2 * d) * mult))));
+        chest.setStack(14, new ItemStack(Items.GOLD_INGOT,
+                Math.min(64, Math.round((6 + 5 * d) * mult))));
+        chest.setStack(16, new ItemStack(gg.echelon.harbor.HarborBlocks.CRATE_KEY,
+                1 + (d >= 3 ? 1 : 0) + (first ? 1 : 0)));
+        chest.setStack(4, new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM,
+                Math.max(1, d + r.type / 4)));
+        if (d >= 2) {
+            chest.setStack(6, new ItemStack(gg.echelon.harbor.HarborBlocks.ZIRCON_INGOT, 1 + rnd.nextInt(2)));
+        }
+        if (d >= 3 || first || rnd.nextFloat() < 0.35f) {
+            chest.setStack(22, gg.echelon.harbor.item.EmeraldBookItem.random(world));
+        }
+        chest.setStack(24, new ItemStack(Items.GOLDEN_APPLE, 1 + rnd.nextInt(2)));
+        if (d >= 2 && rnd.nextFloat() < 0.35f * d) {
+            chest.setStack(26, new ItemStack(Items.TRIDENT));
+        }
+        // JETON DE LABORATOIRE — drop rare du coffre du Capitaine : chance qui
+        // monte avec la difficulté (11 % → 26 %), garanti au premier clear du type.
+        if (first || rnd.nextFloat() < 0.06f + 0.05f * d) {
+            chest.setStack(8, new ItemStack(gg.echelon.harbor.HarborNewItems.LAB_TOKEN));
+        }
+    }
+
+    /**
+     * POINT D'ACCROCHE — « jetons de laboratoire ».
+     *
+     * <p>Appelée à CHAQUE loot de boss (depuis {@link #startLoot}), après le
+     * remplissage du coffre du Capitaine. Le chantier « jetons de laboratoire »
+     * y branchera le drop rare (item défini dans HarborBlocks par un autre
+     * chantier) : typiquement un tirage {@code rnd.nextFloat() < p(type, difficulty)}
+     * qui glisse le jeton dans un slot libre du coffre ou le donne au joueur.
+     * Pour l'instant : volontairement vide.</p>
+     */
+    private static void bonusTokenDrop(int type, int difficulty) {
+        // BRANCHÉ : le drop du jeton (harbor:lab_token) est posé dans le coffre
+        // du Capitaine par fillRewardChest (slot 8 — le coffre y est en main,
+        // cette signature-ci n'y donne pas accès). Méthode conservée comme
+        // point d'accroche si un drop hors-coffre devient nécessaire.
     }
 
     private static void fail(Run r, ServerPlayerEntity pl, ServerWorld world) {
         cleanup(r, world);
+        // les coffres de salve non vidés disparaissent avec le donjon
+        for (BlockPos cp : r.chests) {
+            if (world.getBlockState(cp).isOf(Blocks.CHEST)) {
+                world.removeBlockEntity(cp);
+                world.setBlockState(cp, Blocks.AIR.getDefaultState(), 2 | 16);
+            }
+        }
+        r.chests.clear();
         if (pl != null) {
+            pl.networkHandler.sendPacket(new TitleFadeS2CPacket(4, 40, 10));
+            pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4☠ DONJON ÉCHOUÉ ☠")));
+            pl.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("§7Le portail s'est refermé…")));
             pl.sendMessage(Text.literal("§c☠ Donjon échoué — le portail s'est refermé."), false);
+            // vivant et encore dans le monde de la run → retour propre au portail
+            if (!pl.isDead() && pl.getServerWorld() == world) {
+                world.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_FIRE_EXTINGUISH,
+                        SoundCategory.PLAYERS, 0.8f, 0.6f);
+                pl.teleport(world, r.returnPos.getX() + 0.5, r.returnPos.getY(),
+                        r.returnPos.getZ() + 0.5, pl.getYaw(), pl.getPitch());
+            }
         }
     }
 

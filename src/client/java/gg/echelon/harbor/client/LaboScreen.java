@@ -85,6 +85,8 @@ public class LaboScreen extends Screen {
     private final ItemStack[] icon = new ItemStack[Lab.TRACKS];
     private Text headline, hint, balanceText, researchLabel, maxLabel, busyLabel,
             noneLabel, pickLabel, progressTitle, activeName;
+    /** libellé « GRATUIT (jeton) » des boutons quand ≥ 1 jeton est crédité. */
+    private String freeStr;
     private Text remainText, finishText;
     /** clé du cache temps restant : secondes. Change 1×/s, pas 1×/frame. */
     private long remainKey = Long.MIN_VALUE;
@@ -184,13 +186,16 @@ public class LaboScreen extends Screen {
             noneLabel = t(tr("harbor.ui.labo.none"));
             pickLabel = t(tr("harbor.ui.labo.pick"));
             progressTitle = HarborUi.bold(t(tr("harbor.ui.labo.progress")));
+            freeStr = tr("harbor.ui.labo.free");
             for (int i = 0; i < Lab.TRACKS; i++) {
                 name[i] = HarborUi.bold(t(tr("harbor.ui.labo.track" + i).toUpperCase()));
                 desc[i] = t(tr("harbor.ui.labo.tdesc" + i));
             }
         }
         balanceText = HarborUi.bold(t(COST_SYMBOL + " "
-                + gg.echelon.harbor.game.Gold.format(d.balance())));
+                + gg.echelon.harbor.game.Gold.format(d.balance())
+                + (d.tokens() > 0
+                        ? "  ·  " + tr("harbor.ui.labo.tokens") + " " + d.tokens() : "")));
         for (int i = 0; i < Lab.TRACKS; i++) {
             int lv = MathHelper.clamp(d.levels()[i], 0, Lab.MAX_LEVEL);
             pips[i] = t(pipString(lv));
@@ -441,7 +446,10 @@ public class LaboScreen extends Screen {
 
             int lv = data.levels()[i];
             boolean max = lv >= Lab.MAX_LEVEL;
-            boolean afford = !max && data.balance() >= Lab.COSTS[lv];
+            // JETON crédité : l'amélioration est gratuite (et instantanée) —
+            // le bouton s'active même sans Or, libellé « GRATUIT (jeton) ».
+            boolean free = data.tokens() > 0;
+            boolean afford = !max && (free || data.balance() >= Lab.COSTS[lv]);
             boolean enabled = !max && !busy && data.activeTrack() < 0 && afford;
 
             int bh = 13, bw = Math.min(cellW - 10, 96);
@@ -451,6 +459,7 @@ public class LaboScreen extends Screen {
             HarborLayout.button(ctx, textRenderer, bx, by, bw, bh,
                     max ? tr("harbor.ui.labo.max")
                             : data.activeTrack() == i && busy ? tr("harbor.ui.labo.busy")
+                            : free ? freeStr
                             : tr("harbor.ui.labo.research"),
                     hov, enabled, HarborLayout.GREEN);
             // zone bornée au viewport : un bouton à moitié clippé n'est
@@ -578,12 +587,15 @@ public class LaboScreen extends Screen {
                 int rowY = trackTop + tI * trackRowH;
                 int r = data.arm()[track];
                 boolean max = r >= Lab.ARM_MAX;
-                boolean afford = !max && data.balance() >= Lab.ARM_COSTS[track][r];
+                // JETON : le rang d'armement se paie aussi au jeton (gratuit)
+                boolean free = data.tokens() > 0;
+                boolean afford = !max && (free || data.balance() >= Lab.ARM_COSTS[track][r]);
                 int bw = Math.min(84, wIn / 2 - 4), bh = 13;
                 int bx = x + wIn - bw, by = rowY + 12;
                 boolean hov = afford && HarborLayout.hit(mouseX, mouseY, bx, by, bw, bh);
                 HarborLayout.button(ctx, textRenderer, bx, by, bw, bh,
-                        max ? rankMaxStr : armPriceStr[track], hov, afford, HarborLayout.GREEN);
+                        max ? rankMaxStr : free ? freeStr : armPriceStr[track],
+                        hov, afford, HarborLayout.GREEN);
                 armZones.add(new int[]{bx, by, bx + bw, by + bh, afford && !max ? track : -1});
             }
 

@@ -175,6 +175,17 @@ public class ShopScreen extends Screen {
         }
         cachedCellW = -1;   // force la reconstruction des noms tronqués
 
+        // DÉSYNC : la modale pointait sur une Row de l'ANCIEN catalogue — si le
+        // serveur re-pousse un ShopDataPayload pendant qu'elle est ouverte, son
+        // index/prix devenaient périmés (achat d'un AUTRE article au clic). On la
+        // re-mappe sur la ligne fraîche au même index si c'est le même item,
+        // sinon on la ferme.
+        if (modal != null) {
+            Row fresh = modal.index >= 0 && modal.index < rows.length ? rows[modal.index] : null;
+            modal = (fresh != null && fresh.stack.getItem() == modal.stack.getItem()) ? fresh : null;
+            if (modal != null) { recount(); markTotalsDirty(); }
+        }
+
         for (int c = 0; c < Shop.CATEGORIES.length; c++) {
             List<Row> list = byCat.get(c);
             catName[c] = bold(t(Shop.CATEGORIES[c]));

@@ -39,6 +39,15 @@ public class Harbor implements ModInitializer {
                             gg.echelon.harbor.entity.HookProjectileEntity::new,
                             net.minecraft.entity.SpawnGroup.MISC).dimensions(0.30f, 0.30f).build());
 
+    /** bouchon de la canne à trois hameçons (3 lignes indépendantes par joueur). */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.TripleBobberEntity> TRIPLE_BOBBER =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "triple_bobber"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.TripleBobberEntity>create(
+                            gg.echelon.harbor.entity.TripleBobberEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.25f, 0.25f)
+                            .maxTrackingRange(6).build());
+
     /** tombe-baril flottante (mort en pleine mer) : bobe sur la houle, porte le loot. */
     public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.GraveEntity> GRAVE =
             net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
@@ -236,6 +245,12 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.HarborWeapons.init();   // longsword / rapier / dague / battleaxe / lance
         gg.echelon.harbor.game.MeleeCombat.init();      // interception des coups + feedback
 
+        // ── LA FOURNÉE : armes en zircon (combat vanilla 1.9), fusil à filet,
+        //    jeton de laboratoire, écloserie — AVANT Crates (jeton dans la table)
+        gg.echelon.harbor.game.ZirconWeapons.init();   // épée / longue / dague / katana zircon
+        gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
+        HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
         HarborOreEffects.init();    // bonus de set des armures gemmes
         HarborArmor.init();         // 10 sets d'armure de mer + combinaison de plongée
@@ -308,6 +323,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Gold.init();           // OR, monnaie de progression en jeu (shop/HDV/loto/pay) — migre les CoinZ au 1er run
         gg.echelon.harbor.game.GoldCommands.init();   // /or (solde) + /or give|take|set (admin)
         gg.echelon.harbor.game.Jobs.init();           // MÉTIERS : 5 métiers, 50 niveaux, paliers d'Or/clés (/metiers) — après Gold
+        gg.echelon.harbor.game.JobTools.init();       // OUTILS DE MÉTIER : 1 item signature par profession (niv. 15) — après Jobs
         gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
@@ -324,7 +340,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.EmeraldAnvil.init();   // enclume en émeraude : station des Enchantements Émeraude — après HarborBlocks/EmeraldEnchants
         gg.echelon.harbor.game.Prestige.init();       // Grand Départ (prestige, bonus permanents, anti-wipe) + /granddepart /prestige
         gg.echelon.harbor.game.Bestiary.init();       // bestiaire des espèces + récompenses de complétion + /bestiaire
-        gg.echelon.harbor.game.Leaderboards.init();   // classements agrégés + /classements
+        gg.echelon.harbor.game.Progression.init();    // score composite « des plus avancés » (cache 1×/min + persistance) — avant Leaderboards
+        gg.echelon.harbor.game.Leaderboards.init();   // classements agrégés + /classements /classement
         gg.echelon.harbor.game.Exchange.init();       // bourse CoinZ↔émeraude↔PR (plafonds/jour) + /bourse
         gg.echelon.harbor.game.ScoreboardHud.init();  // scoreboard vanilla (sidebar, par joueur) — après CoinZ/Research/Voyages/Reputation
         gg.echelon.harbor.game.MiscCommands.init();  // /suicide, /ping, /top, /jump, /ext, /wb, /ec, /anvil…

@@ -88,7 +88,10 @@ public class LotoScreen extends Screen {
         tickets = data.tickets();
         drawn.clear();
         java.util.Arrays.fill(drawnSet, false);
-        for (int n : data.drawn()) { drawn.add(n); drawnSet[n] = true; }
+        // BORNES : les numéros arrivent du fil en octets 0..255 — hors 1..90
+        // (désync de version, octet corrompu) on IGNORE au lieu de crasher
+        // l'écran sur drawnSet[91+].
+        for (int n : data.drawn()) if (n >= 1 && n <= 90) { drawn.add(n); drawnSet[n] = true; }
         tiers = data.tiers();
         totalWon = data.totalWon();
         maxDraws = data.maxDraws();
@@ -100,6 +103,7 @@ public class LotoScreen extends Screen {
     /** un numéro tombe (payload ~2 s) : file, marquage, pop + son. */
     public void onDraw(LotoDrawPayload p) {
         int n = p.number() & 0xFF;
+        if (n < 1 || n > 90) return;   // même borne que apply() : jamais de crash réseau
         drawn.add(n);
         drawnSet[n] = true;
         lastNumber = n;
@@ -316,7 +320,8 @@ public class LotoScreen extends Screen {
                 for (int c = 0; c < 5; c++) {
                     int num = tickets[i][r * 5 + c];
                     int x = 4 + c * cell, y = 4 + r * cell;
-                    boolean marked = drawnSet[num];
+                    // num vient du réseau (octet 0..255) : borne avant drawnSet[91]
+                    boolean marked = num >= 1 && num <= 90 && drawnSet[num];
                     if (marked) {
                         // flash animé pendant ~700 ms quand le numéro vient de sortir
                         Long at = drawTimes.get(num);

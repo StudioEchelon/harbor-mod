@@ -54,6 +54,11 @@ public class CollectorBlockEntity extends MachineBlockEntity {
                 Vec3d pull = center.subtract(e.getPos()).normalize().multiply(0.10);
                 e.setVelocity(e.getVelocity().add(pull.x, 0, pull.z));
                 e.velocityDirty = true;
+                // sillage discret : on VOIT le courant qui happe le débris
+                if (world.random.nextFloat() < 0.18f) {
+                    world.spawnParticles(ParticleTypes.BUBBLE,
+                            e.getX(), e.getY() + 0.1, e.getZ(), 1, 0.1, 0.02, 0.1, 0.0);
+                }
             }
         }
     }

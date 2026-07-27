@@ -177,7 +177,7 @@ public final class Jobs {
         }
     }
 
-    private static String displayName(Job j) {
+    public static String displayName(Job j) {
         return switch (j) {
             case MINEUR -> "Mineur"; case BUCHERON -> "Bûcheron"; case CHASSEUR -> "Chasseur";
             case PECHEUR -> "Pêcheur"; case AGRICULTEUR -> "Agriculteur";
@@ -316,6 +316,78 @@ public final class Jobs {
         });
         pl.giveItemStack(fish);
         pl.sendMessage(Text.literal("🎣 Prise bonus !").styled(s -> s.withColor(0x5AC8E6)), true);
+    }
+
+    // ═══════════════ OUTILS DE MÉTIER (foreuse, hache d'abattage, faux…) ══════
+    // Ajout localisé : ni la courbe, ni les paliers, ni l'anti-abus ne changent.
+
+    /** niveau requis par défaut pour débloquer l'outil signature d'un métier. */
+    public static final int TOOL_LEVEL = 15;
+
+    /** XP maximale accordée par UN coup d'outil de zone (empêche le « ×9 »). */
+    private static final int AREA_XP_CAP = 24;
+
+    /** les blocs SUPPLÉMENTAIRES d'un outil de zone ne valent qu'un quart. */
+    private static final float AREA_XP_FACTOR = 0.25f;
+
+    /**
+     * Bloc cassé par un outil de ZONE (foreuse 3×3, hache d'abattage, faux).
+     * Ces blocs passent par {@code World.breakBlock}, qui NE déclenche PAS
+     * {@link PlayerBlockBreakEvents} : tout est donc rejoué ici — anti-abus
+     * « bloc posé », valeur d'XP et bonus passif du métier.
+     *
+     * @return l'XP BRUTE du bloc, à sommer puis passer à {@link #addAreaXp}.
+     */
+    public static int onAreaBlockBroken(ServerPlayerEntity pl,
+                                        net.minecraft.server.world.ServerWorld w,
+                                        BlockPos pos, BlockState st,
+                                        net.minecraft.block.entity.BlockEntity be,
+                                        ItemStack tool) {
+        if (pl.isCreative()) return 0;
+        if (wasPlaced(w, pos)) return 0;                 // bloc posé par un joueur → rien
+        int xp;
+        if ((xp = oreXp(st)) > 0) {
+            if (xp > 2 && pl.getRandom().nextFloat() < doubleOreChance(pl.getUuid()))
+                Block.dropStacks(st, w, pos, be, pl, tool);
+            return xp;
+        }
+        if (st.isIn(BlockTags.LOGS)) {
+            if (pl.getRandom().nextFloat() < sawmillChance(pl.getUuid()))
+                Block.dropStacks(st, w, pos, be, pl, tool);
+            return 6;
+        }
+        if ((xp = cropXp(st)) > 0) {
+            if (pl.getRandom().nextFloat() < doubleCropChance(pl.getUuid()))
+                Block.dropStacks(st, w, pos, be, pl, tool);
+            return xp;
+        }
+        return 0;
+    }
+
+    /** crédite l'XP d'un coup d'outil de zone : minorée (25 %) puis plafonnée. */
+    public static void addAreaXp(ServerPlayerEntity pl, Job j, int rawSum) {
+        if (rawSum <= 0) return;
+        addXp(pl, j, Math.min(AREA_XP_CAP, Math.max(1, Math.round(rawSum * AREA_XP_FACTOR))));
+    }
+
+    /**
+     * La faux REPLANTE : la pousse doit compter comme « posée par un joueur »,
+     * sinon on ouvre une boucle d'XP infinie récolte → replante → récolte.
+     */
+    public static void markToolPlanted(net.minecraft.world.World w, BlockPos pos) {
+        markPlaced(w, pos);
+    }
+
+    /**
+     * Canne à trois hameçons : {@code catches} prises ramenées d'un seul
+     * relevé. XP DÉGRESSIVE (15 puis +6, +6) au lieu de 15 × 3, et une seule
+     * roulette de « prise bonus » par relevé — le triple hameçon fait gagner
+     * du TEMPS, pas de l'XP.
+     */
+    public static void onTripleRodCatch(ServerPlayerEntity pl, int catches) {
+        if (catches <= 0) return;
+        addXp(pl, Job.PECHEUR, 15 + 6 * Math.min(catches - 1, 2));
+        maybeBonusFish(pl);
     }
 
     // ═════════════════════════ init : événements + commande ═══════════════════

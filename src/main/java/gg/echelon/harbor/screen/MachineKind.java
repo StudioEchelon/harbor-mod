@@ -21,8 +21,9 @@ import java.util.function.Predicate;
  */
 public enum MachineKind {
 
-    GRILL("grill", 1, 1,
-            s -> true,
+    /** grill : slot 0 = aliment cru, slot 1 = CARBURANT (planches/charbon). */
+    GRILL("grill", 2, 1,
+            s -> s.contains(net.minecraft.component.DataComponentTypes.FOOD),
             new String[]{"minecraft:beef", "minecraft:cod", "minecraft:potato"}),
 
     SIEVE("sieve", 1, 4,
@@ -50,7 +51,8 @@ public enum MachineKind {
             s -> s.getItem() instanceof CanteenItem,
             new String[]{}),
 
-    PURIFIER("purifier", 1, 1,
+    /** purificateur : slot 0 = gourde, slot 1 = CARBURANT (planches/charbon). */
+    PURIFIER("purifier", 2, 1,
             s -> s.getItem() instanceof CanteenItem,
             new String[]{}),
 
@@ -100,13 +102,33 @@ public enum MachineKind {
         return !stack.isEmpty() && filter.test(stack);
     }
 
-    /** filtre par slot d'entrée : les creusets réservent le slot 1 au seau vide. */
+    /** filtre par slot d'entrée : les creusets réservent le slot 1 au seau vide,
+     *  le grill et le purificateur réservent le slot 1 au carburant. */
     public boolean acceptsAt(int index, ItemStack stack) {
         if (this == CRUCIBLE_STONE || this == CRUCIBLE_WOOD) {
             boolean bucket = stack.isOf(Items.BUCKET);
             return index == 1 ? bucket : accepts(stack) && !bucket;
         }
+        if (index == fuelSlot()) return isFuel(stack);
         return accepts(stack);
+    }
+
+    /** index du slot carburant (façon Raft : planches sous la machine), -1 sinon. */
+    public int fuelSlot() {
+        return this == GRILL || this == PURIFIER ? 1 : -1;
+    }
+
+    /** carburant « Raft » : planches (1 unité) ou charbon (×4). */
+    public static boolean isFuel(ItemStack stack) {
+        return !stack.isEmpty() && (stack.isIn(net.minecraft.registry.tag.ItemTags.PLANKS)
+                || stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL));
+    }
+
+    /** durée de travail apportée par UNE unité de ce carburant (ticks). */
+    public static int fuelTicks(ItemStack stack) {
+        if (stack.isIn(net.minecraft.registry.tag.ItemTags.PLANKS)) return 600;      // 30 s de travail
+        if (stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL)) return 2400;       // ×4
+        return 0;
     }
 
     /** ids d'items proposés en fantôme dans le slot d'entrée vide. */

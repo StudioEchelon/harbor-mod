@@ -773,6 +773,30 @@ public class HarborClient implements ClientModInitializer {
                     }
                 });
 
+        // bouchon de la canne à trois hameçons : tournoie en vol, plonge quand ça mord
+        // (zéro allocation par frame : que des matrices de la pile, pas de new)
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.TRIPLE_BOBBER,
+                ctx -> new net.minecraft.client.render.entity.FlyingItemEntityRenderer<gg.echelon.harbor.entity.TripleBobberEntity>(ctx, 0.6f, true) {
+                    @Override
+                    public void render(gg.echelon.harbor.entity.TripleBobberEntity entity, float yaw,
+                                       float tickDelta, net.minecraft.client.util.math.MatrixStack matrices,
+                                       net.minecraft.client.render.VertexConsumerProvider consumers, int light) {
+                        matrices.push();
+                        if (entity.isFlying()) {
+                            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X
+                                    .rotationDegrees((entity.age + tickDelta) * 22f));
+                        } else if (entity.isHooked()) {
+                            // ça mord : le bouchon plonge et remonte (sinusoïde courte)
+                            matrices.translate(0,
+                                    -0.12f * net.minecraft.util.math.MathHelper.sin(
+                                            (entity.age + tickDelta) * 0.9f) - 0.08f, 0);
+                        }
+                        super.render(entity, yaw, tickDelta, matrices, consumers, light);
+                        matrices.pop();
+                    }
+                });
+
         // console offshore
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.OffshoreDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
@@ -1160,6 +1184,8 @@ public class HarborClient implements ClientModInitializer {
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.ESPINGOLE, "tromblon", "tromblon_palette", 0.85f);
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.REVOLVER, "pirate_pistol", "pirate_pistol_palette", 0.8f);
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.BURST_CARBINE, "tromblon", "pirate_pistol_palette", 0.75f);
+        // fusil à pompe à filet : mesh/palette du tromblon en attendant sa texture
+        registerHeldMesh(gg.echelon.harbor.HarborNewItems.NET_SHOTGUN, "tromblon", "tromblon_palette", 0.9f);
 
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.RUM_BOTTLE, "rum_bottle", "rum_bottle_palette", 0.7f, true);
         // nouveaux modèles 3D (Meshy) — canon tenu en main, grappin, chapeau

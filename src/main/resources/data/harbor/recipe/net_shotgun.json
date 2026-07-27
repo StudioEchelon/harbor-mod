@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["FFF", "IEI", " P "],
+ "key": {
+  "F": {"item": "minecraft:string"},
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:espingole"},
+  "P": {"item": "minecraft:oak_planks"}
+ },
+ "result": {"id": "harbor:net_shotgun"}
+}

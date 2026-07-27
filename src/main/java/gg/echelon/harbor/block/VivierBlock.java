@@ -86,6 +86,14 @@ public class VivierBlock extends BlockWithEntity {
             return ActionResult.SUCCESS;
         }
 
+        // façon Raft : la nourriture préférée en main → on la jette dans le bac
+        Species cur = Species.byId(be.species());
+        if (cur != null && !hand.isEmpty() && hand.getItem() == cur.preferredFood()
+                && HarborMachines.feedSlot(be, 0, hand)) {
+            world.playSound(null, pos, SoundEvents.ENTITY_GENERIC_EAT, SoundCategory.BLOCKS, 0.8f, 1.2f);
+            return ActionResult.SUCCESS;
+        }
+
         // 2) ⇧ + clic droit → récolte-éclair de toute la pile de plorts
         if (player.isSneaking()) {
             be.onOpenAccrue();

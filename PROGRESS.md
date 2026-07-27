@@ -1,26 +1,24 @@
-# PROGRESS — Harbor (27/07/2026 après-midi)
+# PROGRESS — Harbor (27/07/2026 soir, commit d98e31a poussé)
 
 ## Objectif en cours
-Habillage UI sur assets PNG du patron + features gameplay. Lags résolus (pluie invisible + VBO océan + caps débris). En cours : refonte du harpon/hook (vraie récupération des barils/objets flottants + animation).
+Refonte complète UI sur assets DA + systèmes de jeu. Tout compile, tout est sur GitHub (master).
 
-## Fait (aujourd'hui)
-- Lag : météo raft = beau temps permanent (Weather.java), océan en VBO persistant (OceanRenderer), caps débris/mines/requins.
-- Worldgen : fond marin à 40 m (surface y=384 inchangée), pression réparée, succès Abysses recalés (10/20/30/38/50/60 m).
-- RaftIslands.java : petites îles (≥40 b), grande île garantie ~110 b, villages pilotis (300-700 b). Bordure 50×50 +4/h ENFIN visible (vanilla ne sync jamais les bordures des dimensions custom → paquet envoyé à la main, Rafts.java).
-- Nouveau raft de départ (mât/voile/pontons), spawn void fix (Spawn.java TP synchrone + filet).
-- /loto complet (Loto.java + LotoScreen) : tickets 250 CoinZ, quine 400/double 900/carton 3000, chiffre plein cadre bleu.
-- RaftScreen : panneau raftguiempty.png + raftlogo.png dessiné EN DERNIER (jamais recouvert).
-- Tab + Échap : background.png (⚠ minuscules obligatoires dans les identifiers !) + logo.png par-dessus, pseudos noirs, panneau échap compact (BASE_H 370, py() réserve la place du logo).
-- CrateFx : billboard coffre.png, roulette clippée zone brune, anti-empilement multi-caisses.
-- JoinFeedHud : join/leave hors chat → fil bas-droite, toggle Réglages→Affichage.
+## Fait (état stable)
+- **Perf** : pluie invisible coupée sur rafts, océan en VBO, caps débris. Lag résolu.
+- **Worldgen** : fond 40 m, îles/villages (RaftIslands), bordure 50×50 +4/h visible (sync manuelle des dimensions custom), raft rectangulaire 7×7 créé dès la connexion.
+- **Économie DEUX monnaies** : Or ⛃ doré (gameplay : shop/HDV/loto/labo/pay) vs CoinZ ❖ lilas (premium : web+votes → cosmétiques/BP diamant). Migration 1:1 faite. Exploit lot/unité fermé (Market.buyShop désactivé → /shop).
+- **Systèmes** : métiers 5×50 (Jobs, toasts épiques, micro-barre XP), battlepass 90×3 voies (Or payable en Or, Diamant en CoinZ), labo 10 recherches + armement Kingdom Rush (harpon/fusil, spés définitives), enclume émeraude (forger/améliorer/retirer/réparer), loto, shop 197 articles, HDV.
+- **Écrans sur assets** : raft, loto, kits, wiki (+ crafts JEI via RecipeManager, touche H), donjons, coinz, staff, echelonium, boussole (Hub), échap, tab, scoreboard, battlepass, jobs, labo, contrôles custom, tooltips crème.
+- **HUD** : éditeur drag&drop (/hudedit, tiroir des supprimés), overlays PvP, fil de connexions, sélecteur harpon (flèche à portée, reflète les upgrades).
 
 ## Fichiers clés
-- harbor-mod/src/client/.../client/ : LotoScreen, RaftScreen, TabListHud, HarborPauseScreen, JoinFeedHud, fx/CrateFx, fx/OceanRenderer, fx/HookRopeFx
-- harbor-mod/src/main/.../game/ : Loto, RaftIslands, Rafts (applyBorder+sendBorder), Weather, Waves ; entity/HookProjectileEntity, DriftEntity
-- Assets : assets/harbor/textures/gui/{loto,raft,harbor}/
+- game/ : Jobs, Lab (10 pistes + ARM_*), BattlePass (90), Gold, EmeraldAnvil, Shop, Market
+- client/ : LaboScreen (2 onglets), BattlePassScreen, JobsScreen, HarborControlsScreen, WikiScreen+WikiRecipes, LabClientState, fx/WaypointFx
 
-## Règle d'échelle partagée
-RaftScreen & LotoScreen : `s = min(0.84f*height/IMG_H, 0.90f*width/IMG_W)` — garder identique.
+## Règles à maintenir
+- Échelle partagée écrans : `s = min(0.84f*h/IMG_H, 0.90f*w/IMG_W)` ; wordmark re-blitté EN DERNIER.
+- Identifiers de textures en minuscules. Passes formes→items→texte avec ctx.draw() entre.
+- Vente < achat structurel au shop (clamp buy−1).
 
 ## Prochaine action
-Agent en cours : refonte harpon (récupération réelle barils/débris + animation de traction vers le joueur). Puis validation visuelle patron (billboard coffre, fil connexions, îles — monde NEUF obligatoire).
+Validation visuelle en jeu par le patron (client lancé) : métiers, BP, armement labo, enclume, contrôles. Écrans restants sans asset : bestiaire, clans, leaderboards, ranks, cosmetics, voyages…

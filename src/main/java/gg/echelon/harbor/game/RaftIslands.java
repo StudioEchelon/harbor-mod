@@ -126,7 +126,15 @@ public final class RaftIslands {
         Perf.tick("iles-raft", srv -> {
             if (!QUEUE.isEmpty() && BUILDING.size() < MAX_BUILDING) {
                 Pending p = QUEUE.poll();
-                if (!NearPlayer.within(p.world, p.center.getX(), p.center.getZ(), 224)) {
+                // MONDE DÉCHARGÉ : un Pending garde l'INSTANCE du monde. Si le
+                // monde-radeau a été déchargé (déconnexion), l'entrée ne serait
+                // plus jamais constructible : re-poussée en boucle à chaque tick,
+                // elle retenait l'ancien ServerWorld (fuite), bouchait la file
+                // jusqu'à QUEUE_CAP et, la clé restant dans QUEUED, le site ne se
+                // reconstruisait JAMAIS au retour du joueur (nouvelle instance).
+                if (srv.getWorld(p.world.getRegistryKey()) != p.world) {
+                    QUEUED.remove(queueKey(p.world, p.kind, p.center));   // re-éligible à la re-connexion
+                } else if (!NearPlayer.within(p.world, p.center.getX(), p.center.getZ(), 224)) {
                     // aucun joueur à portée : on garde le site en file au lieu de
                     // le PERDRE (l'ancien code le jetait — l'île ne réapparaissait
                     // qu'au prochain rechargement du chunk élu, c'est-à-dire jamais

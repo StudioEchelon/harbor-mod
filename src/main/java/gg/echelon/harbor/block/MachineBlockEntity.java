@@ -19,6 +19,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 /**
@@ -27,17 +28,30 @@ import net.minecraft.util.math.Vec3d;
  *
  * Les sous-classes gardent leur logique de transformation d'origine ; elles ne
  * font que la rebrancher sur les slots (au lieu de la main du joueur).
+ *
+ * <p>SidedInventory : toutes les machines s'ENCHAÎNENT à l'entonnoir vanilla —
+ * insertion uniquement dans les entrées (filtrées par {@link MachineKind}),
+ * extraction uniquement depuis les sorties. Filet → coffre, compost → tamis…
  */
 public abstract class MachineBlockEntity extends BlockEntity
-        implements ImplementedInventory, ExtendedScreenHandlerFactory<MachineKind> {
+        implements ImplementedInventory, net.minecraft.inventory.SidedInventory,
+        ExtendedScreenHandlerFactory<MachineKind> {
 
     private final DefaultedList<ItemStack> items;
+    private int[] allSlots;   // cache pour getAvailableSlots
 
-    /** {progress, max} — la seule donnée poussée au client par frame de GUI. */
+    /** {progress, max, fuel, fuelMax} — la seule donnée poussée au client par frame de GUI. */
     protected final PropertyDelegate props = new PropertyDelegate() {
-        @Override public int get(int index) { return index == 0 ? progress() : progressMax(); }
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> progress();
+                case 1 -> progressMax();
+                case 2 -> fuelTicks();
+                default -> fuelTicksMax();
+            };
+        }
         @Override public void set(int index, int value) { }
-        @Override public int size() { return 2; }
+        @Override public int size() { return 4; }
     };
 
     protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int slots) {
@@ -54,8 +68,43 @@ public abstract class MachineBlockEntity extends BlockEntity
     /** valeur pleine de la barre. */
     public abstract int progressMax();
 
+    /** réserve de carburant restante (ticks) — 0 pour les machines sans carburant. */
+    public int fuelTicks() { return 0; }
+
+    /** taille de la dernière recharge de carburant (jauge pleine). */
+    public int fuelTicksMax() { return 0; }
+
     @Override
     public DefaultedList<ItemStack> getItems() { return items; }
+
+    // ── enchaînement entonnoir (SidedInventory) ──────────────────────
+
+    @Override
+    public int[] getAvailableSlots(Direction side) {
+        if (allSlots == null) {
+            allSlots = new int[items.size()];
+            for (int i = 0; i < allSlots.length; i++) allSlots[i] = i;
+        }
+        return allSlots;
+    }
+
+    /** l'entonnoir ne remplit QUE les entrées, avec le filtre de la machine. */
+    @Override
+    public boolean canInsert(int slot, ItemStack stack, Direction dir) {
+        return slot < kind().inputs() && kind().acceptsAt(slot, stack);
+    }
+
+    /** l'entonnoir ne vide QUE les sorties (jamais le carburant ni l'entrée). */
+    @Override
+    public boolean canExtract(int slot, ItemStack stack, Direction dir) {
+        return slot >= outputStart();
+    }
+
+    /** garde-fou : même hors entonnoir, un slot d'entrée refuse ce qui n'y va pas. */
+    @Override
+    public boolean isValid(int slot, ItemStack stack) {
+        return slot >= outputStart() || kind().acceptsAt(slot, stack);
+    }
 
     // ── helpers entrées / sorties ────────────────────────────────────
 

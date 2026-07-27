@@ -71,6 +71,18 @@ public final class OceanEvents {
 
     private static final int COOLDOWN_MIN = 20 * 60 * 8;    // 8 min
     private static final int COOLDOWN_SPAN = 20 * 60 * 7;   // + 0-7 min → 8-15
+
+    // ── rythme spécifique aux mondes-radeau (harbor:raft/<uuid>) ──────
+    // Un joueur actif sur son radeau voit un événement notable toutes les
+    // ~5-8 min (cooldown 4-6,5 min + durée d'event), contre 8-15 min sur
+    // l'océan partagé — ET la planification n'exige plus d'être À l'eau :
+    // dans un monde-radeau, tout est mer.
+    /** événements « instantanés » du métronome raft — pas d'Active, délégués à SeaEvents. */
+    private static final int SHARK_VISIT = 4, MAELSTROM = 5;
+    /** grâce onboarding : 30 min douces (même pattern que le croquage requin). */
+    private static final long GRACE_PLAY_TICKS = 30L * 60 * 20;
+    /** au-delà de 2 h de jeu, la mer se réveille vraiment. */
+    private static final long VETERAN_PLAY_TICKS = 2L * 60 * 60 * 20;
     private static final int DURATION_MIN = 20 * 60;        // 60 s
     private static final int DURATION_SPAN = 20 * 30;       // + 0-30 s → 60-90
     private static final int WAVE_ALERT = 200;               // 10 s d'alerte
@@ -174,14 +186,18 @@ public final class OceanEvents {
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 if (pl.isSpectator() || !pl.isAlive()) continue;
                 if (byPlayer(pl.getUuid()) != null) continue;
-                if (!onOcean(pl)) continue;
+                boolean raft = inRaftWorld(pl);
+                if (!raft && !onOcean(pl)) continue;   // monde-radeau : tout est mer
                 // les nuits noires/d'encre rapprochent les événements en mer
                 int step = Math.round(20 * Nights.dangerMul(pl.getServerWorld()));
                 int left = NEXT.computeIfAbsent(pl.getUuid(),
-                        u -> COOLDOWN_MIN + clock.random.nextInt(COOLDOWN_SPAN + 1)) - step;
+                        u -> nextCooldown(pl, clock)) - step;
                 if (left <= 0) {
-                    NEXT.put(pl.getUuid(), COOLDOWN_MIN + clock.random.nextInt(COOLDOWN_SPAN + 1));
-                    start(pl, pickWeighted(clock));
+                    NEXT.put(pl.getUuid(), nextCooldown(pl, clock));
+                    int id = raft ? pickRaft(pl, clock) : pickWeighted(clock);
+                    if (id == SHARK_VISIT) SeaEvents.sharkVisit(pl);
+                    else if (id == MAELSTROM) SeaEvents.raftMaelstrom(pl);
+                    else start(pl, id);
                 } else {
                     NEXT.put(pl.getUuid(), left);
                 }
@@ -230,6 +246,61 @@ public final class OceanEvents {
         if (r < 60) return FRENZY;       // 30 %
         if (r < 85) return WAVE;         // 25 %
         return MERCHANT;                 // 15 %
+    }
+
+    // ── métronome raft ────────────────────────────────────────────────
+    /** monde-radeau privé {@code harbor:raft/<uuid>} : rythme accéléré, tout est mer. */
+    private static boolean inRaftWorld(ServerPlayerEntity pl) {
+        var id = pl.getServerWorld().getRegistryKey().getValue();
+        return id.getNamespace().equals("harbor") && id.getPath().startsWith("raft/");
+    }
+
+    private static long playTicks(ServerPlayerEntity pl) {
+        return pl.getStatHandler().getStat(net.minecraft.stat.Stats.CUSTOM
+                .getOrCreateStat(net.minecraft.stat.Stats.PLAY_TIME));
+    }
+
+    /**
+     * Cooldown avant le prochain événement. Océan partagé : 8-15 min (inchangé).
+     * Monde-radeau : 4-6,5 min avec jitter — 6-10 min pendant la grâce (30 min),
+     * 4,5-7,5 min ensuite, 4-6,5 min après 2 h de jeu. Les nuits dangereuses
+     * accélèrent encore via {@link Nights#dangerMul} (le pas de décompte).
+     */
+    private static int nextCooldown(ServerPlayerEntity pl, ServerWorld clock) {
+        if (!inRaftWorld(pl)) return COOLDOWN_MIN + clock.random.nextInt(COOLDOWN_SPAN + 1);
+        long play = playTicks(pl);
+        if (play < GRACE_PLAY_TICKS)   return 20 * 360 + clock.random.nextInt(20 * 240 + 1); // 6-10 min
+        if (play < VETERAN_PLAY_TICKS) return 20 * 270 + clock.random.nextInt(20 * 180 + 1); // 4,5-7,5 min
+        return 20 * 240 + clock.random.nextInt(20 * 150 + 1);                                // 4-6,5 min
+    }
+
+    /**
+     * Tirage raft : les événements généreux (débris, frénésie) dominent, les
+     * dangereux (vague, maelström) restent rares mais mémorables, et le danger
+     * monte avec l'ancienneté. La grâce (30 min) ne sert QUE du généreux.
+     */
+    private static int pickRaft(ServerPlayerEntity pl, ServerWorld w) {
+        long play = playTicks(pl);
+        int r = w.random.nextInt(100);
+        if (play < GRACE_PLAY_TICKS) {          // douceur : rien de dangereux
+            if (r < 45) return DEBRIS;          // 45 %
+            if (r < 90) return FRENZY;          // 45 %
+            return MERCHANT;                    // 10 %
+        }
+        if (play < VETERAN_PLAY_TICKS) {        // pool complet, danger contenu
+            if (r < 30) return DEBRIS;          // 30 %
+            if (r < 58) return FRENZY;          // 28 %
+            if (r < 76) return SHARK_VISIT;     // 18 %
+            if (r < 88) return MERCHANT;        // 12 %
+            if (r < 98) return WAVE;            // 10 %
+            return MAELSTROM;                   //  2 %
+        }
+        if (r < 26) return DEBRIS;              // vétéran : la mer se réveille
+        if (r < 50) return FRENZY;              // 24 %
+        if (r < 70) return SHARK_VISIT;         // 20 %
+        if (r < 80) return MERCHANT;            // 10 %
+        if (r < 94) return WAVE;                // 14 %
+        return MAELSTROM;                       //  6 %
     }
 
     private static Active byPlayer(UUID player) {
@@ -521,6 +592,11 @@ public final class OceanEvents {
         double ang = w.random.nextDouble() * Math.PI * 2;
         double x = pl.getX() + Math.cos(ang) * 40;
         double z = pl.getZ() + Math.sin(ang) * 40;
+        // BORDURE : 40 blocs dépasse la zone accessible d'un monde-radeau
+        // (±25 au départ) — on rabat dedans, no-op sur l'océan partagé.
+        Vec3d in = DriftEntity.clampToReach(w, pl.getX(), pl.getZ(), x, z, 12);
+        if (in == null) return;
+        x = in.x; z = in.z;
         if (!w.isChunkLoaded(((int) x) >> 4, ((int) z) >> 4)) return;
         int top = w.getTopY(Heightmap.Type.MOTION_BLOCKING, (int) x, (int) z);
         ArmorStandEntity stand = EntityType.ARMOR_STAND.create(w);

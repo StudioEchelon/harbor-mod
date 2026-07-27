@@ -344,8 +344,11 @@ public final class Portals {
                 p.name = o.get("name").getAsString();
                 p.pos = new BlockPos(o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt());
                 p.yaw = o.get("yaw").getAsFloat();
-                p.difficulty = o.get("diff").getAsInt();
-                if (o.has("dtype")) p.dungeonType = o.get("dtype").getAsInt();
+                // CLAMP : la commande borne 1-3, mais un fichier édité/ancien peut
+                // porter n'importe quoi — MOB_NAMES[difficulty-1] (Dungeons) sortirait
+                // du tableau au spawn de la 1re salve (crash du tick serveur).
+                p.difficulty = Math.max(1, Math.min(3, o.get("diff").getAsInt()));
+                if (o.has("dtype")) p.dungeonType = Math.floorMod(o.get("dtype").getAsInt(), DungeonTypes.ALL.length);
                 // migration : les portails d'avant le champ "dim" ont été posés dans l'océan
                 p.dim = o.has("dim") ? o.get("dim").getAsString() : "harbor:ocean";
                 if (o.has("dx")) {

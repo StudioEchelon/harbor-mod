@@ -43,7 +43,15 @@ import gg.echelon.harbor.util.SafeIO;
 public final class Exchange {
 
     // ── taux (croisés pour interdire l'arbitrage) ───────────────────────
-    private static final long EM_BUY_COST = 10;   // CoinZ pour 1 émeraude (achat)
+    // ⚠ EM_BUY_COST doit rester STRICTEMENT supérieur au MEILLEUR prix de
+    // revente d'une émeraude tous bonus cumulés, sinon la boucle « acheter à
+    // la bourse → revendre » imprime de l'Or :
+    //   · /shop rachète l'émeraude 11 ⛃ (jusqu'à 13 avec NÉGOCE niv 5) ;
+    //   · HarborOS (sellHand) paie 8 × rang (≤1,35) × Trésorier (≤1,3) ≈ 14 ⛃.
+    // À 10, la boucle rapportait jusqu'à +4 ⛃/émeraude, 64/jour. 18 > 14 ferme
+    // la porte tout en restant sous le prix boutique (24 ⛃) : la bourse reste
+    // la source la moins chère pour un usage légitime.
+    private static final long EM_BUY_COST = 18;   // Or pour 1 émeraude (achat)
     private static final long EM_SELL_GAIN = 8;    // CoinZ pour 1 émeraude (vente) = Market.EMERALD_TO_COINZ
     private static final long PR_BUY_COST = 40;    // CoinZ pour 1 PR
     private static final long PR_SELL_GAIN = 15;   // CoinZ pour 1 PR

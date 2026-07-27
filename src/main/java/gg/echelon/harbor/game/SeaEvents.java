@@ -118,6 +118,25 @@ public final class SeaEvents {
         }
     }
 
+    // ── entrées publiques pour le métronome raft (OceanEvents) ────────
+    /**
+     * Visite de requin « événement » : même plafond que le spawn ambiant
+     * (max 3 requins dans le rayon de despawn de 64 blocs) — le métronome
+     * ne peut jamais dépasser les caps de l'ambiant.
+     */
+    public static void sharkVisit(ServerPlayerEntity pl) {
+        ServerWorld world = pl.getServerWorld();
+        int near = world.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
+                pl.getBoundingBox().expand(64), e -> true).size();
+        if (near < 3) spawnShark(world, pl);
+    }
+
+    /** maelström commandé par le métronome raft ; ignoré si un événement de mer court déjà. */
+    public static void raftMaelstrom(ServerPlayerEntity pl) {
+        if (!EVENTS.isEmpty()) return;
+        spawnMaelstrom(pl.getServer(), pl);
+    }
+
     // ── déclenchement ─────────────────────────────────────────────────
     private static void spawnRogue(MinecraftServer srv, ServerPlayerEntity target) {
         ServerWorld world = target.getServerWorld();
@@ -171,6 +190,13 @@ public final class SeaEvents {
         double ang = world.random.nextDouble() * Math.PI * 2;
         e.x = target.getX() + Math.cos(ang) * dist;
         e.z = target.getZ() + Math.sin(ang) * dist;
+        // BORDURE raft : 60-140 blocs tombe hors de la zone accessible d'un
+        // monde-radeau (±25 au départ) — on rabat dedans en gardant 18 blocs
+        // de recul. No-op sur l'océan partagé ; si inconciliable, on garde le
+        // point lointain (trombe décorative, aspiration hors de portée).
+        Vec3d in = gg.echelon.harbor.entity.DriftEntity.clampToReach(
+                world, target.getX(), target.getZ(), e.x, e.z, 18);
+        if (in != null) { e.x = in.x; e.z = in.z; }
         double drift = world.random.nextDouble() * Math.PI * 2;   // dérive SANS viser le joueur
         e.dirX = Math.cos(drift); e.dirZ = Math.sin(drift);
         e.duration = 2200 + world.random.nextInt(800);            // ~2 min

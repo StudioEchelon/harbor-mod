@@ -49,6 +49,8 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     private static final int TRACK = (HarborLayout.NAVY & 0xFFFFFF) | 0x80000000;
 
     private final List<ItemStack> hints = new ArrayList<>();
+    /** fantômes du slot CARBURANT (planches / charbon), machines à feu. */
+    private final List<ItemStack> fuelHints = new ArrayList<>();
     private Text help = Text.empty();
 
     public HarborMachineScreen(HarborMachineScreenHandler handler, PlayerInventory inventory, Text title) {
@@ -69,6 +71,10 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
                 if (item != net.minecraft.item.Items.AIR) hints.add(new ItemStack(item));
             }
             help = Text.translatable(kind.helpKey()).setStyle(HarborUi.FONT);
+            if (kind.fuelSlot() >= 0) {
+                fuelHints.add(new ItemStack(net.minecraft.item.Items.OAK_PLANKS));
+                fuelHints.add(new ItemStack(net.minecraft.item.Items.COAL));
+            }
         }
     }
 
@@ -136,6 +142,22 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
             HarborShaders.rrect(ctx, bx + fill - 6f, by + 1.5f, 6f, bh - 3f, (bh - 3f) / 2f,
                     ((int) (0xFF * gl) << 24) | (CREAM & 0xFFFFFF));
         }
+
+        // ── jauge de CARBURANT (grill, purificateur) : fine ligne ambrée ──
+        if (handler.hasFuelGauge()) {
+            float fy = by + bh + 3f;
+            HarborShaders.rrect(ctx, bx, fy, bw, 3.5f, 1.75f, TRACK);
+            float f = handler.fuelRatio();
+            if (f > 0f) {
+                HarborShaders.rrect(ctx, bx, fy, Math.max(3.5f, bw * f), 3.5f, 1.75f,
+                        (HarborUi.GOLD & 0xFFFFFF) | 0xE0000000);
+            } else {
+                // à sec : la ligne pulse doucement en rouge — « nourris le feu »
+                float gl = 0.25f + 0.25f * (float) Math.sin(Util.getMeasuringTimeMs() * 0.004);
+                HarborShaders.rrect(ctx, bx, fy, bw, 3.5f, 1.75f,
+                        ((int) (0xFF * gl) << 24) | (HarborUi.RED & 0xFFFFFF));
+            }
+        }
     }
 
     // ── premier plan : titre, aide, %, fantômes (coords locales) ─────
@@ -159,13 +181,16 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
 
     /** slot fantôme : l'item attendu en semi-transparent quand l'entrée est vide. */
     private void drawGhosts(DrawContext ctx) {
-        if (hints.isEmpty()) return;
+        if (hints.isEmpty() && fuelHints.isEmpty()) return;
         int inputs = handler.kind.inputs();
+        int fuelSlot = handler.kind.fuelSlot();
         int cycle = (int) (Util.getMeasuringTimeMs() / 1400L);
         for (int i = 0; i < inputs; i++) {
             Slot s = handler.slots.get(i);
             if (s.hasStack()) continue;
-            ItemStack ghost = hints.get(Math.floorMod(cycle + i, hints.size()));
+            List<ItemStack> pool = i == fuelSlot ? fuelHints : hints;
+            if (pool.isEmpty()) continue;
+            ItemStack ghost = pool.get(Math.floorMod(cycle + i, pool.size()));
             ctx.drawItem(ghost, s.x, s.y);
             // voile de la couleur du panneau : l'item passe en « fantôme »
             HarborShaders.rrect(ctx, s.x - 0.5f, s.y - 0.5f, 17f, 17f, 4f,

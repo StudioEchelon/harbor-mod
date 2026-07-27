@@ -103,6 +103,12 @@ public class KrakenEntity extends HostileEntity {
                 if (pl.squaredDistanceTo(this) < 70 * 70) bar.addPlayer(pl);
                 else bar.removePlayer(pl);
             }
+            // BUG : un joueur qui QUITTE la dimension (TP raft/spawn) n'est plus
+            // dans world.getPlayers() → jamais retiré → bossbar collée à l'écran
+            // tant que le kraken vit. On purge quiconque n'est plus dans ce monde.
+            for (ServerPlayerEntity pl : java.util.List.copyOf(bar.getPlayers())) {
+                if (pl.isDisconnected() || pl.getServerWorld() != world) bar.removePlayer(pl);
+            }
         }
 
         // maintien à la surface : le corps reste aux 2/3 immergé.

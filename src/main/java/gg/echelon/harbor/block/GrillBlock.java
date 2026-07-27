@@ -3,6 +3,11 @@ package gg.echelon.harbor.block;
 import com.mojang.serialization.MapCodec;
 import gg.echelon.harbor.HarborMachines;
 import gg.echelon.harbor.HarborRaftItems;
+import gg.echelon.harbor.screen.MachineKind;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.block.BlockRenderType;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.BlockWithEntity;
@@ -40,6 +45,29 @@ public class GrillBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player,
                                  BlockHitResult hit) {
+        if (world.isClient) return ActionResult.SUCCESS;
+        if (!(world.getBlockEntity(pos) instanceof GrillBlockEntity be)) return ActionResult.PASS;
+        ItemStack hand = player.getMainHandStack();
+
+        // façon Raft : des planches en main → on nourrit le feu directement
+        if (MachineKind.isFuel(hand) && HarborMachines.feedSlot(be, 1, hand)) {
+            world.playSound(null, pos, SoundEvents.ITEM_AXE_STRIP, SoundCategory.BLOCKS, 0.8f, 0.9f);
+            return ActionResult.SUCCESS;
+        }
+
+        // du cru en main → il part droit sur la grille
+        if (!hand.isEmpty() && be.cookable((ServerWorld) world, hand)
+                && HarborMachines.feedSlot(be, 0, hand)) {
+            world.playSound(null, pos, SoundEvents.BLOCK_CAMPFIRE_CRACKLE, SoundCategory.BLOCKS, 0.8f, 1.1f);
+            return ActionResult.SUCCESS;
+        }
+
+        // main vide → on ramasse ce qui est cuit
+        if (hand.isEmpty() && !player.isSneaking() && HarborMachines.takeOutput(be, player)) {
+            world.playSound(null, pos, SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.BLOCKS, 0.8f, 1.0f);
+            return ActionResult.SUCCESS;
+        }
+
         return HarborMachines.open(world, pos, player);
     }
 

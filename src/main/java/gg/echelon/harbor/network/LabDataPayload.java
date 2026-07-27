@@ -22,7 +22,7 @@ import net.minecraft.util.Identifier;
  */
 public record LabDataPayload(int[] levels, int activeTrack, long remainingMs,
                              long balance, long premiumBalance, boolean open,
-                             int[] arm, int specHand, int specGun)
+                             int[] arm, int specHand, int specGun, int tokens)
         implements CustomPayload {
 
     public static final Id<LabDataPayload> ID = new Id<>(Identifier.of(Harbor.MOD_ID, "lab_data"));
@@ -40,6 +40,8 @@ public record LabDataPayload(int[] levels, int activeTrack, long remainingMs,
                 for (int v : p.arm) buf.writeVarInt(v);
                 buf.writeVarInt(p.specHand);
                 buf.writeVarInt(p.specGun);
+                // JETONS DE LABORATOIRE — champ ajouté EN FIN (compat préservée)
+                buf.writeVarInt(p.tokens);
             },
             buf -> {
                 int n = buf.readVarInt();
@@ -55,8 +57,9 @@ public record LabDataPayload(int[] levels, int activeTrack, long remainingMs,
                 for (int i = 0; i < an; i++) arm[i] = buf.readVarInt();
                 int specHand = buf.readVarInt();
                 int specGun = buf.readVarInt();
+                int tokens = buf.readVarInt();
                 return new LabDataPayload(lv, track, remaining, balance, premium, open,
-                        arm, specHand, specGun);
+                        arm, specHand, specGun, tokens);
             });
 
     @Override public Id<? extends CustomPayload> getId() { return ID; }

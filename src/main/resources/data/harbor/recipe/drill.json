@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "EEE",
+  "ZSZ",
+  " S "
+ ],
+ "key": {
+  "E": { "item": "harbor:echelonium" },
+  "Z": { "item": "harbor:zircon_ingot" },
+  "S": { "item": "minecraft:stick" }
+ },
+ "result": { "id": "harbor:drill" }
+}

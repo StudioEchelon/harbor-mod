@@ -28,9 +28,20 @@ public final class HudAnchors {
      * Pousse la transformation du HUD : translate(pivot) · scale · translate(-pivotDéfaut).
      * TOUJOURS apparier avec {@link #pop}.
      */
+    /** pivot borné À L'ÉCRAN : un offset enregistré en 2560px relu en fenêtré
+     *  (ou un fichier édité) envoyait le HUD hors écran — visible=true mais
+     *  incliquable dans l'éditeur, irrécupérable sans « réinitialiser tout ». */
+    private static float clampPX(HudOptions.Hud h, int sw) {
+        return Math.max(0f, Math.min(sw, ax(h.anchor, sw) + h.offX));
+    }
+
+    private static float clampPY(HudOptions.Hud h, int sh) {
+        return Math.max(0f, Math.min(sh, ay(h.anchor, sh) + h.offY));
+    }
+
     public static void push(DrawContext ctx, HudOptions.Hud h) {
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
-        float px = ax(h.anchor, sw) + h.offX, py = ay(h.anchor, sh) + h.offY;
+        float px = clampPX(h, sw), py = clampPY(h, sh);
         var m = ctx.getMatrices();
         m.push();
         m.translate(px, py, 0);
@@ -48,7 +59,7 @@ public final class HudAnchors {
      */
     public static float[] mapBox(HudOptions.Hud h, int sw, int sh,
                                  float x, float y, float w, float h2) {
-        float px = ax(h.anchor, sw) + h.offX, py = ay(h.anchor, sh) + h.offY;
+        float px = clampPX(h, sw), py = clampPY(h, sh);   // même borne que push()
         float p0x = ax(h.defAnchor, sw), p0y = ay(h.defAnchor, sh);
         return new float[]{
                 px + h.scale * (x - p0x),

@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["Z", "Z", "S"],
+ "key": {
+  "Z": {"item": "harbor:zircon_ingot"},
+  "S": {"item": "minecraft:stick"}
+ },
+ "result": {"id": "harbor:zircon_sword"}
+}

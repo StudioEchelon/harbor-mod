@@ -112,6 +112,11 @@ public final class EmeraldAnvil {
         ServerWorld world = pl.getServerWorld();
         PlayerInventory inv = pl.getInventory();
         if (a < 0 || a >= inv.size() || b < -1 || b >= inv.size()) return;
+        // AUTORITÉ : l'écran ne s'ouvre que par clic droit sur le bloc, mais un
+        // client modifié peut envoyer le payload sans jamais avoir posé (ni
+        // possédé) d'enclume. On exige le bloc à portée — sinon la station est
+        // gratuite pour tout le monde, partout.
+        if (!nearAnvil(pl)) return;
 
         boolean ok = switch (op) {
             case 1 -> apply(pl, world, inv, a, b);
@@ -219,6 +224,19 @@ public final class EmeraldAnvil {
         target.setDamage(0);
         say(pl, "harbor.eanvil.msg.repaired", target.getName());
         return true;
+    }
+
+    /** enclume émeraude à ≤5 blocs ? Scan 11³ par ACTION (rare), jamais par tick. */
+    private static boolean nearAnvil(ServerPlayerEntity pl) {
+        var world = pl.getServerWorld();
+        var base = pl.getBlockPos();
+        var m = new net.minecraft.util.math.BlockPos.Mutable();
+        for (int dx = -5; dx <= 5; dx++)
+            for (int dy = -5; dy <= 5; dy++)
+                for (int dz = -5; dz <= 5; dz++)
+                    if (world.getBlockState(m.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz))
+                            .isOf(gg.echelon.harbor.HarborBlocks.EMERALD_ANVIL)) return true;
+        return false;
     }
 
     // ══ ÉMERAUDES / DIVERS ═══════════════════════════════════════════════════

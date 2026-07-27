@@ -151,6 +151,10 @@ public final class Lab {
         final int[] arm = new int[ARM_TRACKS];
         int specHand = SPEC_NONE;
         int specGun = SPEC_NONE;
+        /** JETONS DE LABORATOIRE crédités (item lab_token) : chaque jeton paie
+         *  UNE amélioration (recherche OU rang d'armement) à la place de l'Or,
+         *  et rend la recherche INSTANTANÉE. Clé JSON optionnelle {@code tk}. */
+        int tokens;
     }
 
     /** état de SALVE du fusil, transient (jamais persisté) : {tirs faits, epoch ms
@@ -204,6 +208,28 @@ public final class Lab {
     public static int gunSpec(UUID owner) {
         Entry e = owner == null ? null : DATA.get(owner);
         return e == null ? SPEC_NONE : e.specGun;
+    }
+
+    // ── JETONS DE LABORATOIRE (item lab_token) ──────────────────────────
+
+    /** jetons crédités (0 par défaut). SERVEUR uniquement. */
+    public static int tokens(UUID owner) {
+        Entry e = owner == null ? null : DATA.get(owner);
+        return e == null ? 0 : e.tokens;
+    }
+
+    /**
+     * crédite {@code n} jeton(s) — appelé par le clic droit sur l'item, qui est
+     * DÉJÀ consommé : on persiste immédiatement (item détruit = crédit écrit,
+     * même règle de durabilité que {@link #armBuy}). Renvoie le nouveau solde.
+     */
+    public static int creditTokens(ServerPlayerEntity pl, int n) {
+        Entry e = DATA.computeIfAbsent(pl.getUuid(), k -> new Entry());
+        e.tokens = Math.min(999, e.tokens + Math.max(0, n));
+        dirty = false;
+        save();
+        sendData(pl, false);   // rafraîchit l'écran labo s'il est ouvert
+        return e.tokens;
     }
 
     /** cooldown de harponnage du harpon à main (15 → 6 ticks). */
@@ -318,6 +344,11 @@ public final class Lab {
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, srv) -> sendData(handler.player, false));
 
+        // FUITE : l'état de salve est transient — purgé au départ du joueur
+        // (sinon la map grossit d'une entrée par joueur passé, à vie du process).
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, srv) -> SALVO.remove(handler.player.getUuid()));
+
         // fin de recherche : check throttlé (1×/s) pour les joueurs en ligne ;
         // flush coalescé de la persistance (1×/min), pattern CoinZ.
         Perf.tick("labo", srv -> {
@@ -359,14 +390,16 @@ public final class Lab {
         }
         int[] arm = new int[ARM_TRACKS];
         int specHand = SPEC_NONE, specGun = SPEC_NONE;
+        int tokens = 0;
         if (e != null) {
             System.arraycopy(e.arm, 0, arm, 0, ARM_TRACKS);
             specHand = e.specHand;
             specGun = e.specGun;
+            tokens = e.tokens;
         }
         ServerPlayNetworking.send(pl, new LabDataPayload(lv, track, remaining,
                 labBalance(pl.getUuid()), CoinZ.balance(pl.getUuid()), open,
-                arm, specHand, specGun));
+                arm, specHand, specGun, tokens));
     }
 
     // ── actions client (TOUT est revérifié ici) ─────────────────────────
@@ -403,22 +436,30 @@ public final class Lab {
             sendData(pl, false);
             return;
         }
+        // JETON : un crédit lab_token paie le rang à la place de l'Or (validé ici)
+        boolean token = e.tokens > 0;
         long cost = ARM_COSTS[track][r];
-        if (!labSpend(pl.getUuid(), cost)) {   // débit ATOMIQUE côté serveur
+        if (token) {
+            e.tokens--;
+        } else if (!labSpend(pl.getUuid(), cost)) {   // débit ATOMIQUE côté serveur
             deny(pl, "Solde insuffisant (" + CoinZ.format(cost) + " " + Gold.SYMBOL + " requis).");
             sendData(pl, false);
             return;
         }
-        labFlush();
         e.arm[track] = r + 1;
-        dirty = true;
+        // DURABILITÉ : l'Or est flushé immédiatement → le rang acheté doit l'être
+        // aussi, sinon un crash dans la minute rejoue « payé mais pas livré ».
+        labFlush();
+        dirty = false;
+        save();
         // sons d'achat : enclume légère + pling (satisfaction Kingdom Rush)
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.35f, 1.6f);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), SoundCategory.PLAYERS, 0.7f, 1.4f);
         pl.sendMessage(Text.literal("§b⚒ §fAMÉLIORATION §7— §b" + armTrackName(track)
-                + " §7passe au §frang " + e.arm[track] + "§7."), true);
+                + " §7passe au §frang " + e.arm[track] + "§7."
+                + (token ? " §d(jeton consommé)" : "")), true);
         sendData(pl, false);
     }
 
@@ -450,9 +491,11 @@ public final class Lab {
             sendData(pl, false);
             return;
         }
-        labFlush();
         if (gun) e.specGun = choice; else e.specHand = choice;
-        dirty = true;
+        // DURABILITÉ : même règle que armBuy — achat payé = achat écrit.
+        labFlush();
+        dirty = false;
+        save();
         String name = switch (code) {
             case 0 -> "Main du plongeur";
             case 1 -> "Pointe de combat";
@@ -482,16 +525,33 @@ public final class Lab {
             sendData(pl, false);
             return;
         }
+        // JETON : gratuit ET instantané — c'est le « débloquage gratuit » du
+        // lab_token. Validé serveur (le client n'affiche qu'un libellé).
+        if (e.tokens > 0) {
+            e.tokens--;
+            e.lv[track] = Math.min(MAX_LEVEL, lv + 1);
+            dirty = false;
+            save();   // jeton consommé = niveau écrit (règle de durabilité armBuy)
+            pl.sendMessage(Text.literal("§d⚗ §fJETON CONSOMMÉ §7— §b" + trackName(track)
+                    + " §7passe au §fniveau " + e.lv[track] + " §dinstantanément§7."), false);
+            pl.getServerWorld().playSound(null, pl.getBlockPos(),
+                    SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7f, 1.4f);
+            sendData(pl, false);
+            return;
+        }
         long cost = COSTS[lv];
         if (!labSpend(pl.getUuid(), cost)) {   // débit ATOMIQUE côté serveur
             deny(pl, "Solde insuffisant (" + CoinZ.format(cost) + " requis).");
             sendData(pl, false);
             return;
         }
-        labFlush();
         e.track = track;
         e.end = System.currentTimeMillis() + DURATIONS_MIN[lv] * 60_000L;
-        dirty = true;
+        // DURABILITÉ : l'Or est flushé immédiatement → la recherche lancée doit
+        // l'être aussi (crash dans la minute = payé mais rien en cours sinon).
+        labFlush();
+        dirty = false;
+        save();
         pl.sendMessage(Text.literal("§b🧪 §fRecherche lancée : §b" + trackName(track)
                 + " §7niveau §f" + (lv + 1) + "§7."), true);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
@@ -515,6 +575,9 @@ public final class Lab {
         CoinZ.flushNow();
         e.end = System.currentTimeMillis();   // finie à l'instant
         settle(pl.getUuid(), e, pl);          // level-up + message + refresh
+        // DURABILITÉ : les CoinZ sont flushés → le niveau obtenu aussi.
+        dirty = false;
+        save();
     }
 
     private static void deny(ServerPlayerEntity pl, String msg) {
@@ -552,6 +615,9 @@ public final class Lab {
             o.add("arm", arm);
             if (e.specHand != SPEC_NONE) o.addProperty("sh", e.specHand);
             if (e.specGun != SPEC_NONE) o.addProperty("sg", e.specGun);
+            // JETONS — clé OPTIONNELLE (pattern sh/sg) : ancien fichier = 0,
+            // fichier neuf lu par un ancien build = clé ignorée. Compat totale.
+            if (e.tokens > 0) o.addProperty("tk", e.tokens);
             root.add(en.getKey().toString(), o);
         }
         try {
@@ -590,6 +656,7 @@ public final class Lab {
                     }
                     if (o.has("sh")) e.specHand = Math.max(0, Math.min(2, o.get("sh").getAsInt()));
                     if (o.has("sg")) e.specGun = Math.max(0, Math.min(2, o.get("sg").getAsInt()));
+                    if (o.has("tk")) e.tokens = Math.max(0, Math.min(999, o.get("tk").getAsInt()));
                     DATA.put(UUID.fromString(en.getKey()), e);
                     // recherche finie pendant l'arrêt du serveur : réglée au chargement
                     settle(UUID.fromString(en.getKey()), e, null);

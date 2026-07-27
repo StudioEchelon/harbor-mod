@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " ZZ",
+  "ZEZ",
+  "ZZ "
+ ],
+ "key": {
+  "E": { "item": "harbor:echelonium" },
+  "Z": { "item": "harbor:zircon_ingot" }
+ },
+ "result": { "id": "harbor:hunting_horn" }
+}

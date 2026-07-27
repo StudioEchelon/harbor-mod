@@ -47,6 +47,47 @@ public final class HarborMachines {
         return ActionResult.SUCCESS;
     }
 
+    /**
+     * DÉPÔT DIRECT façon Raft : verse la pile en main dans le slot {@code slot}
+     * de la machine (fusion ou slot vide). {@code true} si au moins 1 item est
+     * entré — l'appelant joue alors le son de dépôt.
+     */
+    public static boolean feedSlot(MachineBlockEntity be, int slot, net.minecraft.item.ItemStack hand) {
+        if (hand.isEmpty()) return false;
+        net.minecraft.item.ItemStack cur = be.getStack(slot);
+        if (cur.isEmpty()) {
+            be.setStack(slot, hand.copy());
+            hand.setCount(0);
+            return true;
+        }
+        if (net.minecraft.item.ItemStack.areItemsAndComponentsEqual(cur, hand)) {
+            int move = Math.min(cur.getMaxCount() - cur.getCount(), hand.getCount());
+            if (move <= 0) return false;
+            cur.increment(move);
+            hand.decrement(move);
+            be.markDirty();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * RETRAIT DIRECT façon Raft : main vide → la première pile de SORTIE part
+     * dans l'inventaire du joueur. {@code true} si quelque chose a été pris.
+     */
+    public static boolean takeOutput(MachineBlockEntity be, PlayerEntity player) {
+        boolean any = false;
+        for (int i = be.kind().inputs(); i < be.size(); i++) {
+            net.minecraft.item.ItemStack out = be.getStack(i);
+            if (out.isEmpty()) continue;
+            be.setStack(i, net.minecraft.item.ItemStack.EMPTY);
+            if (!player.giveItemStack(out)) player.dropItem(out, false);
+            any = true;
+        }
+        if (any) be.markDirty();
+        return any;
+    }
+
     /** casse du bloc : le contenu tombe au sol, jamais détruit. */
     public static void scatter(BlockState state, World world, BlockPos pos, BlockState newState) {
         if (state.isOf(newState.getBlock())) return;

@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * LA SOIF (boucle du jeu Raft) : jauge 0-20 en gouttes, baisse avec le temps
@@ -49,7 +50,7 @@ public final class Thirst {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
 
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("soif", srv -> {
             long time = srv.getOverworld().getTime();
             if (time % 100 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
@@ -88,7 +89,7 @@ public final class Thirst {
         try {
             JsonObject root = new JsonObject();
             for (var e : THIRST.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde soif impossible", e);
         }

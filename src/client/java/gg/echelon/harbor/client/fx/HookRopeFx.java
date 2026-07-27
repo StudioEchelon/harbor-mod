@@ -52,8 +52,21 @@ public final class HookRopeFx {
             Vec3d tip = hook.getLerpedPos(tickDelta).add(0, hook.getHeight() * 0.5, 0);
 
             double dist = hand.distanceTo(tip);
-            // affaissement caténaire léger, nul quand la corde revient (tendue)
-            double sag = hook.isReturning() ? 0 : dist * 0.06;
+            // affaissement caténaire léger ; corde TENDUE au retour, quasi tendue
+            // pendant la traction d'une prise (elle raccourcit à vue d'œil)
+            boolean pulling = hook.isPulling();
+            double sag = hook.isReturning() ? 0 : pulling ? dist * 0.015 : dist * 0.06;
+
+            // vibration subtile de corde sous tension pendant la traction
+            Vec3d perp = Vec3d.ZERO;
+            double vibTime = 0;
+            if (pulling && dist > 1e-3) {
+                Vec3d dir = tip.subtract(hand).multiply(1 / dist);
+                perp = Math.abs(dir.y) > 0.98
+                        ? new Vec3d(1, 0, 0)
+                        : dir.crossProduct(new Vec3d(0, 1, 0)).normalize();
+                vibTime = client.world.getTime() + tickDelta;
+            }
 
             VertexConsumer vc = context.consumers().getBuffer(RenderLayer.getDebugQuads());
             Matrix4f mat = matrices.peek().getPositionMatrix();
@@ -64,6 +77,11 @@ public final class HookRopeFx {
                 // parabole ~caténaire : max d'affaissement au milieu, nul aux extrémités
                 double drop = sag * 4 * t * (1 - t);
                 Vec3d p = hand.lerp(tip, t).add(0, -drop, 0);
+                if (pulling) {
+                    // onde stationnaire discrète : nulle aux extrémités, max au milieu
+                    double vib = Math.sin(vibTime * 1.9 + i * 1.35) * 0.035 * 4 * t * (1 - t);
+                    p = p.add(perp.multiply(vib));
+                }
                 segment(vc, mat, prev, p, cam);
                 prev = p;
             }

@@ -37,7 +37,7 @@ public final class TabList {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> lastSig = Long.MIN_VALUE);
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> lastSig = Long.MIN_VALUE);
 
-        ServerTickEvents.END_SERVER_TICK.register(TabList::tick);
+        Perf.tick("tablist", TabList::tick);
     }
 
     private static void tick(MinecraftServer srv) {

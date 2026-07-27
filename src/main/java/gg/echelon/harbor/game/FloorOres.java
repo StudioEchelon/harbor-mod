@@ -29,7 +29,7 @@ public final class FloorOres {
             if (!world.getRegistryKey().equals(Rafts.OCEAN)) return;
             if (QUEUE.size() < 128) QUEUE.add(new Pending(world, chunk.getPos()));
         });
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("floor-ores", srv -> {
             for (int n = 0; n < 2 && !QUEUE.isEmpty(); n++) {
                 Pending p = QUEUE.poll();
                 // proximité HORIZONTALE (voir NearPlayer : la variante 3D ne matchait jamais)
@@ -49,9 +49,15 @@ public final class FloorOres {
             int z = cp.getStartZ() + rnd.nextInt(15);
             // fond marin en relief : trouver le plancher réel de la colonne
             // (plus un offset fixe depuis bedrock — le fond varie désormais)
-            int top = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
+            // PERF : départ au haut de la BANDE DE FOND connue (-10), pas au sommet
+            // de la colonne (384). Avant : 428 getFluidState (+ 428 BlockPos alloués)
+            // par blob, × ~7,5 blobs × 2 chunks/tick = ~6 400 lookups/tick en continu.
+            // cf. SeaFloorRelief.SCAN_TOP.
+            int top = Math.min(world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z),
+                    SeaFloorRelief.SCAN_TOP);
             int floor = top;
-            while (floor > bottom + 2 && world.getFluidState(new BlockPos(x, floor - 1, z))
+            BlockPos.Mutable fm = new BlockPos.Mutable();
+            while (floor > bottom + 2 && world.getFluidState(fm.set(x, floor - 1, z))
                     .isIn(net.minecraft.registry.tag.FluidTags.WATER)) {
                 floor--;
             }

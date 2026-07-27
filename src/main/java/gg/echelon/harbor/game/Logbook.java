@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * JOURNAL DE BORD — le cœur onboarding/rétention du serveur :
@@ -49,20 +50,19 @@ public final class Logbook {
             new Quest("⛵", "Le pied marin", "Monte sur un radeau.", 1, 0),
             new Quest("🧭", "Cap au large", "Parcours 500 m en mer.", 1, 8),
             new Quest("🤿", "Première plongée", "Descends à 30 m de profondeur.", 1, 0),
-            new Quest("🌑", "L'appel des abysses", "Atteins 100 m de profondeur.", 2, 0),
+            new Quest("🌑", "L'appel des abysses", "Atteins 35 m de profondeur.", 2, 0),
             new Quest("🐟", "Pêche du jour", "Attrape 5 poissons à la canne.", 0, 8),
             new Quest("⚔", "Esprit d'équipage", "Rejoins ou crée un clan (/clan).", 1, 0),
             new Quest("🗳", "Citoyen du port", "Vote pour Harbor (/vote).", 1, 0),
             new Quest("🏠", "Port d'attache", "Pose ton ancre (/ancre poser).", 0, 8),
             new Quest("⌛", "Vieux loup de mer", "Navigue 1 heure sur Harbor.", 2, 0),
             new Quest("🐙", "Tueur de légende", "Terrasse un kraken.", 3, 16),
+            new Quest("🪝", "Premier butin", "Attrape une caisse à la dérive.", 1, 4),
     };
 
-    // index publics pour les déclencheurs externes (Homes…)
+    // index publics pour les déclencheurs externes (Homes, FirstCatch…)
     public static final int Q_RAFT = 0, Q_SAIL = 1, Q_DIVE = 2, Q_ABYSS = 3, Q_FISH = 4,
-            Q_CLAN = 5, Q_VOTE = 6, Q_HOME = 7, Q_HOUR = 8, Q_KRAKEN = 9;
-
-    private static final int SEA_LEVEL = 63;
+            Q_CLAN = 5, Q_VOTE = 6, Q_HOME = 7, Q_HOUR = 8, Q_KRAKEN = 9, Q_LOOT = 10;
 
     private static final class Entry {
         long quests;        // bitmask des objectifs accomplis
@@ -86,6 +86,8 @@ public final class Logbook {
 
         net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(
                 LogbookDataPayload.ID, LogbookDataPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(
+                gg.echelon.harbor.network.QuestToastPayload.ID, gg.echelon.harbor.network.QuestToastPayload.CODEC);
         net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playC2S().register(
                 gg.echelon.harbor.network.LogbookActionPayload.ID,
                 gg.echelon.harbor.network.LogbookActionPayload.CODEC);
@@ -132,7 +134,7 @@ public final class Logbook {
         });
 
         // suivi passif : 1 passe par seconde et par joueur, sauvegarde 5 min
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("journal", srv -> {
             if (srv.getTicks() % 20 == 0) {
                 for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) tickPlayer(pl);
             }
@@ -162,12 +164,20 @@ public final class Logbook {
         Entry e = get(pl.getUuid());
         UUID id = pl.getUuid();
 
-        boolean onRaft = pl.getRootVehicle() instanceof gg.echelon.harbor.entity.RaftEntity
+        // « Le pied marin » : le radeau n'est plus une entité qu'on chevauche,
+        // c'est une STRUCTURE STATIQUE dans le monde-radeau privé. Être debout
+        // sur du solide dans un monde-mer Harbor = être sur son radeau (ces
+        // dimensions n'ont pas d'autre terre ferme qu'un pont de radeau).
+        boolean inSeaWorld = Rafts.isSeaWorld(pl.getServerWorld());
+        boolean onRaft = (inSeaWorld && pl.isOnGround() && !pl.isTouchingWater())
                 || pl.getRootVehicle() instanceof gg.echelon.harbor.entity.SubmarineEntity;
         if (onRaft) trigger(pl, Q_RAFT);
 
-        // distance en mer : delta horizontal (garde anti-téléport à 32 blocs)
-        boolean atSea = onRaft || pl.isTouchingWater()
+        // distance en mer : delta horizontal (garde anti-téléport à 32 blocs).
+        // On compte tout déplacement dans une dimension-mer Harbor : sans ça,
+        // le retrait du raft-entité rendait « Cap au large » (et toute la
+        // branche VOILE des succès, adossée à distM) quasi inatteignable.
+        boolean atSea = onRaft || inSeaWorld || pl.isTouchingWater()
                 || pl.getRootVehicle() instanceof net.minecraft.entity.vehicle.BoatEntity;
         Vec3d pos = pl.getPos();
         Vec3d last = LAST_POS.put(id, pos);
@@ -181,12 +191,13 @@ public final class Logbook {
             }
         }
 
-        // profondeur max (sous l'eau uniquement)
-        if (pl.isSubmergedInWater()) {
-            int depth = (int) (SEA_LEVEL - pl.getEyeY());
+        // profondeur max (sous l'eau, dans un monde-mer uniquement — la surface
+        // de référence dépend du monde : océan/rafts = 384, Haute Mer = 63)
+        if (inSeaWorld && pl.isSubmergedInWater()) {
+            int depth = (int) (Rafts.seaSurfaceY(pl.getServerWorld()) - pl.getEyeY());
             if (depth > e.depth) { e.depth = depth; dirty = true; }
             if (e.depth >= 30) trigger(pl, Q_DIVE);
-            if (e.depth >= 100) trigger(pl, Q_ABYSS);
+            if (e.depth >= 35) trigger(pl, Q_ABYSS);
         }
 
         // objectifs adossés à des systèmes existants (lectures en mémoire)
@@ -203,6 +214,24 @@ public final class Logbook {
     private static long playTicks(ServerPlayerEntity pl) {
         return pl.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.PLAY_TIME));
     }
+
+    /** vrai si l'objectif est déjà accompli (accès externe : FirstCatch…). */
+    public static boolean isDone(ServerPlayerEntity pl, int idx) {
+        return done(get(pl.getUuid()), idx);
+    }
+
+    /** distance cumulée en mer (blocs) — accès externe (Achievements). */
+    public static double distM(UUID id) { return get(id).dist; }
+
+    /** profondeur max atteinte (m) — accès externe (Achievements). */
+    public static int depthM(UUID id) { return get(id).depth; }
+
+    /** krakens / requins tués — accès externe (Achievements). */
+    public static int krakens(UUID id) { return get(id).krakens; }
+    public static int sharks(UUID id) { return get(id).sharks; }
+
+    /** série de connexions quotidiennes — accès externe (Achievements). */
+    public static int streak(UUID id) { return get(id).streak; }
 
     /** accomplit un objectif (idempotent) : annonce au joueur + récompense. */
     public static void trigger(ServerPlayerEntity pl, int idx) {
@@ -223,6 +252,7 @@ public final class Logbook {
         out.append(Text.literal("  📘 ").setStyle(Chat.style(0xF2B33D)))
                 .append(Text.literal("Étape suivante ▸ /wiki").setStyle(Chat.style(0x8FD8FF)));
         pl.sendMessage(out, false);
+        ServerPlayNetworking.send(pl, new gg.echelon.harbor.network.QuestToastPayload(q.name(), q.keys(), q.emeralds()));
 
         if (q.keys() > 0) Crates.giveKey(pl, q.keys());
         if (q.emeralds() > 0) pl.getInventory().offerOrDrop(new ItemStack(Items.EMERALD, q.emeralds()));
@@ -294,7 +324,7 @@ public final class Logbook {
             root.add(en.getKey().toString(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde journal impossible", ex);
         }

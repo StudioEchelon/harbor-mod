@@ -29,12 +29,63 @@ public final class HarborTooltip {
     /** hauteur réservée à un liseré de séparation de section. */
     private static final int SEP_H = 6;
 
+    private record Stat(Text txt, int color) {}
+
+    /**
+     * Tout ce qui ne dépend QUE de l'item : lignes vanilla, stats, rareté, infos
+     * Harbor, et les mesures de largeur/hauteur qui en découlent.
+     */
+    private record Model(Text title, int titleW, List<OrderedText> lines, List<Stat> stats, int statsW,
+                         Text rarity, int rColor, boolean dura, List<HarborTooltipInfo.Line> info,
+                         int ficheH, boolean showPreview, int previewH, int w, int h) {}
+
+    // PERF : ce tooltip est reconstruit à CHAQUE frame de survol — Screen
+    // .getTooltipFromItem() reconstruit tout le tooltip vanilla (traductions,
+    // enchantements, lore, allocations de listes), puis on remesure chaque ligne
+    // au TextRenderer. Or rien de tout ça ne change tant que la souris reste sur
+    // le même item. Cache à une entrée : survoler un item le calcule une fois au
+    // lieu de 60 fois par seconde.
+    private static ItemStack cacheKey;
+    private static Model cacheVal;
+
     private HarborTooltip() {}
 
     public static void render(DrawContext ctx, int mouseX, int mouseY, ItemStack stack) {
         MinecraftClient client = MinecraftClient.getInstance();
         TextRenderer tr = client.textRenderer;
 
+        Model m0 = (cacheVal != null && cacheKey != null
+                && ItemStack.areItemsAndComponentsEqual(cacheKey, stack))
+                ? cacheVal
+                : (cacheVal = build(client, tr, stack));
+        if (m0 == cacheVal) cacheKey = stack.copy();
+
+        Text title = m0.title();
+        int titleW = m0.titleW();
+        List<OrderedText> lines = m0.lines();
+        List<Stat> stats = m0.stats();
+        int statsW = m0.statsW();
+        Text rarity = m0.rarity();
+        int rColor = m0.rColor();
+        boolean dura = m0.dura();
+        List<HarborTooltipInfo.Line> info = m0.info();
+        int ficheH = m0.ficheH();
+        boolean showPreview = m0.showPreview();
+        int previewH = m0.previewH();
+        int w = m0.w();
+        int h = m0.h();
+
+        // ces deux-là restent recalculés : simples lookups, et l'anim doit vivre
+        var fiche = gg.echelon.harbor.client.tooltip.TooltipActions.get(stack.getItem());
+        var previewAnim = showPreview
+                ? gg.echelon.harbor.client.tooltip.TooltipPreview3D.animFor(stack) : null;
+
+        renderModel(ctx, mouseX, mouseY, stack, tr, title, titleW, lines, stats, statsW,
+                rarity, rColor, dura, info, fiche, ficheH, showPreview, previewAnim, previewH, w, h);
+    }
+
+    /** partie coûteuse et purement fonction de l'item : mise en cache par {@link #render}. */
+    private static Model build(MinecraftClient client, TextRenderer tr, ItemStack stack) {
         // lignes vanilla SANS le bloc d'attributs (on les affiche nous-mêmes en symboles)
         ItemStack disp = stack.copy();
         var am = stack.get(DataComponentTypes.ATTRIBUTE_MODIFIERS);
@@ -55,7 +106,6 @@ public final class HarborTooltip {
                 else if (e.attribute() == EntityAttributes.GENERIC_ARMOR_TOUGHNESS) tough += v;
             }
         }
-        record Stat(Text txt, int color) {}
         List<Stat> stats = new ArrayList<>();
         if (dmg != 0) stats.add(new Stat(st("⚔ " + fmt(1 + dmg)), 0xCFF5DC));
         if (spd != 0) stats.add(new Stat(st("⚡ " + fmt(4 + spd)), 0xCFF5DC));
@@ -85,8 +135,6 @@ public final class HarborTooltip {
 
         // ── vitrine 3D : tout item/bloc du namespace harbor la reçoit
         boolean showPreview = gg.echelon.harbor.client.tooltip.TooltipPreview3D.eligible(stack);
-        var previewAnim = showPreview
-                ? gg.echelon.harbor.client.tooltip.TooltipPreview3D.animFor(stack) : null;
         int previewH = showPreview
                 ? gg.echelon.harbor.client.tooltip.TooltipPreview3D.SIZE + 7 : 0;
 
@@ -114,6 +162,19 @@ public final class HarborTooltip {
         int h = 6 + 26 + 3 + (stats.isEmpty() ? 0 : 14) + lines.size() * 11
                 + (lines.isEmpty() ? 0 : 3) + infoH + previewH + ficheH + (dura ? 13 : 0) + 6;
 
+        return new Model(title, titleW, lines, stats, statsW, rarity, rColor, dura, info,
+                ficheH, showPreview, previewH, w, h);
+    }
+
+    /** partie purement graphique : dépend de la souris, donc refaite chaque frame. */
+    private static void renderModel(DrawContext ctx, int mouseX, int mouseY, ItemStack stack,
+                                    TextRenderer tr, Text title, int titleW, List<OrderedText> lines,
+                                    List<Stat> stats, int statsW, Text rarity, int rColor, boolean dura,
+                                    List<HarborTooltipInfo.Line> info,
+                                    gg.echelon.harbor.client.tooltip.TooltipActions.Fiche fiche, int ficheH,
+                                    boolean showPreview,
+                                    gg.echelon.harbor.client.tooltip.TooltipPreview3D.Anim previewAnim,
+                                    int previewH, int w, int h) {
         // ── position (clamp écran)
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         int x = mouseX + 14;

@@ -276,18 +276,31 @@ public final class LightningFx {
         return Math.max(0f, env * (0.35f + 0.65f * carrier));
     }
 
-    /** couleur du halo par style. */
+    // PERF : haloColor() allouait un float[3] à CHAQUE appel, donc par éclair et
+    // par frame (jusqu'à 24 éclairs actifs). Les valeurs sont des constantes et
+    // ne sont jamais mutées en aval : un tableau statique par style suffit.
+    private static final float[] HALO_SHEET   = {0.75f, 0.80f, 1.00f};   // nappe froide
+    private static final float[] HALO_BLUE    = {0.20f, 0.85f, 1.00f};   // cyan
+    private static final float[] HALO_VIOLET  = {0.62f, 0.30f, 1.00f};   // violet
+    private static final float[] HALO_CURTAIN = {0.55f, 0.70f, 1.00f};   // rideau bleuté
+    private static final float[] HALO_SPIDER  = {0.70f, 0.75f, 1.00f};   // araignée pâle
+    private static final float[] HALO_GOLD    = {1.00f, 0.68f, 0.25f};   // doré chaud
+    private static final float[] HALO_SPHERE  = {0.85f, 0.90f, 1.00f};   // sphère blanche
+    private static final float[] HALO_CRIMSON = {0.85f, 0.10f, 0.12f};   // crimson
+    private static final float[] HALO_CLASSIC = {0.55f, 0.65f, 1.00f};   // blanc-bleu
+
+    /** couleur du halo par style (tableau PARTAGÉ : ne jamais le muter). */
     private static float[] haloColor(int style) {
         return switch (style) {
-            case 2  -> new float[]{0.75f, 0.80f, 1.00f};   // nappe froide
-            case 3  -> new float[]{0.20f, 0.85f, 1.00f};   // cyan
-            case 4  -> new float[]{0.62f, 0.30f, 1.00f};   // violet
-            case 6  -> new float[]{0.55f, 0.70f, 1.00f};   // rideau bleuté
-            case 7  -> new float[]{0.70f, 0.75f, 1.00f};   // araignée pâle
-            case 8  -> new float[]{1.00f, 0.68f, 0.25f};   // doré chaud
-            case 9  -> new float[]{0.85f, 0.90f, 1.00f};   // sphère blanche
-            case 10 -> new float[]{0.85f, 0.10f, 0.12f};   // crimson
-            default -> new float[]{0.55f, 0.65f, 1.00f};   // blanc-bleu classique
+            case 2  -> HALO_SHEET;
+            case 3  -> HALO_BLUE;
+            case 4  -> HALO_VIOLET;
+            case 6  -> HALO_CURTAIN;
+            case 7  -> HALO_SPIDER;
+            case 8  -> HALO_GOLD;
+            case 9  -> HALO_SPHERE;
+            case 10 -> HALO_CRIMSON;
+            default -> HALO_CLASSIC;
         };
     }
 

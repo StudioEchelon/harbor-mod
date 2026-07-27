@@ -39,6 +39,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * CONFORT & INFOS Essentials, sauce Harbor :
@@ -57,6 +58,8 @@ public final class Essentials {
     private static final Set<UUID> GOD = new HashSet<>();
     private static final Map<UUID, Long> LAST_SEEN = new HashMap<>();   // epoch ms
     private static MinecraftServer server;
+    /** une modification attend d'être écrite (flush périodique dans le tick). */
+    private static boolean dirty;
 
     private Essentials() {}
 
@@ -75,11 +78,15 @@ public final class Essentials {
             AFK.remove(id);
             AFK_POS.remove(id);
             GOD.remove(id);
-            save();
+            // PERF : réécrire tout le fichier pour un simple LAST_SEEN, à chaque
+            // déconnexion (donc en rafale sur un restart). SERVER_STOPPING sauve
+            // déjà tout ; on se contente de marquer dirty.
+            dirty = true;
         });
 
         // sortie automatique de l'AFK au mouvement — tick gaté (aucun scan à vide)
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("essentials", srv -> {
+            if (dirty && srv.getTicks() % 6000 == 0) { save(); dirty = false; }
             if (AFK.isEmpty() || srv.getTicks() % 10 != 0) return;
             for (UUID id : new HashSet<>(AFK)) {
                 ServerPlayerEntity pl = srv.getPlayerManager().getPlayer(id);
@@ -291,7 +298,7 @@ public final class Essentials {
         JsonObject root = new JsonObject();
         for (var e : LAST_SEEN.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde 'vu' impossible", ex);
         }

@@ -109,7 +109,7 @@ public final class Cargo {
         });
 
         // ── TICK 1/s : malus + HUD SDF (sur changement) + menaces ───────
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("cargo", srv -> {
             if (srv.getTicks() % 20 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 int n = countCargo(pl);

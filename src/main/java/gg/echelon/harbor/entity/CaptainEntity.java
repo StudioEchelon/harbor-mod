@@ -17,10 +17,44 @@ import net.minecraft.world.World;
 /** Le Capitaine Maudit — boss de donjon, rendu avec le mesh fantôme animé. */
 public class CaptainEntity extends HostileEntity {
 
+    /**
+     * PLAFOND DUR de population par monde. Le Capitaine est
+     * {@code setPersistent()} : le despawn vanilla ne s'applique pas. Un donjon
+     * abandonné ou un événement de monde expiré laissait donc un boss complet
+     * (goals de pathfinding + ciblage) tické à vie.
+     */
+    private static final int MAX_PER_WORLD = 4;
+
+    private static final double ABANDON_RADIUS = 160.0;
+    private static final int ABANDON_CHECKS = 6;    // 6 × 100 ticks = 30 s
+
+    private int lonely = 0;
+
     public CaptainEntity(EntityType<? extends HostileEntity> type, World world) {
         super(type, world);
         setPersistent();
         this.experiencePoints = 40;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (getWorld().isClient) return;
+
+        if (this.age == 1) {
+            int others = getWorld().getEntitiesByClass(CaptainEntity.class,
+                    getBoundingBox().expand(512), e -> e != this && e.isAlive()).size();
+            if (others >= MAX_PER_WORLD) { discard(); return; }
+        }
+
+        // DESPAWN D'ABANDON : personne à 160 blocs pendant 30 s → il s'efface.
+        if (this.age > 600 && this.age % 100 == 0) {
+            if (getWorld().getClosestPlayer(this, ABANDON_RADIUS) == null) {
+                if (++lonely >= ABANDON_CHECKS) discard();
+            } else {
+                lonely = 0;
+            }
+        }
     }
 
     @Override

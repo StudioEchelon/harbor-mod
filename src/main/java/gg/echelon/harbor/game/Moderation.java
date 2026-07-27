@@ -45,6 +45,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * GRAND SYSTÈME DE MODÉRATION Harbor — tout ce qu'il faut pour tenir un serveur
@@ -66,6 +67,11 @@ import static net.minecraft.server.command.CommandManager.literal;
  * + journal d'audit append-only ({@code harbor_admin.log}).
  */
 public final class Moderation {
+
+    /** PERF : un Gson reconstruit à chaque save() = fabriques d'adaptateurs + réflexion.
+     *  save() est appelé depuis 16 sites, dont chaque action staff. */
+    private static final com.google.gson.Gson GSON =
+            new GsonBuilder().setPrettyPrinting().create();
 
     // ── état vivant ────────────────────────────────────────────────────
     private static final Set<UUID> FROZEN = new HashSet<>();
@@ -120,7 +126,7 @@ public final class Moderation {
         });
 
         // TICK DE GEL : ne tourne que s'il existe au moins un joueur gelé.
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("moderation", srv -> {
             if (FROZEN.isEmpty()) return;
             for (UUID id : FROZEN) {
                 ServerPlayerEntity pl = srv.getPlayerManager().getPlayer(id);
@@ -431,11 +437,16 @@ public final class Moderation {
                 else err = denied();
             }
             case 11 -> {   // spectate : se téléporter à la cible en observation
+                // SÉCURITÉ : se téléporter sur n'importe quel joueur est une
+                // téléportation — elle doit porter son propre nœud, pas se
+                // contenter de MOD_STAFF (sinon tout porteur du panneau peut se
+                // rendre partout où un joueur se trouve).
+                if (!require(pl, PermNodes.TP)) { err = denied(); break; }
                 ServerPlayerEntity t = online(p.target());
-                if (t != null) {
-                    pl.changeGameMode(GameMode.SPECTATOR);
-                    pl.teleport(t.getServerWorld(), t.getX(), t.getY(), t.getZ(), t.getYaw(), t.getPitch());
-                }
+                if (t == null) { err = "Joueur introuvable (hors-ligne)."; break; }
+                if (!outranks(pl, p.target())) { err = "Tu ne peux pas observer ce joueur (grade ≥ au tien)."; break; }
+                pl.changeGameMode(GameMode.SPECTATOR);
+                pl.teleport(t.getServerWorld(), t.getX(), t.getY(), t.getZ(), t.getYaw(), t.getPitch());
             }
             default -> { }
         }
@@ -451,6 +462,44 @@ public final class Moderation {
         return t == null ? new UUID(0, 0) : t.getUuid();
     }
 
+    /** masque des nœuds portés par ce staff — SERT UNIQUEMENT à griser les
+     *  boutons côté client. Chaque action est revérifiée dans {@link #handle}. */
+    private static int permMask(ServerPlayerEntity pl) {
+        int m = 0;
+        if (Perms.has(pl, PermNodes.MOD_REPORTS)) m |= StaffUiPayload.P_REPORTS;
+        if (Perms.has(pl, PermNodes.MOD_MUTE)) m |= StaffUiPayload.P_MUTE;
+        if (Perms.has(pl, PermNodes.MOD_KICK)) m |= StaffUiPayload.P_KICK;
+        if (Perms.has(pl, PermNodes.MOD_BAN)) m |= StaffUiPayload.P_BAN;
+        if (Perms.has(pl, PermNodes.MOD_FREEZE)) m |= StaffUiPayload.P_FREEZE;
+        if (Perms.has(pl, PermNodes.MOD_WARN)) m |= StaffUiPayload.P_WARN;
+        if (Perms.has(pl, PermNodes.MOD_CLEARCHAT)) m |= StaffUiPayload.P_CLEARCHAT;
+        if (Perms.has(pl, PermNodes.TP)) m |= StaffUiPayload.P_TP;
+        return m;
+    }
+
+    /** préfixe de grade débarrassé de ses codes § (le panneau a sa propre palette). */
+    private static String rankLabel(ServerPlayerEntity pl) {
+        String p = Perms.prefix(pl);
+        if (p == null || p.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(p.length());
+        for (int i = 0; i < p.length(); i++) {
+            char c = p.charAt(i);
+            if (c == '§' && i + 1 < p.length()) { i++; continue; }
+            sb.append(c);
+        }
+        String s = sb.toString().trim();
+        return s.length() > 20 ? s.substring(0, 20) : s;
+    }
+
+    /** Les sanctions sont indexées par pseudo EN MINUSCULES (pour couvrir le
+     *  hors-ligne). Pour l'affichage on rétablit la casse réelle si le joueur est
+     *  connecté ; sinon la clé fait l'affaire — {@code unmute}/{@code unban}
+     *  reminuscule de toute façon. */
+    private static String display(String lowerKey) {
+        ServerPlayerEntity t = online(lowerKey);
+        return t == null ? lowerKey : t.getGameProfile().getName();
+    }
+
     /** état complet du panneau → client. */
     public static void sendUi(ServerPlayerEntity pl, boolean open) {
         long now = System.currentTimeMillis();
@@ -461,10 +510,32 @@ public final class Moderation {
             boolean muted = m != null && !m.expired(now);
             String info = !muted ? "" : (m.expiry() == 0 ? "perm" : Perms.humanRemaining(m.expiry()));
             int w = WARNS.containsKey(k) ? WARNS.get(k).size() : 0;
-            players.add(new StaffUiPayload.Player(o.getGameProfile().getName(), muted,
-                    FROZEN.contains(o.getUuid()), w, info));
+            int ping = 0;
+            try { ping = Math.max(0, o.networkHandler.getLatency()); } catch (Exception ignored) { }
+            String world = o.getServerWorld().getRegistryKey().getValue().getPath();
+            players.add(new StaffUiPayload.Player(o.getUuid(), o.getGameProfile().getName(),
+                    rankLabel(o), ping, world, muted, FROZEN.contains(o.getUuid()), w, info));
         }
         players.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+
+        // SANCTIONS EN COURS : mutes + bans non expirés, expiration ABSOLUE
+        // (le client fait s'écouler le compteur sans nouveau paquet).
+        List<StaffUiPayload.Sanc> sancs = new ArrayList<>();
+        for (var e : MUTES.entrySet()) {
+            Sanction s = e.getValue();
+            if (s.expired(now)) continue;
+            sancs.add(new StaffUiPayload.Sanc("mute", display(e.getKey()), s.by(), s.reason(), s.expiry()));
+        }
+        for (var e : BANS.entrySet()) {
+            Sanction s = e.getValue();
+            if (s.expired(now)) continue;
+            sancs.add(new StaffUiPayload.Sanc("ban", display(e.getKey()), s.by(), s.reason(), s.expiry()));
+        }
+        // permanents en tête, puis la fin la plus proche d'abord
+        sancs.sort((a, b) -> {
+            if ((a.expiry() == 0) != (b.expiry() == 0)) return a.expiry() == 0 ? -1 : 1;
+            return Long.compare(a.expiry(), b.expiry());
+        });
 
         List<StaffUiPayload.Hist> hist = new ArrayList<>();
         for (int i = HISTORY.size() - 1; i >= 0 && hist.size() < 80; i--) {
@@ -480,7 +551,11 @@ public final class Moderation {
                     java.time.Instant.ofEpochMilli(r.time()).atZone(java.time.ZoneId.systemDefault()).format(SHORT),
                     r.reporter(), r.target(), r.reason()));
 
-        ServerPlayNetworking.send(pl, new StaffUiPayload(open, players, hist, reps));
+        // la file des signalements n'est LUE que par les porteurs du nœud : on
+        // n'envoie même pas les données à qui n'y a pas droit.
+        if (!Perms.has(pl, PermNodes.MOD_REPORTS)) reps.clear();
+
+        ServerPlayNetworking.send(pl, new StaffUiPayload(open, permMask(pl), players, sancs, hist, reps));
     }
 
     // ════════════════════════════════════════════════════════════════════
@@ -774,8 +849,7 @@ public final class Moderation {
             }
             root.add("history", hist);
 
-            Files.writeString(file(), new GsonBuilder().setPrettyPrinting().create().toJson(root),
-                    StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), GSON.toJson(root));
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde modération impossible", e);
         }

@@ -41,6 +41,16 @@ import java.util.UUID;
  */
 public final class TabListHud {
 
+    // ── habillage PNG (direction) : panneau + logo séparé + socle du header —
+    // même discipline que Raft/Loto : le fond devient une texture, le logo se
+    // dessine EN DERNIER par-dessus tout, les bandeaux internes restent SDF. ──
+    private static final Identifier TEX_BG = Identifier.of("harbor", "textures/gui/harbor/background.png");
+    private static final Identifier TEX_LOGO = Identifier.of("harbor", "textures/gui/harbor/logo.png");
+    private static final Identifier TEX_SHADOW = Identifier.of("harbor", "textures/gui/harbor/shadow.png");
+    private static final int BG_W = 1111, BG_H = 1187;
+    private static final int LOGO_W = 626, LOGO_H = 497;
+    private static final int SHADOW_W = 1194, SHADOW_H = 648;
+
     // ── palette ──────────────────────────────────────────────────────────
     private static final int NAVY = 0xFF0D181E;
     private static final int GREEN = 0xFF5AE68C;
@@ -71,9 +81,11 @@ public final class TabListHud {
     private static final List<Text> CHIPS = new ArrayList<>();
     private static final List<Integer> CHIP_COLORS = new ArrayList<>();
 
-    private static Text titleText, countText, onlineLabel, footerText, addrText, tpsText;
-    private static boolean titleBig = true;
+    private static Text countText, onlineLabel, footerText, addrText, tpsText;
     private static int panelX, panelY, panelW, panelH, rowW, colCount, rowsPerCol;
+    // géométrie du logo + du socle du header, calculée en refresh() (PERF : pas en render())
+    private static int logoX, logoY, logoW, logoH;
+    private static int headShadowX, headShadowY, headShadowW, headShadowH;
 
     private static long lastRefresh = 0, lastRenderMs = 0, openedAt = 0;
     private static int lastW = -1, lastH = -1;
@@ -134,8 +146,23 @@ public final class TabListHud {
         drawShapes(ctx, mc, now, alpha);
         drawHeads(ctx, alpha);
         drawTexts(ctx, mc, alpha);
+        drawLogo(ctx, alpha);
 
         m.pop();
+    }
+
+    // ── logo.png, dessiné EN DERNIER par-dessus tout le panneau (même leçon
+    // que RaftScreen : le wordmark ne doit plus jamais être « caché derrière »).
+    // Déborde légèrement au-dessus du panneau, plonge un peu dans le header. ──
+    private static void drawLogo(DrawContext ctx, float a) {
+        ctx.draw();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1f, 1f, 1f, a);
+        ctx.drawTexture(TEX_LOGO, logoX, logoY, logoW, logoH, 0, 0, LOGO_W, LOGO_H, LOGO_W, LOGO_H);
+        ctx.draw();
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.disableBlend();
     }
 
     // ── PASSE 1 : formes SDF ─────────────────────────────────────────────
@@ -144,10 +171,20 @@ public final class TabListHud {
         // voile global : le monde recule
         HarborShaders.rrect(ctx, -8, -8, sw + 16, sh + 16, 0, tint(0x55050B10, a));
 
-        // coque : ombre portée douce + panneau navy + liseré
-        HarborShaders.shadow(ctx, panelX, panelY + 5, panelW, panelH, 16, 9f, tint(0xA8040A0E, a));
-        HarborShaders.rrect(ctx, panelX, panelY, panelW, panelH, 15, tint(0xF00D181E, a), 0, 0, 0.075f);
-        HarborShaders.outline(ctx, panelX, panelY, panelW, panelH, 15, 1.2f, tint(0x2AF2E9DA, a));
+        // coque : Background.png (direction) remplace le panneau navy vectoriel.
+        // Le liseré/reflet/ombre sont déjà bakés dans la texture — plus de rrect/outline ici.
+        ctx.drawTexture(TEX_BG, panelX, panelY, panelW, panelH, 0, 0, BG_W, BG_H, BG_W, BG_H);
+
+        // socle discret shadow.png sous le bandeau du header (là où vivent les chips)
+        ctx.draw();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1f, 1f, 1f, a * 0.55f);
+        ctx.drawTexture(TEX_SHADOW, headShadowX, headShadowY, headShadowW, headShadowH,
+                0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+        ctx.draw();
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.disableBlend();
 
         // bandeau d'en-tête légèrement plus clair + trait vert sous le logo
         HarborShaders.rrect(ctx, panelX + 1, panelY + 1, panelW - 2, HEADER_H, 14, tint(0x2214303B, a));
@@ -233,8 +270,7 @@ public final class TabListHud {
     private static void drawTexts(DrawContext ctx, MinecraftClient mc, float a) {
         var tr = mc.textRenderer;
 
-        // logo + compteur
-        ctx.drawText(tr, titleText, panelX + PAD, panelY + (titleBig ? 13 : 16), tint(CREAM, a), false);
+        // compteur d'équipage (le logo texte est remplacé par logo.png, dessiné en dernier)
         int cw = 62;
         int cxw = tr.getWidth(countText);
         ctx.drawText(tr, countText, panelX + panelW - PAD - cw + 22, panelY + 19, tint(GREEN, a), false);
@@ -258,7 +294,9 @@ public final class TabListHud {
             ctx.drawText(tr, r.rankIcon, (int) (mx - tr.getWidth(r.rankIcon) / 2f), ty,
                     tint(r.rankColor, a), false);
             int nx = (int) mx + 12;
-            ctx.drawText(tr, r.name, nx, ty, tint(r.self ? GREEN : CREAM, a), false);
+            // pseudos en NOIR (demande direction) : le fond est désormais le
+            // panneau bleu clair background.png, le crème n'y était pas lisible.
+            ctx.drawText(tr, r.name, nx, ty, tint(r.self ? 0xFF176B3C : 0xFF0A1418, a), false);
             if (r.clan != null) {
                 ctx.drawText(tr, r.clan, nx + tr.getWidth(r.name) + 6, ty,
                         tint(r.clanColor, a * 0.9f), false);
@@ -330,17 +368,30 @@ public final class TabListHud {
             };
             ROWS.add(r);
         }
-        if (ROWS.isEmpty()) return;
-        // purge des lignes en cache dont le joueur n'est plus là (anti-fuite lente)
+        // purge des lignes en cache dont le joueur n'est plus là (anti-fuite lente).
+        // BUG : ce bloc était APRÈS le « return » sur ROWS vide — donc jamais
+        // exécuté dans le cas qu'il visait justement (liste vidée, changement de
+        // monde). Il doit passer avant.
         if (POOL.size() > ROWS.size() * 2 + 8) {
             POOL.keySet().removeIf(k -> INFO.get(k) == null
                     && handler.getPlayerListEntry(k) == null);
         }
+        if (ROWS.isEmpty()) return;
 
         // colonnes : 15 lignes max par colonne, 4 colonnes max
         int n = ROWS.size();
         colCount = MathHelper.clamp((n + MAX_ROWS_PER_COL - 1) / MAX_ROWS_PER_COL, 1, MAX_COLS);
-        rowsPerCol = (n + colCount - 1) / colCount;
+        // BUG : rowsPerCol n'était PAS plafonné à MAX_ROWS_PER_COL. Au-delà de
+        // 60 joueurs (4 colonnes × 15), panelH était bien clampé à sh-20 mais
+        // les lignes continuaient d'être posées en bodyY + k*ROW_H → elles
+        // débordaient du panneau, jusqu'en bas de l'écran. On tronque la liste
+        // à ce que le panneau peut réellement contenir.
+        rowsPerCol = Math.min(MAX_ROWS_PER_COL, (n + colCount - 1) / colCount);
+        int capacity = colCount * rowsPerCol;
+        if (n > capacity) {
+            ROWS.subList(capacity, n).clear();
+            n = capacity;
+        }
 
         rowW = 5 + HEAD + 12 + 12 + maxName + 22 + 34;      // tête + médaillon + nom(+clan) + ping
         panelW = PAD * 2 + colCount * rowW + (colCount - 1) * COL_GAP;
@@ -352,6 +403,20 @@ public final class TabListHud {
         panelH = Math.min(panelH, sh - 20);
         panelX = (sw - panelW) / 2;
         panelY = Math.max(6, (sh - panelH) / 2 - 14);
+
+        // logo.png : centré sur le panneau, déborde légèrement au-dessus (mêmes
+        // proportions que Raft/Loto), les crocs du navire plongent dans le header.
+        logoW = (int) (panelW * 0.30f);
+        logoH = (int) (logoW * (LOGO_H / (float) LOGO_W));
+        logoX = panelX + panelW / 2 - logoW / 2;
+        int logoBottom = panelY + (int) (logoH * 0.30f);
+        logoY = logoBottom - logoH;
+
+        // socle shadow.png discret sous le bandeau du header (zone des chips)
+        headShadowX = panelX + PAD - 6;
+        headShadowY = panelY + HEADER_H - 34;
+        headShadowW = panelW - PAD * 2 + 12;
+        headShadowH = 40;
 
         int bodyY = panelY + HEADER_H + 8;
         for (int i = 0; i < n; i++) {
@@ -365,11 +430,6 @@ public final class TabListHud {
     }
 
     private static void buildHeader(MinecraftClient mc, net.minecraft.client.font.TextRenderer tr, int n) {
-        // logo : Glofin si ça rentre, sinon repli sur la fonte courante
-        Text big = HarborUi.big("HARBOR");
-        titleBig = tr.getWidth(big) <= panelW * 0.42f;
-        titleText = titleBig ? big : HarborUi.t("HARBOR");
-
         countText = HarborUi.t(String.valueOf(n));
         onlineLabel = Text.translatable("hud.harbor.tab.online").setStyle(HarborUi.FONT);
         footerText = Text.translatable("hud.harbor.tab.motto").setStyle(HarborUi.FONT);

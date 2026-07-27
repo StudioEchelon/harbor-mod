@@ -28,6 +28,7 @@ public class HookProjectileEntity extends ThrownItemEntity {
     private static final int FLYING = 0;
     private static final int LANDED = 1;
     private static final int RETURNING = 2;
+    private static final int PULLING = 3;          // planté dans un flottant : on le TRACTE au joueur
 
     private static final int LANDED_TICKS = 18;    // durée de la traction sur place
     private static final double PULL_RADIUS = 8.0; // rayon de halage autour du crochet
@@ -35,6 +36,13 @@ public class HookProjectileEntity extends ThrownItemEntity {
     private static final double RETURN_SPEED = 1.4;
     private static final int MAX_LIFE = 200;       // filet de sécurité global
     private static final int CAPTURE_CAP = 2;      // prises VIVANTES max par lancer (anti-capture de masse)
+
+    // ── traction d'un flottant accroché ──
+    private static final double ATTACH_RADIUS = 1.5;  // le crochet se plante s'il passe à ≤1,5 bloc
+    private static final int PULL_DURATION = 32;      // ~1,6 s de traction
+    private static final double ARRIVE_DIST = 2.0;    // arrivée : la prise livre son butin
+    private static final double MAX_PULL_DIST = 40;   // joueur trop loin : corde relâchée
+    private static final double ARC_HEIGHT = 0.7;     // léger arc au-dessus de l'eau
 
     /** phase synchronisée au client (spin du renderer + tension de la corde). */
     private static final net.minecraft.entity.data.TrackedData<Byte> PHASE =
@@ -44,6 +52,11 @@ public class HookProjectileEntity extends ThrownItemEntity {
     private int landedTicks = 0;
     private int reeled = 0;
     private int captured = 0;   // prises vivantes déjà mises en bocal ce lancer
+
+    // état de traction (serveur uniquement — le client suit les positions synchronisées)
+    private Entity pullTarget;
+    private int pullTicks;
+    private Vec3d pullStart;
 
     public HookProjectileEntity(EntityType<? extends ThrownItemEntity> type, World world) {
         super(type, world);
@@ -78,19 +91,26 @@ public class HookProjectileEntity extends ThrownItemEntity {
     /** vrai en phase retour : corde tendue, pas d'affaissement (HookRopeFx). */
     public boolean isReturning() { return phase() == RETURNING; }
 
+    /** vrai pendant la traction d'une prise : corde tendue qui vibre (HookRopeFx). */
+    public boolean isPulling() { return phase() == PULLING; }
+
     @Override
     public void tick() {
         int phase = phase();
-        // en phase retour on pilote tout nous-mêmes (pas de gravité, pas de collision)
+        // retour et traction : on pilote tout nous-mêmes (pas de gravité, pas de collision)
         if (phase == RETURNING) {
             this.noClip = true;
             if (!getWorld().isClient) tickReturn();
             // déplacement manuel en ligne droite (le client suit la position synchronisée)
             this.setPosition(this.getPos().add(this.getVelocity()));
+        } else if (phase == PULLING) {
+            this.noClip = true;
+            if (!getWorld().isClient) tickPull();
         } else {
             super.tick();
             if (!getWorld().isClient) {
-                if (phase == FLYING && this.isTouchingWater()) land();   // l'eau arrête le crochet
+                if (phase == FLYING && tryAttachNearby()) return;        // prise flottante à portée
+                if (phase() == FLYING && this.isTouchingWater()) land(); // l'eau arrête le crochet
                 if (phase() == LANDED) tickLanded();
             }
         }
@@ -99,8 +119,21 @@ public class HookProjectileEntity extends ThrownItemEntity {
     }
 
     @Override
+    public void remove(RemovalReason reason) {
+        releasePull();   // jamais d'entité fantôme si le crochet disparaît en pleine traction
+        super.remove(reason);
+    }
+
+    /** relance du hook : l'ancien lancer (et sa traction éventuelle) est relâché proprement. */
+    public void releaseAndDiscard() {
+        releasePull();
+        discard();
+    }
+
+    @Override
     protected void onCollision(HitResult hit) {
         if (getWorld().isClient || phase() != FLYING) return;   // au retour, on traverse tout
+        if (hit instanceof net.minecraft.util.hit.EntityHitResult ehr && tryAttach(ehr.getEntity())) return;
         land();
     }
 
@@ -189,6 +222,147 @@ public class HookProjectileEntity extends ThrownItemEntity {
         if (d < 0.1) return;
         e.setVelocity(pull.multiply(speed / d));
         e.velocityModified = true;
+    }
+
+    // ── ACCROCHAGE & TRACTION D'UN FLOTTANT ───────────────────────────
+
+    /** vrai si e est une prise légitime pour le harpon (flottants récupérables + mines). */
+    private static boolean isHookable(Entity e) {
+        if (e instanceof DriftEntity || e instanceof MineEntity) return true;
+        if (e instanceof CoconutEntity || e instanceof RumBottleEntity) return e.isTouchingWater();
+        return false;
+    }
+
+    /** en vol : cherche une prise à ≤{@link #ATTACH_RADIUS} du crochet et s'y plante. */
+    private boolean tryAttachNearby() {
+        Box box = getBoundingBox().expand(ATTACH_RADIUS);
+        Entity best = null;
+        double bd = ATTACH_RADIUS;
+        for (Entity e : getWorld().getOtherEntities(this, box, HookProjectileEntity::isHookable)) {
+            double d = e.getPos().distanceTo(getPos());
+            if (d < bd) { bd = d; best = e; }
+        }
+        return best != null && tryAttach(best);
+    }
+
+    /** le crochet SE PLANTE dans la prise. Mine / tonneau de poudre : mèche à distance. */
+    private boolean tryAttach(Entity e) {
+        if (e == null || e.isRemoved() || !isHookable(e)) return false;
+
+        // mine marine : l'accrocher l'amorce — elle saute à distance après ~0,5 s.
+        if (e instanceof MineEntity mine) {
+            mine.igniteByHook();
+            setPhase(RETURNING);
+            return true;
+        }
+        // tonneau de poudre dérivant : même traitement, on ne le RAMÈNE pas chez soi.
+        if (e instanceof DriftEntity d6 && d6.variant() == 6) {
+            d6.igniteByHook();
+            setPhase(RETURNING);
+            return true;
+        }
+
+        pullTarget = e;
+        pullTicks = 0;
+        pullStart = e.getPos();
+        if (e instanceof DriftEntity d) d.setHarpoonPulled(true);
+        this.setVelocity(Vec3d.ZERO);
+        this.setPosition(e.getPos().add(0, e.getHeight() * 0.5, 0));
+        setPhase(PULLING);
+        getWorld().playSound(null, getBlockPos(), SoundEvents.ITEM_TRIDENT_HIT,
+                SoundCategory.PLAYERS, 0.9f, 1.15f);
+        if (getWorld() instanceof net.minecraft.server.world.ServerWorld sw) {
+            sw.spawnParticles(net.minecraft.particle.ParticleTypes.SPLASH,
+                    e.getX(), e.getY() + 0.2, e.getZ(), 10, 0.3, 0.15, 0.3, 0.08);
+        }
+        return true;
+    }
+
+    /** phase PULLING : la prise est halée le long de la corde vers le joueur (~1,5 s). */
+    private void tickPull() {
+        Entity ownerE = getOwner();
+        if (!(ownerE instanceof PlayerEntity player) || !player.isAlive() || player.isRemoved()
+                || player.getWorld() != getWorld()) {
+            releasePull();
+            discard();
+            return;
+        }
+        Entity t = pullTarget;
+        if (t == null || t.isRemoved()) {   // prise morte / disparue en route
+            releasePull();
+            setPhase(RETURNING);
+            return;
+        }
+        if (player.getPos().distanceTo(t.getPos()) > MAX_PULL_DIST) {   // joueur parti trop loin
+            releasePull();
+            setPhase(RETURNING);
+            return;
+        }
+
+        pullTicks++;
+        double raw = Math.min(1.0, pullTicks / (double) PULL_DURATION);
+        double ease = raw * raw * (3 - 2 * raw);   // smoothstep : accélère doucement, ralentit à l'arrivée
+
+        // trajectoire tirée le long de la corde : lerp + léger arc + houle
+        Vec3d dest = player.getPos().add(0, 0.3, 0);
+        double x = net.minecraft.util.math.MathHelper.lerp(ease, pullStart.x, dest.x);
+        double z = net.minecraft.util.math.MathHelper.lerp(ease, pullStart.z, dest.z);
+        double y = net.minecraft.util.math.MathHelper.lerp(ease, pullStart.y, dest.y)
+                + ARC_HEIGHT * Math.sin(Math.PI * raw)                                        // arc au-dessus de l'eau
+                + gg.echelon.harbor.game.Waves.height(getWorld(), x, z) * 0.4 * (1 - ease);   // suit la houle
+        Vec3d pos = new Vec3d(x, y, z);
+
+        Vec3d delta = pos.subtract(t.getPos());
+        t.setVelocity(delta);          // aide l'interpolation client
+        t.velocityModified = true;
+        t.setPosition(pos);
+        t.fallDistance = 0;
+        this.setVelocity(Vec3d.ZERO);
+        this.setPosition(pos.add(0, t.getHeight() * 0.5, 0));   // le crochet reste planté dans la prise
+
+        // éclaboussures en chemin
+        if (pullTicks % 3 == 0 && getWorld() instanceof net.minecraft.server.world.ServerWorld sw) {
+            sw.spawnParticles(net.minecraft.particle.ParticleTypes.SPLASH,
+                    pos.x, pos.y + 0.1, pos.z, 5, 0.3, 0.1, 0.3, 0.05);
+        }
+
+        // arrivée : la prise livre sa récompense NORMALE puis disparaît en petit burst
+        if (t.getPos().distanceTo(player.getPos()) <= ARRIVE_DIST || raw >= 1.0) {
+            deliver(t, player);
+        }
+    }
+
+    /** arrivée au joueur : même récompense que la récolte classique, puis burst. */
+    private void deliver(Entity t, PlayerEntity player) {
+        Vec3d at = t.getPos();
+        if (t instanceof DriftEntity d) {
+            d.setHarpoonPulled(false);
+            d.harpoonCollect(player);   // = collect() : loots, FirstCatch, Achievements, sons
+        } else if (t instanceof CoconutEntity c) {
+            c.retrieveWhole();          // noix de coco entière, comme un repêchage
+        } else if (t instanceof RumBottleEntity r) {
+            var stack = new net.minecraft.item.ItemStack(HarborBlocks.RUM_BOTTLE, 1);
+            if (!player.giveItemStack(stack)) player.dropItem(stack, false);
+            getWorld().playSound(null, player.getBlockPos(), SoundEvents.BLOCK_FIRE_EXTINGUISH,
+                    SoundCategory.PLAYERS, 0.7f, 1.2f);
+            r.discard();
+        }
+        pullTarget = null;
+        if (getWorld() instanceof net.minecraft.server.world.ServerWorld sw) {
+            sw.spawnParticles(net.minecraft.particle.ParticleTypes.BUBBLE_POP,
+                    at.x, at.y + 0.3, at.z, 10, 0.25, 0.2, 0.25, 0.06);
+            sw.spawnParticles(net.minecraft.particle.ParticleTypes.SPLASH,
+                    at.x, at.y + 0.2, at.z, 8, 0.3, 0.15, 0.3, 0.08);
+        }
+        getWorld().playSound(null, getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE,
+                SoundCategory.PLAYERS, 0.8f, 1.1f);
+        setPhase(RETURNING);
+    }
+
+    /** corde relâchée proprement : la prise reprend sa vie normale, zéro fantôme. */
+    private void releasePull() {
+        if (pullTarget instanceof DriftEntity d && !d.isRemoved()) d.setHarpoonPulled(false);
+        pullTarget = null;
     }
 
     /** phase RETURNING : ligne droite vers le lanceur, corde tendue. */

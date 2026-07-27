@@ -75,7 +75,7 @@ public final class Teleports {
         });
 
         // expiration des demandes — tick gaté (aucun scan à vide)
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("teleports", srv -> {
             if (PENDING.isEmpty()) return;
             long now = srv.getOverworld().getTime();
             var it = PENDING.entrySet().iterator();
@@ -242,7 +242,7 @@ public final class Teleports {
         int z = (int) (Math.sin(angle) * radius);
         w.getChunk(x >> 4, z >> 4);   // gen plate instantanée
         int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
-        y = Math.max(y, w.getSeaLevel() + 1);
+        y = Math.max(y, Rafts.seaSurfaceY(w));   // getSeaLevel = -63 sur les générateurs plats
         recordBack(pl);
         pl.teleport(w, x + 0.5, y, z + 0.5, pl.getYaw(), pl.getPitch());
         w.spawnParticles(net.minecraft.particle.ParticleTypes.SPLASH, x + 0.5, y, z + 0.5,

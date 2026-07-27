@@ -54,6 +54,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * KITS Essentials, version marin. Les kits ne sont PLUS codés en dur : ils sont
@@ -390,7 +391,11 @@ public final class Kits {
         boolean bypass = Perms.has(pl, PermNodes.KIT_BYPASS);
         for (KitDef k : DEFS.values()) {
             long ready = bypass ? 0 : readyIn(pl.getUuid(), k, now);
-            entries.add(new KitsDataPayload.Entry(k.name, k.desc, k.cooldownSec, ready, List.copyOf(k.items)));
+            // permission du kit : indépendante du cooldown ET du bypass — c'est
+            // exactement la règle re-vérifiée dans claim(), donc l'UI ne ment pas.
+            boolean locked = !k.permission.isEmpty() && !Perms.has(pl, k.permission);
+            entries.add(new KitsDataPayload.Entry(k.name, k.desc, k.cooldownSec, ready,
+                    locked, List.copyOf(k.items)));
         }
         boolean canManage = Perms.has(pl, PermNodes.KIT_MANAGE);
         ServerPlayNetworking.send(pl, new KitsDataPayload(entries, canManage));
@@ -423,6 +428,7 @@ public final class Kits {
         pl.sendMessage(Text.literal("🎁 ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Kit « " + name + " » reçu !").setStyle(Chat.style(0xE8F5EC))), false);
         Notices.toast(pl, "🎁", "toast.harbor.kit", name, Notices.GREEN);
+        Achievements.onKitClaimed(pl);
         return 1;
     }
 
@@ -457,7 +463,7 @@ public final class Kits {
             root.add(e.getKey().toString(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde kits impossible", ex);
         }
@@ -504,7 +510,7 @@ public final class Kits {
         NbtCompound root = new NbtCompound();
         root.put("kits", list);
         try {
-            NbtIo.writeCompressed(root, defsFile());
+            SafeIO.write(defsFile(), out -> NbtIo.writeCompressed(root, out));
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde définitions de kits impossible", ex);
         }

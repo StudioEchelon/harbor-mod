@@ -1,5 +1,6 @@
 package gg.echelon.harbor;
 
+import gg.echelon.harbor.game.Perf;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -20,7 +21,7 @@ public final class HarborOreEffects {
     private HarborOreEffects() {}
 
     public static void init() {
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
+        Perf.tick("ore-fx", server -> {
             if (server.getTicks() % 40 != 0) return;   // check léger : toutes les 2 s
             for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
                 if (fullSet(p, HarborOres.LARIMAR.armorMat())) {

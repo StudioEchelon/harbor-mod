@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * CoinZ — LA monnaie de référence d'Harbor (boutique web, battlepass, /pay).
@@ -47,10 +48,27 @@ public final class CoinZ {
         if (id != null && name != null && !name.isEmpty()) ALIASES.put(id, name);
     }
 
+    /** une mutation de solde attend d'être écrite (cf. flush périodique). */
+    private static volatile boolean dirty;
+
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+        // PERF : avant, CHAQUE mutation de solde réécrivait tout le fichier, sur le
+        // thread serveur. Les boucles de récompense (world-events, bots, cargo)
+        // faisaient donc N réécritures complètes dans un seul tick, d'un fichier qui
+        // grossit à vie. On coalesce : au plus 1 écriture par minute.
+        Perf.tick("coinz", srv -> {
+            if (dirty && srv.getTicks() % 1200 == 0) flushNow();
+        });
         CoinZCommands.init();
+    }
+
+    /** écriture immédiate — réservée aux chemins où la durabilité compte (boutique). */
+    public static synchronized void flushNow() {
+        if (!dirty) return;
+        dirty = false;
+        save();
     }
 
     // ── API ────────────────────────────────────────────────────────────
@@ -61,7 +79,8 @@ public final class CoinZ {
         if (id == null) return 0;
         long v = Math.max(0, balance(id) + n);
         BALANCES.put(id, v);
-        save();
+        if (n > 0) Achievements.onCoinzEarned(id, n);
+        dirty = true;
         return v;
     }
 
@@ -71,7 +90,8 @@ public final class CoinZ {
         long v = balance(id);
         if (v < n) return false;
         BALANCES.put(id, v - n);
-        save();
+        Achievements.onCoinzSpent(id, n);
+        dirty = true;
         return true;
     }
 
@@ -80,7 +100,7 @@ public final class CoinZ {
         if (id == null) return 0;
         long v = Math.max(0, n);
         BALANCES.put(id, v);
-        save();
+        dirty = true;
         return v;
     }
 
@@ -113,6 +133,25 @@ public final class CoinZ {
             out.add(new Object[]{e.getKey(), nameOf(e.getKey()), e.getValue()});
         }
         return out;
+    }
+
+    /**
+     * rang du joueur dans le classement décroissant (1 = premier). 0 si solde
+     * nul ou inconnu.
+     *
+     * <p>Ajout minimal pour l'écran {@code /coinz} : {@link #top(int)} tronque à
+     * N et ne dit donc rien d'un joueur situé hors du top affiché — il faut
+     * pouvoir épingler sa propre ligne avec son vrai rang.</p>
+     */
+    public static synchronized int rank(UUID id) {
+        long mine = balance(id);
+        if (mine <= 0) return 0;
+        int r = 1;
+        for (Map.Entry<UUID, Long> e : BALANCES.entrySet()) {
+            if (e.getKey().equals(id)) continue;
+            if (e.getValue() > mine) r++;
+        }
+        return r;
     }
 
     /** résout pseudo → UUID (en ligne, puis usercache). null si inconnu. */
@@ -152,7 +191,7 @@ public final class CoinZ {
         JsonObject root = new JsonObject();
         for (var e : BALANCES.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde CoinZ impossible", e);
         }

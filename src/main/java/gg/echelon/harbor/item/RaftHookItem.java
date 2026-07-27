@@ -63,6 +63,14 @@ public class RaftHookItem extends Item {
             return;
         }
 
+        // une seule corde à la fois : relancer relâche proprement le lancer précédent
+        if (world instanceof net.minecraft.server.world.ServerWorld sw) {
+            for (HookProjectileEntity old : sw.getEntitiesByClass(HookProjectileEntity.class,
+                    player.getBoundingBox().expand(96), h -> h.getOwner() == player)) {
+                old.releaseAndDiscard();
+            }
+        }
+
         HookProjectileEntity hook = new HookProjectileEntity(Harbor.HOOK_PROJECTILE, player, world);
         Vec3d look = player.getRotationVec(1f);
         hook.setPosition(player.getEyePos().add(look.multiply(0.3)));

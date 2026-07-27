@@ -10,6 +10,6 @@ public class HarborGunsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.GunFx::render);
+        ClientPerf.world("gun-fx", gg.echelon.harbor.client.fx.GunFx::render);
     }
 }

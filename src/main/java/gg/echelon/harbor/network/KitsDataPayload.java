@@ -17,8 +17,11 @@ import java.util.List;
  */
 public record KitsDataPayload(List<Entry> kits, boolean canManage) implements CustomPayload {
 
-    /** un kit prêt à l'affichage. readyMs = 0 → réclamable maintenant. */
-    public record Entry(String name, String desc, long cooldownSec, long readyMs, List<ItemStack> items) {}
+    /** un kit prêt à l'affichage. readyMs = 0 → réclamable maintenant.
+     *  {@code locked} = le kit exige une permission que le joueur n'a PAS
+     *  (état distinct du cooldown : le bouton reste grisé même à 0 s). */
+    public record Entry(String name, String desc, long cooldownSec, long readyMs,
+                        boolean locked, List<ItemStack> items) {}
 
     public static final Id<KitsDataPayload> ID = new Id<>(Identifier.of(Harbor.MOD_ID, "kits_data"));
 
@@ -30,6 +33,7 @@ public record KitsDataPayload(List<Entry> kits, boolean canManage) implements Cu
                     buf.writeString(e.desc());
                     buf.writeVarLong(e.cooldownSec());
                     buf.writeVarLong(e.readyMs());
+                    buf.writeBoolean(e.locked());
                     buf.writeVarInt(e.items().size());
                     for (ItemStack s : e.items()) ItemStack.PACKET_CODEC.encode(buf, s);
                 }
@@ -43,10 +47,11 @@ public record KitsDataPayload(List<Entry> kits, boolean canManage) implements Cu
                     String desc = buf.readString();
                     long cd = buf.readVarLong();
                     long ready = buf.readVarLong();
+                    boolean locked = buf.readBoolean();
                     int m = buf.readVarInt();
                     List<ItemStack> items = new ArrayList<>(m);
                     for (int j = 0; j < m; j++) items.add(ItemStack.PACKET_CODEC.decode(buf));
-                    list.add(new Entry(name, desc, cd, ready, items));
+                    list.add(new Entry(name, desc, cd, ready, locked, items));
                 }
                 boolean canManage = buf.readBoolean();
                 return new KitsDataPayload(list, canManage);

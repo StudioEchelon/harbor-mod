@@ -48,13 +48,22 @@ public class GraveEntity extends Entity {
         // de l'entité (elle-même synchronisée par le tracking vanilla).
     }
 
+    /** PERF : altitude de surface rafraîchie 1 tick sur 20 (cf. tick()). */
+    private int cachedSurf = Integer.MIN_VALUE;
+
     @Override
     public void tick() {
         super.tick();
         if (getWorld().isClient) return;
 
-        // flotte à la surface, exactement comme un débris (cf. DriftEntity#tick)
-        int surf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING, getBlockPos().getX(), getBlockPos().getZ());
+        // flotte à la surface, exactement comme un débris (cf. DriftEntity#tick).
+        // PERF : la tombe dérive à 0,010 b/tick — le pire ratio coût/mouvement du
+        // mod. Un getTopY() toutes les 20 ticks est largement suffisant.
+        if (this.age % 20 == 0 || cachedSurf == Integer.MIN_VALUE) {
+            cachedSurf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING,
+                    getBlockPos().getX(), getBlockPos().getZ());
+        }
+        int surf = cachedSurf;
         double targetY = surf - 0.30 + gg.echelon.harbor.game.Waves.height(getWorld(), getX(), getZ()) * 0.6;
         double vy = MathHelper.clamp((targetY - getY()) * 0.12, -0.08, 0.08);
 

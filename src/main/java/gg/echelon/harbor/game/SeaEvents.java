@@ -73,7 +73,7 @@ public final class SeaEvents {
                                 if (!w.isChunkLoaded(((int) x) >> 4, ((int) z) >> 4)) return 1;
                                 var k = gg.echelon.harbor.Harbor.KRAKEN.create(w);
                                 if (k != null) {
-                                    k.refreshPositionAndAngles(x, w.getSeaLevel() - 22, z, 0, 0);
+                                    k.refreshPositionAndAngles(x, Rafts.seaSurfaceY(w) - 22, z, 0, 0);
                                     w.spawnEntity(k);
                                     w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                                             SoundCategory.HOSTILE, 1.4f, 0.4f);
@@ -106,8 +106,9 @@ public final class SeaEvents {
         float w = Math.min(0.6f, 0.08f * cargoCount);   // pression croissante, bornée
         // requin plus fréquent (borné par le voisinage, comme l'ambiant)
         if (world.random.nextFloat() < w * 0.5f) {
+            // idem : rayon de comptage = rayon de despawn (64 blocs)
             int near = world.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
-                    pl.getBoundingBox().expand(48), e -> true).size();
+                    pl.getBoundingBox().expand(64), e -> true).size();
             if (near < 4) spawnShark(world, pl);
         }
         // vague scélérate / maelström : rare, un seul évènement à la fois
@@ -199,8 +200,7 @@ public final class SeaEvents {
 
         // ASPIRATION : tout ce qui flotte à moins de 14 blocs (progressif, pas abusé)
         var box = new net.minecraft.util.math.Box(sx - 14, top - 6, sz - 14, sx + 14, top + 22, sz + 14);
-        for (Entity en : world.getOtherEntities(null, box,
-                en2 -> !(en2 instanceof gg.echelon.harbor.entity.RaftEntity) && !en2.isSpectator())) {
+        for (Entity en : world.getOtherEntities(null, box, en2 -> !en2.isSpectator())) {
             double dx = sx - en.getX(), dz = sz - en.getZ();
             double d = Math.hypot(dx, dz);
             if (d > 14) continue;
@@ -253,21 +253,37 @@ public final class SeaEvents {
                         pw.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
                                 pl.getBlockPos().getX(), pl.getBlockPos().getZ()) - 1, pl.getBlockPos().getZ());
                 if (!pw.getFluidState(below).isIn(net.minecraft.registry.tag.FluidTags.WATER)) continue;
+                // PERF : tirage aléatoire (gratuit) AVANT le scan d'entités (cher) —
+                // même densité de spawn, 25 % de scans en moins.
+                if (pw.random.nextFloat() > 0.75f) continue;
+                // FUITE CORRIGÉE — c'était la principale source d'accumulation.
+                // Le plafond comptait les débris dans 56 blocs, alors que DriftEntity
+                // ne despawn QUE si aucun joueur n'est à 140 blocs (DriftEntity:96-99),
+                // et que le spawn se faisait à 45-70 blocs + jusqu'à ±30 de dérive
+                // latérale, soit jusqu'à ~76 blocs. Tout débris tombant entre 56 et
+                // 140 blocs était donc INVISIBLE au plafond mais IMMUNISÉ au despawn :
+                // il vivait ses 6000 ticks (5 min) pleins sans jamais bloquer un
+                // nouveau spawn. Régime permanent = 0,33 spawn/s × 300 s ≈ 100 débris
+                // au lieu des 9 voulus — d'où un lag qui démarre vers 50 s et empire
+                // sans cesse pendant 5 minutes.
+                // Le rayon de comptage colle maintenant au rayon de despawn : tout ce
+                // qui est compté est exactement tout ce qui ne peut pas disparaître.
                 int near = pw.getEntitiesByClass(gg.echelon.harbor.entity.DriftEntity.class,
-                        pl.getBoundingBox().expand(56), e2 -> true).size();
-                if (near >= 9 || pw.random.nextFloat() > 0.75f) continue;
+                        pl.getBoundingBox().expand(140), e2 -> true).size();
+                if (near >= 12) continue;
                 Vec3d cur = gg.echelon.harbor.entity.DriftEntity.current(pw);
-                Vec3d lateral = new Vec3d(-cur.z, 0, cur.x).multiply((pw.random.nextDouble() - 0.5) * 60);
-                double x, z;
-                var sailingAnchor = gg.echelon.harbor.game.BlockSail.sailingNear(pl);
-                if (sailingAnchor != null) {
-                    // en voyage : les débris surgissent DEVANT, dans le vent, et défilent
-                    x = sailingAnchor.getX() + cur.x * (50 + pw.random.nextInt(20)) + lateral.x;
-                    z = sailingAnchor.getZ() + cur.z * (50 + pw.random.nextInt(20)) + lateral.z;
-                } else {
-                    x = pl.getX() - cur.x * (45 + pw.random.nextInt(25)) + lateral.x;
-                    z = pl.getZ() - cur.z * (45 + pw.random.nextInt(25)) + lateral.z;
-                }
+                // spawn resserré : les débris arrivent plus vite à portée de vue et
+                // restent dans la zone comptée (avant : 45-70 blocs + ±30 latéral).
+                Vec3d lateral = new Vec3d(-cur.z, 0, cur.x).multiply((pw.random.nextDouble() - 0.5) * 32);
+                double x = pl.getX() - cur.x * (30 + pw.random.nextInt(20)) + lateral.x;
+                double z = pl.getZ() - cur.z * (30 + pw.random.nextInt(20)) + lateral.z;
+                // BORDURE : dans un monde-radeau, la zone accessible démarre à
+                // ±25 blocs (Rafts.applyBorder, BORDER_BASE = 50) — ces 30-50
+                // blocs en amont tombaient DEHORS, le débris était injouable.
+                // On rabat le point à l'intérieur (no-op sur l'océan partagé).
+                Vec3d in = gg.echelon.harbor.entity.DriftEntity.clampToReach(pw, pl.getX(), pl.getZ(), x, z, 12);
+                if (in == null) continue;
+                x = in.x; z = in.z;
                 if (!pw.isChunkLoaded(((int) x) >> 4, ((int) z) >> 4)) continue;
                 int top = pw.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, (int) x, (int) z);
                 var wp = new net.minecraft.util.math.BlockPos((int) x, top - 1, (int) z);
@@ -275,9 +291,17 @@ public final class SeaEvents {
                 var drift = gg.echelon.harbor.Harbor.DRIFT.create(pw);
                 if (drift == null) continue;
                 float roll = pw.random.nextFloat();
-                drift.setVariant(roll < 0.245f ? 1 : roll < 0.42f ? 3 : roll < 0.574f ? 0 : roll < 0.70f ? 2
-                        : roll < 0.78f ? 4 : roll < 0.86f ? 5 : roll < 0.91f ? 6
-                        : roll < 0.95f ? 7 : roll < 0.98f ? 8 : 9);   // classiques 70% + bouteille/filet/poudre/carcasse/glacière/bouée
+                // POIDS DE SPAWN — le BARIL (1) est l'objet emblématique : il
+                // passe de 24,5 % à 38 %. La VARIANTE 0 (« caisse » rendue en
+                // cube de planches de chêne, HarborClient:1236-1245) est
+                // NEUTRALISÉE : poids 0, retirée du tirage. Son index reste
+                // valide (loot(), libellés de balise, succès) — AUCUNE
+                // renumérotation, les autres variantes gardent leur index.
+                // 1 baril 38 | 3 bûche 16 | 2 algues 12 | 4 bouteille 8 |
+                // 5 filet 8 | 6 poudre 5 | 7 carcasse 5 | 8 glacière 4 | 9 bouée 4
+                drift.setVariant(roll < 0.38f ? 1 : roll < 0.54f ? 3 : roll < 0.66f ? 2
+                        : roll < 0.74f ? 4 : roll < 0.82f ? 5 : roll < 0.87f ? 6
+                        : roll < 0.92f ? 7 : roll < 0.96f ? 8 : 9);
                 drift.refreshPositionAndAngles(x, top - 0.3, z, pw.random.nextFloat() * 360f, 0);
                 pw.spawnEntity(drift);
             }
@@ -307,9 +331,9 @@ public final class SeaEvents {
                     floor--;
                 }
                 if (top2 - floor < 3) continue;   // besoin de vraie profondeur
-                // océan profond (700 blocs) : les monstres restent dans la zone
-                // jouable proche surface, pas collés au plancher des abysses
-                floor = Math.max(floor, pw2.getSeaLevel() - 24);
+                // les monstres restent dans la zone jouable proche surface,
+                // pas collés au plancher (surface réelle par monde, pas getSeaLevel)
+                floor = Math.max(floor, Rafts.seaSurfaceY(pw2) - 24);
                 net.minecraft.entity.mob.HostileEntity mob = switch (pw2.random.nextInt(3)) {
                     case 0 -> gg.echelon.harbor.Harbor.SEA_CREEPER.create(pw2);
                     case 1 -> gg.echelon.harbor.Harbor.SEA_ARCHER.create(pw2);
@@ -327,8 +351,11 @@ public final class SeaEvents {
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 ServerWorld pw2 = pl.getServerWorld();
                 if (pw2.random.nextFloat() > 0.14f) continue;
+                // rayon de comptage aligné sur le rayon de despawn de MineEntity
+                // (120 blocs, MineEntity:75-76) : sinon les mines posées entre 64 et
+                // 120 blocs ne comptaient pas mais ne disparaissaient pas non plus.
                 int mines = pw2.getEntitiesByClass(gg.echelon.harbor.entity.MineEntity.class,
-                        pl.getBoundingBox().expand(64), e2 -> true).size();
+                        pl.getBoundingBox().expand(120), e2 -> true).size();
                 if (mines >= 3) continue;
                 double a2 = pw2.random.nextDouble() * Math.PI * 2;
                 double d2 = 28 + pw2.random.nextDouble() * 30;
@@ -351,8 +378,11 @@ public final class SeaEvents {
                 // dans l'eau = très attirant, sinon présence ambiante autour du raft
                 float chance = inSea ? 1f / 10f : 1f / 45f;
                 if (world.random.nextFloat() > chance) continue;
+                // rayon de comptage aligné sur le rayon de despawn de SharkEntity
+                // (64 blocs, SharkEntity:107-108) : les requins entre 48 et 64 blocs
+                // ne comptaient pas mais ne despawnaient pas.
                 int near = pl.getServerWorld().getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
-                        pl.getBoundingBox().expand(48), e2 -> true).size();
+                        pl.getBoundingBox().expand(64), e2 -> true).size();
                 if (near < 3) spawnShark(pl.getServerWorld(), pl);
             }
         }

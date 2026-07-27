@@ -26,17 +26,26 @@ public final class VoyageHud {
     private VoyageHud() {}
 
     public static void init() {
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("voyage-hud", (ctx, tick) -> render(ctx));
     }
 
     /** appelé à chaque VoyagesDataPayload : la 1re région de contrat actif suivie. */
     public static void setTargetRegion(int region) { targetRegion = region; }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.voyage.visible) return;
         int target = targetRegion;
         if (target < 0) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.world == null || mc.options.hudHidden || mc.currentScreen != null) return;
+
+        // ── échelle réglable, ancrée en bas-gauche (coin du panneau) ──
+        int sh0 = ctx.getScaledWindowHeight();
+        float scale = HudOptions.voyage.scale;
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(0, sh0, 0);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.getMatrices().translate(0, -sh0, 0);
 
         double px = mc.player.getX(), pz = mc.player.getZ();
         int cur = SeaRegions.regionId(px, pz);
@@ -67,5 +76,7 @@ public final class VoyageHud {
         HarborShaders.rrect(ctx, x + 8, y + 7, 4, h - 14, 2, accent);
         ctx.drawText(tr, Text.literal("⚓ ").setStyle(HarborUi.FONT).append(zone), x + 18, y + 5, 0xFFF2E9DA, false);
         ctx.drawText(tr, HarborUi.t(cap), x + 18, y + 17, 0xFFA8D4EE, false);
+
+        ctx.getMatrices().pop();
     }
 }

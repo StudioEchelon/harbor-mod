@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * BATTLEPASS Harbor — 3 rangées (GRATUITE / OR / DIAMANT), paliers à
@@ -129,6 +130,8 @@ public final class BattlePass {
 
     private static final Map<UUID, Entry> DATA = new HashMap<>();
     private static MinecraftServer server;
+    /** une modification attend d'être écrite (flush périodique, cf. init()). */
+    private static boolean dirty;
 
     public static void init() {
         PayloadTypeRegistry.playS2C().register(BattlePassUiPayload.ID, BattlePassUiPayload.CODEC);
@@ -139,6 +142,14 @@ public final class BattlePass {
 
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+
+        // PERF : addXp() écrivait TOUT le fichier à chaque appel. Logbook crédite
+        // 20 XP « temps de jeu » à CHAQUE joueur toutes les 60 s (Logbook:143) →
+        // N réécritures complètes dans un même tick, d'un fichier qui contient une
+        // entrée par joueur ayant jamais joué. Coût O(joueurs²)/min. On coalesce.
+        Perf.tick("passe", srv -> {
+            if (dirty && srv.getTicks() % 6000 == 0) { save(); dirty = false; }
+        });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
             dispatcher.register(literal("battlepass").executes(ctx -> open(ctx.getSource().getPlayer())));
@@ -163,7 +174,7 @@ public final class BattlePass {
         int before = tierOf(e.xp);
         e.xp += n;
         int after = tierOf(e.xp);
-        save();
+        dirty = true;
         if (after > before) {
             pl.sendMessage(Text.literal("🎟 ").setStyle(Chat.style(0x5AE68C))
                     .append(Text.literal("Battlepass — palier " + after + " atteint ! ")
@@ -308,7 +319,7 @@ public final class BattlePass {
         }
         root.add("players", players);
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde battlepass impossible", ex);
         }

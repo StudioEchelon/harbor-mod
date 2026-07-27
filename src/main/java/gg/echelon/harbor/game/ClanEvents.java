@@ -141,7 +141,7 @@ public final class ClanEvents {
                         }))));
 
         // ── planificateur + timers ────────────────────────────────────
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("clan-events", srv -> {
             int t = srv.getTicks();
             if (type == -1) {
                 if (t >= nextAtTick) start(srv, pickNext());

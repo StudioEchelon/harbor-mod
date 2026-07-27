@@ -51,14 +51,49 @@ public final class ToastHud {
         ClientPlayNetworking.registerGlobalReceiver(AfkPayload.ID, (payload, ctx) ->
                 ctx.client().execute(() -> afk = payload.afk()));
 
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("toast-hud", (ctx, tick) -> render(ctx));
+    }
+
+    /** aperçu pour l'éditeur de HUD : un toast factice, retourne sa boîte écran. */
+    public static float[] renderPreview(DrawContext ctx) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        var tr = mc.textRenderer;
+        Text label = Text.translatable("harbor.ui.hudedit.sample.toast").setStyle(HarborUi.FONT);
+        HudAnchors.push(ctx, HudOptions.toast);
+        float[] box = drawToast(ctx, tr, "✔", label, HarborUi.TEAL, 0, 1f);
+        HudAnchors.pop(ctx);
+        int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
+        return HudAnchors.mapBox(HudOptions.toast, sw, sh, box[0], box[1], box[2], box[3]);
+    }
+
+    /** un toast de la pile (repère par défaut) ; retourne sa boîte {x,y,w,h}. */
+    private static float[] drawToast(DrawContext ctx, net.minecraft.client.font.TextRenderer tr,
+                                     String icon, Text label, int accent, int i, float a) {
+        int cx = ctx.getScaledWindowWidth() / 2;
+        int baseY = ctx.getScaledWindowHeight() - 92;   // au-dessus barre de vie/hotbar
+        int fullA = (int) (0xFF * a) << 24;
+
+        int w = tr.getWidth(label) + 34;
+        int h = 18;
+        int x = cx - w / 2;
+        int y = baseY - i * 22 - (int) ((1f - a) * 6);   // léger glissement d'entrée
+
+        HarborShaders.rrect(ctx, x, y, w, h, 9, ((int) (0xE0 * a) << 24) | HudOptions.toast.rgb(0x0D181E));
+        HarborShaders.rrect(ctx, x + 6, y + 4, 3, h - 8, 1.5f, fullA | (accent & 0x00FFFFFF));
+        ctx.drawText(tr, HarborUi.t(icon), x + 13, y + 5, fullA | (accent & 0x00FFFFFF), false);
+        ctx.drawText(tr, label, x + 26, y + 5, fullA | 0xF2E9DA, false);
+        return new float[]{x, y, w, h};
     }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.toast.visible) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
         var tr = mc.textRenderer;
         long now = System.currentTimeMillis();
+
+        // ── ancre + offset + échelle réglables (éditeur de HUD) ──
+        HudAnchors.push(ctx, HudOptions.toast);
 
         // ── indicateur AFK discret (haut-centre) ──
         if (afk) {
@@ -74,28 +109,19 @@ public final class ToastHud {
         // ── pile de toasts (au-dessus de la hotbar) ──
         synchronized (TOASTS) {
             TOASTS.removeIf(t -> now - t.spawnMs > t.ms);
-            if (TOASTS.isEmpty()) return;
-            int cx = ctx.getScaledWindowWidth() / 2;
-            int baseY = ctx.getScaledWindowHeight() - 92;   // au-dessus barre de vie/hotbar
-            int i = 0;
-            for (Toast t : TOASTS) {
-                long age = now - t.spawnMs;
-                float a = age < 180 ? age / 180f : (age > t.ms - 220 ? (t.ms - age) / 220f : 1f);
-                a = MathHelper.clamp(a, 0f, 1f);
-                if (a <= 0f) { i++; continue; }
-                int fullA = (int) (0xFF * a) << 24;
-
-                int w = tr.getWidth(t.label) + 34;
-                int h = 18;
-                int x = cx - w / 2;
-                int y = baseY - i * 22 - (int) ((1f - a) * 6);   // léger glissement d'entrée
-
-                HarborShaders.rrect(ctx, x, y, w, h, 9, ((int) (0xE0 * a) << 24) | 0x0D181E);
-                HarborShaders.rrect(ctx, x + 6, y + 4, 3, h - 8, 1.5f, fullA | (t.accent & 0x00FFFFFF));
-                ctx.drawText(tr, HarborUi.t(t.icon), x + 13, y + 5, fullA | (t.accent & 0x00FFFFFF), false);
-                ctx.drawText(tr, t.label, x + 26, y + 5, fullA | 0xF2E9DA, false);
-                i++;
+            if (!TOASTS.isEmpty()) {
+                int i = 0;
+                for (Toast t : TOASTS) {
+                    long age = now - t.spawnMs;
+                    float a = age < 180 ? age / 180f : (age > t.ms - 220 ? (t.ms - age) / 220f : 1f);
+                    a = MathHelper.clamp(a, 0f, 1f);
+                    if (a <= 0f) { i++; continue; }
+                    drawToast(ctx, tr, t.icon, t.label, t.accent, i, a);
+                    i++;
+                }
             }
         }
+
+        HudAnchors.pop(ctx);
     }
 }

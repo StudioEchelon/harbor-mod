@@ -49,6 +49,14 @@ public final class Dungeons {
 
     private static final class Run {
         UUID player;
+        /**
+         * Dimension où vit RÉELLEMENT la run (monde-radeau privé, haute mer…).
+         * Sans elle, {@code tick()} retombait sur {@code srv.getOverworld()} dès
+         * que le joueur se déconnectait : {@code cleanup()} y cherchait des
+         * entités qui n'y sont pas, ne trouvait rien, et laissait la vague de
+         * mobs {@code setPersistent()} + le boss vivants À VIE dans l'arène.
+         */
+        net.minecraft.util.Identifier worldId;
         BlockPos center;       // centre géométrique de l'arène (spawns fiables)
         BlockPos returnPos;
         String name;
@@ -84,6 +92,13 @@ public final class Dungeons {
 
     public static boolean active(ServerPlayerEntity pl) { return RUNS.containsKey(pl.getUuid()); }
 
+    /** type (0..9, cf. {@link DungeonTypes}) de la run en cours de ce joueur,
+     *  -1 s'il n'en a aucune. Lecture seule, pour l'écran /donjons. */
+    public static int activeType(ServerPlayerEntity pl) {
+        Run r = pl == null ? null : RUNS.get(pl.getUuid());
+        return r == null ? -1 : r.type;
+    }
+
     public static void start(ServerPlayerEntity pl, String name, int difficulty, BlockPos arenaCenter, BlockPos returnPos) {
         start(pl, name, difficulty, arenaCenter, returnPos, 0);
     }
@@ -92,6 +107,7 @@ public final class Dungeons {
                              BlockPos returnPos, int type) {
         Run r = new Run();
         r.player = pl.getUuid();
+        r.worldId = pl.getServerWorld().getRegistryKey().getValue();
         r.center = arenaCenter;
         r.returnPos = returnPos;
         r.name = name;
@@ -110,8 +126,13 @@ public final class Dungeons {
 
         for (Run r : RUNS.values()) {
             ServerPlayerEntity pl = srv.getPlayerManager().getPlayer(r.player);
-            // la run vit dans le monde du joueur (océan compris), pas l'overworld
-            ServerWorld world = pl != null ? pl.getServerWorld() : srv.getOverworld();
+            // la run vit dans le monde du joueur (océan compris), pas l'overworld.
+            // Joueur déconnecté → on RÉSOUT la dimension mémorisée au démarrage
+            // (Rafts.worldById rouvre le monde-radeau privé si besoin) : c'est la
+            // seule façon que cleanup() atteigne les mobs persistants de la run.
+            ServerWorld resolved = pl != null ? pl.getServerWorld() : null;
+            if (resolved == null && r.worldId != null) resolved = Rafts.worldById(srv, r.worldId);
+            final ServerWorld world = resolved != null ? resolved : srv.getOverworld();
             if (pl == null || pl.isDead()) {
                 fail(r, pl, world);
                 done.add(r.player);

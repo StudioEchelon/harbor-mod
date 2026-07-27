@@ -80,7 +80,7 @@ public final class Zircon {
         });
 
         // boucle d'effets : toutes les 2 s si set complet
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("zircon", srv -> {
             if (srv.getOverworld().getTime() % 40 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 if (!fullSet(pl)) continue;

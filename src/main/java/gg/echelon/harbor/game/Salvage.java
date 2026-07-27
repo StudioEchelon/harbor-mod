@@ -1,6 +1,7 @@
 package gg.echelon.harbor.game;
 
 import gg.echelon.harbor.Harbor;
+import gg.echelon.harbor.util.SafeIO;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -103,9 +104,13 @@ public final class Salvage {
         });
 
         // récupération : boucle sur les seuls joueurs qui ONT une épave (1×/s)
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("salvage", srv -> {
             if (WRECKS.isEmpty() || srv.getTicks() % 20 != 0) return;
             boolean beacon = srv.getTicks() % 40 == 0;
+            // PERF : claim() ré-encode TOUT le NBT de toutes les épaves. Plusieurs
+            // récupérations dans le même tick faisaient autant d'écritures disque.
+            batching = true;
+            batchDirty = false;
             for (var e : new ArrayList<>(WRECKS.entrySet())) {
                 ServerPlayerEntity pl = srv.getPlayerManager().getPlayer(e.getKey());
                 if (pl == null) continue;
@@ -118,6 +123,8 @@ public final class Salvage {
                             true, w.x, w.y + 1.2, w.z, 6, 0.25, 0.6, 0.25, 0.01);
                 }
             }
+            batching = false;
+            if (batchDirty) { save(); batchDirty = false; }
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
@@ -141,10 +148,15 @@ public final class Salvage {
                 })));
     }
 
+    /** vrai pendant la passe du tick : les save() sont coalescés en un seul. */
+    private static boolean batching;
+    private static boolean batchDirty;
+
     private static void claim(ServerPlayerEntity pl, Wreck w) {
         for (ItemStack st : w.items) pl.getInventory().offerOrDrop(st);
         WRECKS.remove(pl.getUuid());
-        save();
+        if (batching) batchDirty = true;
+        else save();
         pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Épave repêchée — tout est revenu à bord.")
                         .setStyle(Chat.style(0xE8F5EC))), false);
@@ -178,7 +190,7 @@ public final class Salvage {
             root.put(e.getKey().toString(), o);
         }
         try {
-            NbtIo.writeCompressed(root, file());
+            SafeIO.write(file(), out -> NbtIo.writeCompressed(root, out));
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde épaves impossible", ex);
         }

@@ -24,7 +24,6 @@ public class LogbookScreen extends Screen {
 
     // ── couleurs PROPRES à cet écran ────────────────────────────────────────
     private static final int TRACK = 0x8010181E;      // piste des jauges
-    private static final int OFF_BOX = 0x552A3A46;    // case/pilule inactive
     private static final int ICE = 0xAADCE6FF;        // texte secondaire
     private static final int ICE_DIM = 0x88DCE6FF;    // texte tertiaire / inactif
     private static final int DONE = 0xFF9BE8A7;       // quête accomplie
@@ -32,6 +31,10 @@ public class LogbookScreen extends Screen {
     private static final int REWARD = 0xFFFFD060;     // récompense à prendre
     private static final int REWARD_DIM = 0x66FFD060; // récompense déjà prise
     private static final int STAT_ICON = 0xFF8FD8FF;  // pictogramme de statistique
+    // matériau STAMP (DA /raft) — couleurs OPAQUES, le relief dérive de la teinte
+    private static final int HERO_STAMP = 0xFF123D30;   // carte « prochain cap » (jade profond)
+    private static final int CARD_STAMP = 0xFF16262C;   // carte de quête à faire
+    private static final int CARD_DONE = 0xFF16352A;    // carte de quête accomplie
 
     private LogbookDataPayload data;
     private int tab = 0;
@@ -65,16 +68,33 @@ public class LogbookScreen extends Screen {
 
     private int doneCount() { return Long.bitCount(data.quests()); }
 
+    /** échelle d'affichage : le dossier 540×340 rétrécit dans les petites
+     *  fenêtres au lieu d'être coupé par les bords. */
+    private float uiScale() {
+        return Math.min(1f, Math.min((height - 16) / (float) H, (width - 16) / (float) W));
+    }
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         FrostedBackground.draw(ctx, width, height);
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
+
+        // tout l'écran est dessiné dans un repère réduit centré ; la souris est
+        // ramenée dans ce même repère pour que les zones de clic restent justes.
+        float s = uiScale();
+        int amx = (int) (width / 2f + (mouseX - width / 2f) / s);
+        int amy = (int) (height / 2f + (mouseY - height / 2f) / s);
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(width / 2f, height / 2f, 0);
+        ctx.getMatrices().scale(s, s, 1f);
+        ctx.getMatrices().translate(-width / 2f, -height / 2f, 0);
+
         int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
 
         hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.logbook.tab.quests"), tr("harbor.ui.logbook.tab.stats")}, tab, mouseX, mouseY, CYAN, CYAN_DARK);
+                new String[]{tr("harbor.ui.logbook.tab.quests"), tr("harbor.ui.logbook.tab.stats")}, tab, amx, amy, CYAN, CYAN_DARK);
         int bodyY = HarborUi.bodyY(y);
 
         // pastille d'avancement en haut à droite (badge du kit → largeur mesurée)
@@ -83,13 +103,24 @@ public class LogbookScreen extends Screen {
                 HarborLayout.titleY(bodyY), 17, HarborLayout.GOLD);
         int titleW = W - HarborLayout.PAD * 2 - badgeW - HarborLayout.GAP;
 
-        if (tab == 0) renderQuests(ctx, x, bodyY, titleW, now);
-        else renderStats(ctx, x, bodyY, titleW, now, mouseX, mouseY);
+        if (tab == 0) renderQuests(ctx, x, bodyY, titleW, now, amx, amy);
+        else renderStats(ctx, x, bodyY, titleW, now, amx, amy);
+        ctx.getMatrices().pop();
+
+        // tooltip HORS matrice réduite : pleine taille, dessiné après toutes les
+        // cartes (sinon la carte voisine repeint par-dessus le fond du tooltip)
+        if (tooltipQuest >= 0) {
+            ctx.drawTooltip(textRenderer, t(Logbook.QUESTS[tooltipQuest].desc()), mouseX, mouseY);
+            tooltipQuest = -1;
+        }
         super.render(ctx, mouseX, mouseY, delta);
     }
 
-    // ── OBJECTIFS ────────────────────────────────────────────────────────
-    private void renderQuests(DrawContext ctx, int x, int bodyY, int titleW, long now) {
+    /** quête survolée pendant la passe de rendu (tooltip différé hors matrice). */
+    private int tooltipQuest = -1;
+
+    // ── OBJECTIFS : « prochain cap » en héros + grille compacte ───────────
+    private void renderQuests(DrawContext ctx, int x, int bodyY, int titleW, long now, int mouseX, int mouseY) {
         int px0 = x + HarborLayout.PAD;
         HarborLayout.title(ctx, textRenderer, px0, HarborLayout.titleY(bodyY),
                 tr("harbor.ui.logbook.quests_headline"), titleW, CREAM);
@@ -102,46 +133,95 @@ public class LogbookScreen extends Screen {
         HarborShaders.rrect(ctx, px0, barY, Math.max(bh, bw * p), bh, bh / 2f, HarborLayout.GREEN);
         HarborShaders.embossInset(ctx, px0, barY, bw, bh, bh / 2f); // barre creusée
 
-        // 10 quêtes : hauteur de ligne unique, contrainte par la hauteur du dossier
-        final int rowH = 26;
-        int listY = barY + (int) bh + 4;
-        int boxH = Logbook.QUESTS.length * rowH + 8;
-        HarborShaders.rrect(ctx, x + 14, listY - 6, W - 28, boxH, HarborLayout.RADIUS, HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, x + 14, listY - 6, W - 28, boxH, HarborLayout.RADIUS); // liste creusée
+        int gridW = W - HarborLayout.PAD * 2;
+        int cy = barY + (int) bh + 6;
+
+        // le PROCHAIN CAP : premier objectif non accompli — l'œil sait toujours
+        // quoi faire en ouvrant le journal (boucle voyage, pas liste d'épicerie)
+        int hero = -1;
+        for (int i = 0; i < Logbook.QUESTS.length; i++)
+            if ((data.quests() & (1L << i)) == 0) { hero = i; break; }
+
+        float pulse = 0.5f + 0.5f * (float) Math.sin(now / 320.0);
+        if (hero >= 0) {
+            var q = Logbook.QUESTS[hero];
+            int hh = 46;
+            // halo + carte timbre jade + anneau doré qui pulse : LA chose à faire
+            HarborShaders.rrect(ctx, px0 - 3, cy - 3, gridW + 6, hh + 6, 10,
+                    ((int) (40 + pulse * 50) << 24) | 0xFFD060);
+            HarborShaders.stampPlain(ctx, px0, cy, gridW, hh, HERO_STAMP);
+            HarborShaders.outline(ctx, px0, cy, gridW, hh, 4, 1.4f,
+                    ((int) (150 + pulse * 105) << 24) | 0xFFD060);
+
+            // icône XL sur pastille
+            HarborShaders.rrect(ctx, px0 + 8, cy + 8, 30, 30, 8, 0x2EFFFFFF);
+            ctx.getMatrices().push();
+            ctx.getMatrices().translate(px0 + 23, cy + 23, 0);
+            ctx.getMatrices().scale(1.7f, 1.7f, 1f);
+            var icon = t(q.icon());
+            ctx.drawText(textRenderer, icon, -textRenderer.getWidth(icon) / 2, -4, 0xFFFFFFFF, false);
+            ctx.getMatrices().pop();
+
+            // micro-label doré + nom en gras + description complète
+            ctx.drawText(textRenderer, t(tr("harbor.ui.logbook.next")), px0 + 46, cy + 6, REWARD, false);
+            String rwd = reward(q);
+            int rwdW = textRenderer.getWidth(t(rwd));
+            int textW = gridW - 46 - rwdW - HarborLayout.GAP * 2;
+            ctx.drawText(textRenderer, HarborUi.bold(t(clip(q.name(), textW))), px0 + 46, cy + 17, CREAM, false);
+            ctx.drawText(textRenderer, t(clip(q.desc(), textW)), px0 + 46, cy + 30, ICE, false);
+            if (!rwd.isEmpty())
+                HarborLayout.right(ctx, textRenderer, rwd, px0 + gridW - 10, cy, hh, REWARD);
+            cy += hh + 8;
+        } else {
+            // tout est accompli : bannière de légende à la place du héros
+            int hh = 30;
+            HarborShaders.stampPlain(ctx, px0, cy, gridW, hh, HERO_STAMP);
+            HarborShaders.outline(ctx, px0, cy, gridW, hh, 4, 1.2f, 0xCCFFD060);
+            HarborLayout.label(ctx, textRenderer, t(tr("harbor.ui.logbook.all_done")),
+                    px0, cy, gridW, hh, REWARD);
+            cy += hh + 8;
+        }
+
+        // les autres objectifs : grille 2 colonnes de cartes timbre compactes
+        final int gut = HarborLayout.GAP, cardH = 30, rowGap = 4;
+        int cardW = HarborLayout.colW(gridW, gut, 2);
+        int col = 0, rowY = cy;
         for (int i = 0; i < Logbook.QUESTS.length; i++) {
+            if (i == hero) continue;
             var q = Logbook.QUESTS[i];
             boolean ok = (data.quests() & (1L << i)) != 0;
-            float rowEase = MathHelper.clamp((now - openedAt - 28L * i) / 200f, 0f, 1f);
-            rowEase = 1 - (1 - rowEase) * (1 - rowEase);
-            int rx = px0 - 4 - (int) ((1 - rowEase) * 26);
-            int ry = listY + i * rowH;
-            int rw0 = W - 28 - (rx - (x + 14)) - 8;
+            float ease = MathHelper.clamp((now - openedAt - 24L * i) / 200f, 0f, 1f);
+            ease = 1 - (1 - ease) * (1 - ease);
+            int cx = HarborLayout.colX(px0, gridW, gut, 2, col) - (int) ((1 - ease) * 18);
 
-            // ligne de liste du kit (accomplie = état « sélectionné »)
-            HarborLayout.rowBg(ctx, rx, ry, rw0, rowH - 2, ok, false);
-
-            // case à cocher
-            HarborShaders.rrect(ctx, rx + 4, ry + 4, 14, 14, 5, ok ? HarborLayout.GREEN : OFF_BOX);
-            HarborShaders.embossInset(ctx, rx + 4, ry + 4, 14, 14, 5); // case creusée
-            HarborLayout.label(ctx, textRenderer, t(ok ? "✔" : q.icon()), rx + 4, ry + 4, 14, 14,
+            HarborShaders.stampPlain(ctx, cx, rowY, cardW, cardH, ok ? CARD_DONE : CARD_STAMP);
+            // coche / icône
+            HarborShaders.rrect(ctx, cx + 6, rowY + 8, 14, 14, 7,
+                    ok ? HarborLayout.GREEN : 0x2EFFFFFF);
+            HarborLayout.label(ctx, textRenderer, t(ok ? "✔" : q.icon()), cx + 6, rowY + 8, 14, 14,
                     ok ? HarborLayout.NAVY : ICE_DIM);
-
-            // récompense : colonne de chiffres alignée à DROITE
-            String rwd = (q.keys() > 0 ? "🗝×" + q.keys() + "  " : "")
-                    + (q.emeralds() > 0 ? "◆" + q.emeralds() : "");
-            int rightX = rx + rw0 - HarborLayout.GAP;
-            if (!rwd.isEmpty()) {
-                HarborLayout.right(ctx, textRenderer, rwd, rightX, ry, rowH - 2,
-                        ok ? REWARD_DIM : REWARD);
-            }
-
-            int textX = rx + 26;
-            int textW = rightX - textRenderer.getWidth(t(rwd)) - HarborLayout.GAP - textX;
-            ctx.drawText(textRenderer, t(clip(q.name(), textW)), textX, ry + 3,
+            // nom + récompense compacte à droite
+            String rwd = reward(q);
+            int rwdW = textRenderer.getWidth(t(rwd));
+            int textW = cardW - 26 - rwdW - 12;
+            ctx.drawText(textRenderer, t(clip(q.name(), textW)), cx + 26, rowY + 11,
                     ok ? DONE : CREAM, false);
-            ctx.drawText(textRenderer, t(clip(q.desc(), textW)), textX, ry + 13,
-                    ok ? DONE_DIM : ICE, false);
+            if (!rwd.isEmpty())
+                HarborLayout.right(ctx, textRenderer, rwd, cx + cardW - 6, rowY + 3, 24,
+                        ok ? REWARD_DIM : REWARD);
+            // la description vit en infobulle (les cartes compactes n'ont pas la
+            // place) — dessinée en fin de frame, hors matrice réduite
+            if (!ok && HarborLayout.hit(mouseX, mouseY, cx, rowY, cardW, cardH))
+                tooltipQuest = i;
+
+            if (++col == 2) { col = 0; rowY += cardH + rowGap; }
         }
+    }
+
+    /** libellé de récompense d'une quête (clé + émeraudes), compact. */
+    private static String reward(Logbook.Quest q) {
+        return (q.keys() > 0 ? "🗝" + q.keys() + " " : "")
+                + (q.emeralds() > 0 ? "◆" + q.emeralds() : "");
     }
 
     // ── LIVRE DE MER : statistiques + récompense du jour ──────────────────
@@ -169,8 +249,8 @@ public class LogbookScreen extends Screen {
             float ease = MathHelper.clamp((now - openedAt - 30L * i) / 200f, 0f, 1f);
             ease = 1 - (1 - ease) * (1 - ease);
             int dy = (int) ((1 - ease) * 8);
-            HarborShaders.rrect(ctx, cx, cy + dy, cardW, cardH, 9, HarborLayout.PANEL_BG);
-            HarborShaders.embossTop(ctx, cx, cy + dy, cardW, cardH, 9); // carte bombée
+            // même material timbre que l'onglet OBJECTIFS (couleur opaque)
+            HarborShaders.stampPlain(ctx, cx, cy + dy, cardW, cardH, CARD_STAMP);
             ctx.drawText(textRenderer, t(stats[i][0]), cx + 10, cy + 12, STAT_ICON, false);
             ctx.drawText(textRenderer, t(clip(stats[i][1], cardW - 38)), cx + 28, cy + 6, ICE, false);
             // valeur numérique : alignée à DROITE de la carte
@@ -180,8 +260,7 @@ public class LogbookScreen extends Screen {
 
         // récompense du jour (dernière ligne, pleine largeur)
         int ry = top + ((stats.length + 1) / 2) * (cardH + HarborLayout.GAP) + 4;
-        HarborShaders.rrect(ctx, px0, ry, gridW, 40, HarborLayout.RADIUS, HarborLayout.PANEL_BG);
-        HarborShaders.embossTop(ctx, px0, ry, gridW, 40, HarborLayout.RADIUS); // carte bombée
+        HarborShaders.stampPlain(ctx, px0, ry, gridW, 40, HERO_STAMP);   // la prime du jour = mini-héros
 
         int bw2 = 110, bx = px0 + gridW - bw2 - HarborLayout.GAP, by = ry + 10;
         int dailyW = bx - HarborLayout.GAP - (px0 + 12);

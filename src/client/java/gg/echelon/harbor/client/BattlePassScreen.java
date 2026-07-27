@@ -42,26 +42,26 @@ public class BattlePassScreen extends Screen {
     private static final int REFRESH_TICKS = 40;
     // rangées : accents de la DA (couleurs de rangée = spécifiques, pas de token)
     private static final int ROW_FREE = HarborLayout.TEAL, ROW_GOLD = HarborLayout.GOLD,
-            ROW_DIAMOND = 0xFF6FD3E8;
+            // violet saturé (pas HarborUi.LILAC — trop pastel, se confond avec l'ancien
+            // cyan à distance) : doit trancher nettement sur le teal et l'or de la rangée
+            ROW_DIAMOND = 0xFF9B6FE8;
     private static final String[] ROW_KEYS = {"harbor.ui.battlepass.row.free", "harbor.ui.battlepass.row.gold", "harbor.ui.battlepass.row.diamond"};
 
     // ── couleurs SPÉCIFIQUES à l'écran (le reste = tokens HarborLayout) ──
-    private static final int FOLDER_BG = 0xF20D181E;      // corps du dossier
-    private static final int FOLDER_SHADOW = 0x9017242A;  // ombre portée du dossier
-    private static final int FOLDER_LINE = 0x33FFFFFF;    // liseré du dossier
     private static final int RULER_BG = 0x55101C2E;        // piste de la règle des paliers
     private static final int PIP_OFF = 0xFF1B2A32;         // pastille de palier non atteint
     private static final int TEXT_OFF = 0xFF6E8A96;        // texte de palier verrouillé
     private static final int TEXT_DONE = 0xFF8AA0A8;       // texte de palier réclamé
-    private static final int CARD_CLAIM = 0x552AA88C, CARD_CLAIM_HOVER = 0x775AE68C;
-    private static final int CARD_CLAIMED = 0x33143028, CARD_TO_BUY = 0x44332611,
-            CARD_LOCKED = 0x2A101C2E;
+    // matériau STAMP (DA /raft) : couleurs OPAQUES — le relief/grain du timbre
+    // se dérive de cette seule teinte, une couleur translucide rendrait un timbre délavé
+    private static final int PANEL_STAMP = 0xFF16262C;     // panneau de rangée (neutre)
+    private static final int CARD_CLAIM = 0xFF1E8A6E, CARD_CLAIM_HOVER = 0xFF2AA88C;
+    private static final int CARD_CLAIMED = 0xFF16352A, CARD_TO_BUY = 0xFF3A2D18,
+            CARD_LOCKED = 0xFF16232B;
     private static final int CARD_RING = 0xCC5AE68C;       // liseré d'une carte réclamable
 
     // géométrie — aérée façon battlepass AAA (marge = celle du kit)
     private static final int LW = 140;              // colonne de gauche (nom de rangée)
-    /** origine du BLOC TITRE dans le dossier (le kit place titre/sous-titre/contenu). */
-    private static final int HEADER_Y_DY = 12;
     private static final int CARD_W = 90, CARD_GAP = 14, CARD_H = 100;
     private static final int ROW_GAP = 14;
 
@@ -148,20 +148,19 @@ public class BattlePassScreen extends Screen {
 
         zones.clear();
 
-        // ── corps du dossier ──
-        HarborShaders.shadow(ctx, x + 2, y + 10, W, H, 16, 8f, FOLDER_SHADOW);
-        HarborShaders.rrect(ctx, x, y, W, H, 16, FOLDER_BG, 0, 0, 0.10f);
-        HarborShaders.embossTop(ctx, x, y, W, H, 16); // relief bombé du dossier
-        HarborShaders.outline(ctx, x, y, W, H, 16, 1.2f, FOLDER_LINE);
+        // ── corps du dossier — MÊME composant que /raft (DA timbre grainy teal/vert),
+        // pas de rrect+embossTop maison : l'onglet porte déjà le titre ──
+        HarborUi.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.battlepass.title")}, 0, mouseX, mouseY, TEAL, GREEN);
+        int bodyY = HarborUi.bodyY(y);
 
-        // ── en-tête : titre + saison + solde ──
-        renderHeader(ctx, x, y, W, mouseX, mouseY);
+        // ── sous-en-tête : saison + solde CoinZ (l'onglet porte déjà « BATTLEPASS ») ──
+        renderHeader(ctx, x, bodyY, W, mouseX, mouseY);
 
         // ── zone défilable des paliers ──
         int cardsX = x + HarborLayout.PAD + LW;
         int cardsAreaW = W - 2 * HarborLayout.PAD - LW;
-        // bloc titre du kit : titre à titleY, sous-titre en pied de bloc, contenu ensuite
-        int rulerY = y + HEADER_Y_DY + HarborLayout.TITLE_BLOCK + 16;
+        int rulerY = bodyY + HarborLayout.GAP + 16;
         int rowsTop = rulerY + 18;
 
         int maxScroll = Math.max(0, data.tierCount() * (CARD_W + CARD_GAP) - cardsAreaW);
@@ -202,17 +201,13 @@ public class BattlePassScreen extends Screen {
         return (a << 24) | (argb & 0x00FFFFFF);
     }
 
-    // ── en-tête ──────────────────────────────────────────────────────────
-    private void renderHeader(DrawContext ctx, int x, int y, int W, int mouseX, int mouseY) {
-        int hdr = y + HEADER_Y_DY;
-        // solde CoinZ (pastille du kit, haut droite) — dessiné d'abord pour connaître
-        // la largeur laissée au titre
-        int balW = HarborLayout.badge(ctx, textRenderer, "⛃ " + fmt(data.coinz()) + " CoinZ",
-                x + W - HarborLayout.PAD, HarborLayout.titleY(hdr), 18, HarborLayout.GOLD);
-        HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(hdr),
-                "BATTLEPASS", W - 2 * HarborLayout.PAD - balW - HarborLayout.GAP * 2, CREAM);
+    // ── sous-en-tête : saison + solde CoinZ (le dossier porte déjà le titre) ──
+    private void renderHeader(DrawContext ctx, int x, int bodyY, int W, int mouseX, int mouseY) {
+        int hy = bodyY + 6;
+        HarborLayout.badge(ctx, textRenderer, "⛃ " + fmt(data.coinz()) + " CoinZ",
+                x + W - HarborLayout.PAD, hy, 18, HarborLayout.GOLD);
         ctx.drawText(textRenderer, ct(tr("harbor.ui.battlepass.season", data.season(), humanTime(data.secondsLeft()))),
-                x + HarborLayout.PAD, hdr + HarborLayout.TITLE_BLOCK - 8, HarborLayout.SUBTLE, false);
+                x + HarborLayout.PAD, hy + 4, HarborLayout.SUBTLE, false);
     }
 
     // ── règle des paliers + progression XP ────────────────────────────────
@@ -256,9 +251,9 @@ public class BattlePassScreen extends Screen {
     private void renderRowLabel(DrawContext ctx, int row, int lx, int rowY, int mouseX, int mouseY) {
         int accent = row == 0 ? ROW_FREE : row == 1 ? ROW_GOLD : ROW_DIAMOND;
         boolean owned = row == 0 || (row == 1 ? data.ownedGold() : data.ownedDiamond());
-        HarborShaders.shadow(ctx, lx + 1, rowY + 3, LW - 12, CARD_H - 2, 12, 5f, FOLDER_SHADOW);
-        HarborShaders.rrect(ctx, lx, rowY, LW - 10, CARD_H, 12, HarborLayout.PANEL_BG);
-        HarborShaders.embossTop(ctx, lx, rowY, LW - 10, CARD_H, 12);
+        // DA timbre (/raft) : panneau chanfreiné + hachure gravée, sans poinçon
+        // (panneaux adjacents → deux grilles de trous se chevaucheraient)
+        HarborShaders.stampPlain(ctx, lx, rowY, LW - 10, CARD_H, PANEL_STAMP);
         HarborShaders.rrect(ctx, lx, rowY, 5, CARD_H, 3, accent);
         // nom de rangée : clamp anti-débordement du kit (la fonte display est large)
         HarborLayout.title(ctx, textRenderer, lx + 14, rowY + 14, tr(ROW_KEYS[row]),
@@ -271,13 +266,13 @@ public class BattlePassScreen extends Screen {
             int price = row == 1 ? data.goldPrice() : data.diamondPrice();
             int bw = LW - 38, by = rowY + CARD_H - 32;
             boolean canPay = data.coinz() >= price;
-            boolean hov = HarborLayout.hit(mouseX, mouseY, lx + 14, by, bw, HarborLayout.BTN_H);
             ctx.drawText(textRenderer, ct(tr("harbor.ui.battlepass.unlock_row")), lx + 14, rowY + 44,
                     HarborLayout.SUBTLE, false);
-            // bouton du kit : survol + état désactivé uniformes
+            // bouton chanfreiné (même composant que TP/Invite sur /raft)
+            boolean hov = HarborLayout.hit(mouseX, mouseY, lx + 14, by, bw, HarborLayout.BTN_H);
             HarborLayout.button(ctx, textRenderer, lx + 14, by, bw, HarborLayout.BTN_H,
-                    ct("⛃ " + price), hov, canPay, accent | 0xFF000000);
-            zones.add(new int[]{lx + 14, by, lx + 14 + bw, by + HarborLayout.BTN_H,
+                    "⛃ " + price, hov, canPay, accent | 0xFF000000);
+            if (canPay) zones.add(new int[]{lx + 14, by, lx + 14 + bw, by + HarborLayout.BTN_H,
                     row == 1 ? A_BUY_GOLD : A_BUY_DIAMOND, 0});
         }
     }
@@ -325,10 +320,11 @@ public class BattlePassScreen extends Screen {
                 case 3 -> CARD_TO_BUY;                           // atteint, rangée à acheter
                 default -> CARD_LOCKED;                          // verrouillé
             };
-            HarborShaders.rrect(ctx, rx, ryv, rw, rh, 11, mulA(bg, ap));
-            HarborShaders.embossTop(ctx, rx, ryv, rw, rh, 11); // carte bombée
-            if (st == 1) HarborShaders.outline(ctx, rx, ryv, rw, rh, 11, 1.4f, mulA(CARD_RING, ap));
-            if (st == 2) HarborShaders.outline(ctx, rx, ryv, rw, rh, 11, 1.0f, mulA(CARD_CLAIM, ap));
+            // carte timbre (DA /raft) : chanfrein + hachure gravée, sans poinçon
+            // (grille de cartes adjacentes → deux grilles de trous se chevaucheraient)
+            HarborShaders.stampPlain(ctx, rx, ryv, rw, rh, mulA(bg, ap));
+            if (st == 1) HarborShaders.outline(ctx, rx, ryv, rw, rh, 14, 1.4f, mulA(CARD_RING, ap));
+            if (st == 2) HarborShaders.outline(ctx, rx, ryv, rw, rh, 14, 1.0f, mulA(CARD_CLAIM, ap));
 
             // éclat SDF à la réclamation (anneau qui s'étend puis s'estompe)
             if (claimFxRow == row && claimFxTier == t) {

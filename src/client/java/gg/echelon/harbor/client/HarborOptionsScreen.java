@@ -47,7 +47,7 @@ public class HarborOptionsScreen extends Screen {
     private static final int OFF_KNOB = 0xFF6B8299;     // pastille éteinte
     private static final int OFF_TEXT = 0x99DCE6FF;     // libellé « OFF »
 
-    private static final String[] TAB_KEYS = {"harbor.ui.options.tab.general", "harbor.ui.options.tab.sound", "harbor.ui.options.tab.controls", "harbor.ui.options.tab.packs", "harbor.ui.options.tab.graphics"};
+    private static final String[] TAB_KEYS = {"harbor.ui.options.tab.general", "harbor.ui.options.tab.sound", "harbor.ui.options.tab.controls", "harbor.ui.options.tab.packs", "harbor.ui.options.tab.graphics", "harbor.ui.options.tab.huds"};
 
     private final Screen parent;
     private final GameOptions options;
@@ -104,6 +104,10 @@ public class HarborOptionsScreen extends Screen {
                         v -> v <= 0.001 ? tr("harbor.ui.options.brightness.dark") : v >= 0.999 ? tr("harbor.ui.options.brightness.bright") : Math.round(v * 100) + " %"));
                 rows.add(dblSlider(tr("harbor.ui.options.fov_effects"), options.getFovEffectScale(), 0, 1,
                         v -> Math.round(v * 100) + " %"));
+                rows.add(toggle(tr("harbor.ui.options.auto_jump"), options.getAutoJump()));
+                rows.add(new Action(tr("harbor.ui.options.language"),
+                        () -> client.setScreen(new net.minecraft.client.gui.screen.option.LanguageOptionsScreen(
+                                this, options, client.getLanguageManager()))));
                 // ── panneau d'identification de la cible visée (WAILA)
                 rows.add(new Gap(6));
                 rows.add(new Note(tr("harbor.ui.options.waila.note")));
@@ -126,6 +130,11 @@ public class HarborOptionsScreen extends Screen {
                 rows.add(volume(tr("harbor.ui.options.vol.players"), SoundCategory.PLAYERS));
                 rows.add(volume(tr("harbor.ui.options.vol.weather"), SoundCategory.WEATHER));
                 rows.add(volume(tr("harbor.ui.options.vol.hostile"), SoundCategory.HOSTILE));
+                rows.add(volume(tr("harbor.ui.options.vol.ambient"), SoundCategory.AMBIENT));
+                rows.add(volume(tr("harbor.ui.options.vol.records"), SoundCategory.RECORDS));
+                rows.add(volume(tr("harbor.ui.options.vol.voice"), SoundCategory.VOICE));
+                rows.add(toggle(tr("harbor.ui.options.subtitles"), options.getShowSubtitles()));
+                rows.add(toggle(tr("harbor.ui.options.directional_audio"), options.getDirectionalAudio()));
                 // ── voix de proximité : choix du micro + vu-mètre ─────
                 rows.add(new Gap(6));
                 rows.add(new Note(tr("harbor.ui.options.voice.note")));
@@ -146,6 +155,10 @@ public class HarborOptionsScreen extends Screen {
                 rows.add(new Gap(8));
                 rows.add(toggle(tr("harbor.ui.options.sneak_toggle"), options.getSneakToggled()));
                 rows.add(toggle(tr("harbor.ui.options.sprint_toggle"), options.getSprintToggled()));
+                rows.add(toggle(tr("harbor.ui.options.invert_y"), options.getInvertYMouse()));
+                rows.add(toggle(tr("harbor.ui.options.raw_input"), options.getRawMouseInput()));
+                rows.add(dblSlider(tr("harbor.ui.options.wheel_sensitivity"), options.getMouseWheelSensitivity(),
+                        0.01, 10, v -> String.format("%.1f", v)));
             }
             case 3 -> {   // PACKS
                 rows.add(new Note(tr("harbor.ui.options.packs.note1")));
@@ -180,6 +193,58 @@ public class HarborOptionsScreen extends Screen {
                         p -> switch (p) { case ALL -> tr("harbor.ui.options.particles.all"); case DECREASED -> tr("harbor.ui.options.particles.decreased"); case MINIMAL -> tr("harbor.ui.options.particles.minimal"); }));
                 rows.add(toggle(tr("harbor.ui.options.vsync"), options.getEnableVsync()));
                 rows.add(toggle(tr("harbor.ui.options.fullscreen"), options.getFullscreen()));
+                rows.add(intSlider(tr("harbor.ui.options.max_fps"), options.getMaxFps(), 10, 260,
+                        v -> v >= 260 ? tr("harbor.ui.options.max_fps.unlimited") : v + " fps"));
+                rows.add(new Cycle<>(tr("harbor.ui.options.clouds"), options.getCloudRenderMode(),
+                        net.minecraft.client.option.CloudRenderMode.values(),
+                        c -> switch (c) { case OFF -> tr("harbor.ui.options.clouds.off");
+                            case FAST -> tr("harbor.ui.options.clouds.fast");
+                            case FANCY -> tr("harbor.ui.options.clouds.fancy"); }));
+                rows.add(toggle(tr("harbor.ui.options.ao"), options.getAo()));
+                rows.add(toggle(tr("harbor.ui.options.entity_shadows"), options.getEntityShadows()));
+                rows.add(toggle(tr("harbor.ui.options.bob_view"), options.getBobView()));
+                rows.add(dblSlider(tr("harbor.ui.options.entity_distance"), options.getEntityDistanceScaling(),
+                        0.5, 5, v -> Math.round(v * 100) + " %"));
+                rows.add(dblSlider(tr("harbor.ui.options.distortion"), options.getDistortionEffectScale(),
+                        0, 1, v -> Math.round(v * 100) + " %"));
+                rows.add(dblSlider(tr("harbor.ui.options.damage_tilt"), options.getDamageTiltStrength(),
+                        0, 1, v -> Math.round(v * 100) + " %"));
+                rows.add(intSlider(tr("harbor.ui.options.menu_blur"), options.getMenuBackgroundBlurriness(),
+                        0, 10, String::valueOf));
+            }
+            case 5 -> {   // AFFICHAGE (HUDs custom : visibilité + échelle + éditeur)
+                // éditeur à la souris (drag/molette/clic droit) — façon Lunar Client
+                rows.add(new Action(tr("harbor.ui.options.huds.edit"),
+                        () -> client.setScreen(new HudEditScreen(this))));
+                rows.add(new Gap(4));
+                rows.add(new Note(tr("harbor.ui.options.huds.note")));
+                rows.add(new Gap(4));
+
+                hudRows("harbor.ui.options.hud.toast", HudOptions.toast);
+                hudRows("harbor.ui.options.hud.achievement", HudOptions.achievement);
+                hudRows("harbor.ui.options.hud.quest", HudOptions.quest);
+                hudRows("harbor.ui.options.hud.clan_event", HudOptions.clanEvent);
+                hudRows("harbor.ui.options.hud.world_event", HudOptions.worldEvent);
+                hudRows("harbor.ui.options.hud.ocean_event", HudOptions.oceanEvent);
+                hudRows("harbor.ui.options.hud.voyage", HudOptions.voyage);
+                hudRows("harbor.ui.options.hud.tp_request", HudOptions.tpRequest);
+                hudRows("harbor.ui.options.hud.thanks", HudOptions.thanks);
+                hudRows("harbor.ui.options.hud.join_feed", HudOptions.joinFeed);
+
+                // ── overlays PvP ──
+                rows.add(new Gap(6));
+                rows.add(new Note(tr("harbor.ui.options.huds.pvp_note")));
+                rows.add(new Gap(4));
+                hudRows("harbor.ui.options.hud.fps", HudOptions.fps);
+                hudRows("harbor.ui.options.hud.cps", HudOptions.cps);
+                hudRows("harbor.ui.options.hud.ping", HudOptions.ping);
+                hudRows("harbor.ui.options.hud.coords", HudOptions.coords);
+                hudRows("harbor.ui.options.hud.speed", HudOptions.speed);
+                hudRows("harbor.ui.options.hud.armor", HudOptions.armor);
+                hudRows("harbor.ui.options.hud.effects", HudOptions.effects);
+                hudRows("harbor.ui.options.hud.keystrokes", HudOptions.keystrokes);
+                hudRows("harbor.ui.options.hud.target", HudOptions.target);
+                hudRows("harbor.ui.options.hud.waypoint", HudOptions.waypoint);
             }
         }
         // le vu-mètre n'écoute le micro que sur l'onglet SON (capture à chaud).
@@ -224,6 +289,20 @@ public class HarborOptionsScreen extends Screen {
     }
 
     private Toggle toggle(String label, SimpleOption<Boolean> opt) { return new Toggle(label, opt); }
+
+    /** slider d'échelle d'un HUD custom, plage 0.5 → 2.0 (alignée sur l'éditeur de HUD). */
+    private Slider hudScale(String label, Supplier<Float> get, Consumer<Float> set) {
+        return new Slider(label,
+                () -> (get.get() - 0.5) / 1.5,
+                f -> set.accept((float) (0.5 + f * 1.5)),
+                () -> Math.round(get.get() * 100) + " %");
+    }
+
+    /** paire toggle visible + slider d'échelle pour un HUD (même source que l'éditeur). */
+    private void hudRows(String keyBase, HudOptions.Hud h) {
+        rows.add(new Flag(tr(keyBase + ".visible"), () -> h.visible, v -> h.visible = v));
+        rows.add(hudScale(tr(keyBase + ".scale"), () -> h.scale, v -> h.scale = v));
+    }
 
     // ── les widgets SDF ───────────────────────────────────────────────
     /** slider pilule : track arrondi bleu nuit, poignée ronde crème, valeur à droite. */
@@ -581,6 +660,7 @@ public class HarborOptionsScreen extends Screen {
     public void close() {
         options.write();
         WailaOptions.save();
+        HudOptions.save();
         Voice.setMonitoring(false);
         MinecraftClient c = client != null ? client : MinecraftClient.getInstance();
         c.setScreen(parent);
@@ -590,6 +670,7 @@ public class HarborOptionsScreen extends Screen {
     public void removed() {
         options.write();
         WailaOptions.save();
+        HudOptions.save();
         Voice.setMonitoring(false);
     }
 

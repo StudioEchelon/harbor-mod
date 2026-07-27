@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * HarborOS — marché de survie. Boutique aux prix VIVANTS (ils suivent la
@@ -50,8 +51,18 @@ public final class Market {
         public int price;
     }
 
+    /** une ligne d'historique : ce que CE joueur a acheté à l'HDV. */
+    public static final class Purchase {
+        public ItemStack stack;
+        public int price;
+        public String seller;
+    }
+
     private static final List<Listing> LISTINGS = new ArrayList<>();
     private static final Map<UUID, Integer> CREDITS = new HashMap<>();
+    /** derniers achats HDV par joueur (le plus récent en tête), borné. */
+    private static final Map<UUID, List<Purchase>> HISTORY = new HashMap<>();
+    private static final int MAX_HISTORY = 24;
 
     public static int credits(UUID id) { return CREDITS.getOrDefault(id, 0); }
     public static void giveCredits(UUID id, int amount) { CREDITS.merge(id, amount, Integer::sum); }
@@ -155,6 +166,29 @@ public final class Market {
         initCatalog();
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+
+        // /hdv — ouvre l'ÉCRAN HÔTEL DE VENTE (le même modèle serveur que la
+        // boutique du bloc ordinateur ; seule la vue client change).
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register(
+                (dispatcher, registry, env) -> {
+                    dispatcher.register(net.minecraft.server.command.CommandManager.literal("hdv")
+                            .executes(ctx -> {
+                                ServerPlayerEntity pl = ctx.getSource().getPlayer();
+                                if (pl == null) return 0;
+                                openHdv(pl);
+                                return 1;
+                            }));
+                    // alias historique : redirigé vers l'HÔTEL DE VENTE. L'ancien
+                    // écran boutique n'achète plus rien (cf. buyShop) — la vente au
+                    // serveur est passée dans /shop.
+                    dispatcher.register(net.minecraft.server.command.CommandManager.literal("marche")
+                            .executes(ctx -> {
+                                ServerPlayerEntity pl = ctx.getSource().getPlayer();
+                                if (pl == null) return 0;
+                                openHdv(pl);
+                                return 1;
+                            }));
+                });
     }
 
     // ── prix vivants (formule DÉTERMINISTE : le client affiche la même) ──
@@ -175,41 +209,56 @@ public final class Market {
 
     // ── session ───────────────────────────────────────────────────────
     public static void open(ServerPlayerEntity pl) {
-        sync(pl);
+        sync(pl, false);
     }
 
-    private static void sync(ServerPlayerEntity pl) {
+    /** ouvre l'écran HÔTEL DE VENTE (même données, autre vue client). */
+    public static void openHdv(ServerPlayerEntity pl) {
+        sync(pl, true);
+    }
+
+    private static void sync(ServerPlayerEntity pl) { sync(pl, false); }
+
+    private static void sync(ServerPlayerEntity pl, boolean hdv) {
         List<MarketDataPayload.Listing> out = new ArrayList<>();
         for (Listing l : LISTINGS) {
             out.add(new MarketDataPayload.Listing(l.id, l.stack.copy(), l.price, l.sellerName,
                     l.seller.equals(pl.getUuid())));
         }
-        ServerPlayNetworking.send(pl, new MarketDataPayload(out, CREDITS.getOrDefault(pl.getUuid(), 0)));
+        List<MarketDataPayload.Purchase> hist = new ArrayList<>();
+        for (Purchase h : HISTORY.getOrDefault(pl.getUuid(), List.of())) {
+            hist.add(new MarketDataPayload.Purchase(h.stack.copy(), h.price, h.seller));
+        }
+        ServerPlayNetworking.send(pl, new MarketDataPayload(out,
+                CREDITS.getOrDefault(pl.getUuid(), 0), CoinZ.balance(pl.getUuid()), hist, hdv));
     }
 
     // ── actions ───────────────────────────────────────────────────────
-    public static void action(ServerPlayerEntity pl, byte op, int a) {
+    public static void action(ServerPlayerEntity pl, byte op, int a) { action(pl, op, a, 0); }
+
+    public static void action(ServerPlayerEntity pl, byte op, int a, int b) {
         switch (op) {
             case 0 -> buyShop(pl, a);
             case 1 -> sellHand(pl);
             case 2 -> buyListing(pl, a);
             case 3 -> publishHand(pl, a);
             case 4 -> claim(pl);
+            case 5 -> publishSlot(pl, a, b);
         }
         sync(pl);
     }
 
+    /**
+     * RETIRÉ — l'achat en boutique vit désormais dans {@link Shop} (/shop).
+     *
+     * <p>Ce catalogue-ci vendait des LOTS au prix du lot (16 planches pour 1 ⛃)
+     * alors que {@link Shop} rachète à l'UNITÉ : la boucle « acheter ici →
+     * revendre là-bas » rapportait jusqu'à +255 ⛃ par cycle sur le trésor doré,
+     * soit une machine à imprimer de la monnaie. On ferme la porte plutôt que
+     * de maintenir deux barèmes en cohérence.</p>
+     */
     private static void buyShop(ServerPlayerEntity pl, int idx) {
-        if (idx < 0 || idx >= CATALOG.size()) return;
-        int cost = price(pl.getWorld(), idx);
-        // boutique payée en CoinZ (même monnaie que l'HDV)
-        if (!CoinZ.trySpend(pl.getUuid(), cost)) {
-            deny(pl, "Pas assez de CoinZ (" + cost + " requis).");
-            return;
-        }
-        ItemStack give = CATALOG.get(idx).stack().copy();
-        if (!pl.giveItemStack(give)) pl.dropItem(give, false);
-        ok(pl, "Acheté pour " + cost + " CoinZ.");
+        deny(pl, "La boutique a déménagé — utilise /shop.");
     }
 
     /** PONT ÉCONOMIQUE : 1 émeraude = 8 CoinZ (le butin de donjon/île/épave
@@ -293,6 +342,15 @@ public final class Market {
             return;
         }
         LISTINGS.remove(found);
+        // historique d'achat (« Mes achats » côté HDV) — copié AVANT la remise,
+        // giveItemStack pouvant vider la pile en la fusionnant dans l'inventaire.
+        Purchase h = new Purchase();
+        h.stack = found.stack.copy();
+        h.price = found.price;
+        h.seller = found.sellerName;
+        List<Purchase> mine = HISTORY.computeIfAbsent(pl.getUuid(), k -> new ArrayList<>());
+        mine.add(0, h);
+        while (mine.size() > MAX_HISTORY) mine.remove(mine.size() - 1);
         if (!pl.giveItemStack(found.stack)) pl.dropItem(found.stack, false);
         // le vendeur (vrai joueur OU bot, via son UUID) est crédité DIRECTEMENT en CoinZ.
         CoinZ.add(found.seller, found.price);
@@ -306,8 +364,22 @@ public final class Market {
     }
 
     private static void publishHand(ServerPlayerEntity pl, int askedPrice) {
-        ItemStack hand = pl.getMainHandStack();
-        if (hand.isEmpty()) { deny(pl, "Prends l'objet à vendre en main."); return; }
+        publish(pl, pl.getMainHandStack(), askedPrice, "Prends l'objet à vendre en main.");
+    }
+
+    /**
+     * HDV : publie l'objet d'un SLOT d'inventaire choisi à l'écran (0..40, mêmes
+     * index que {@code PlayerInventory}). Passe par le même {@link #publish}
+     * que la main — un seul chemin de persistance, un seul plafond d'annonces.
+     */
+    private static void publishSlot(ServerPlayerEntity pl, int slot, int askedPrice) {
+        if (slot < 0 || slot >= pl.getInventory().size()) { deny(pl, "Slot invalide."); return; }
+        publish(pl, pl.getInventory().getStack(slot), askedPrice, "Ce slot est vide.");
+    }
+
+    /** cœur commun de la mise en vente : {@code src} est VIDÉ si l'annonce passe. */
+    private static void publish(ServerPlayerEntity pl, ItemStack src, int askedPrice, String emptyMsg) {
+        if (src == null || src.isEmpty()) { deny(pl, emptyMsg); return; }
         long mine = LISTINGS.stream().filter(l -> l.seller.equals(pl.getUuid())).count();
         if (mine >= MAX_LISTINGS_PER_PLAYER) { deny(pl, "Max " + MAX_LISTINGS_PER_PLAYER + " annonces."); return; }
         int p = Math.max(1, Math.min(999, askedPrice));
@@ -315,10 +387,10 @@ public final class Market {
         l.id = nextId++;
         l.seller = pl.getUuid();
         l.sellerName = pl.getGameProfile().getName();
-        l.stack = hand.copy();
+        l.stack = src.copy();
         l.price = p;
         LISTINGS.add(l);
-        hand.setCount(0);
+        src.setCount(0);
         ok(pl, "Annonce publiée : " + p + " CoinZ.");
         save();
     }
@@ -388,7 +460,21 @@ public final class Market {
             JsonObject cr = new JsonObject();
             for (var e : CREDITS.entrySet()) cr.addProperty(e.getKey().toString(), e.getValue());
             root.add("credits", cr);
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            // historique d'achats HDV (borné à MAX_HISTORY par joueur)
+            JsonObject hist = new JsonObject();
+            for (var e : HISTORY.entrySet()) {
+                JsonArray ha = new JsonArray();
+                for (Purchase h : e.getValue()) {
+                    JsonObject o = new JsonObject();
+                    o.addProperty("price", h.price);
+                    o.addProperty("seller", h.seller);
+                    o.addProperty("item", h.stack.encode(server.getRegistryManager()).toString());
+                    ha.add(o);
+                }
+                hist.add(e.getKey().toString(), ha);
+            }
+            root.add("history", hist);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde marché impossible", e);
         }
@@ -397,6 +483,7 @@ public final class Market {
     private static void load() {
         LISTINGS.clear();
         CREDITS.clear();
+        HISTORY.clear();
         nextId = 1;
         try {
             Path f = file();
@@ -418,6 +505,25 @@ public final class Market {
             }
             JsonObject cr = root.getAsJsonObject("credits");
             for (String k : cr.keySet()) CREDITS.put(UUID.fromString(k), cr.get(k).getAsInt());
+            // historique : facultatif (absent des sauvegardes antérieures)
+            if (root.has("history")) {
+                JsonObject hist = root.getAsJsonObject("history");
+                for (String k : hist.keySet()) {
+                    List<Purchase> out = new ArrayList<>();
+                    for (var el : hist.getAsJsonArray(k)) {
+                        JsonObject o = el.getAsJsonObject();
+                        var st = ItemStack.fromNbt(server.getRegistryManager(),
+                                StringNbtReader.parse(o.get("item").getAsString()));
+                        if (st.isEmpty()) continue;
+                        Purchase h = new Purchase();
+                        h.stack = st.get();
+                        h.price = o.get("price").getAsInt();
+                        h.seller = o.get("seller").getAsString();
+                        out.add(h);
+                    }
+                    if (!out.isEmpty()) HISTORY.put(UUID.fromString(k), out);
+                }
+            }
             Harbor.LOGGER.info("Harbor — marché : {} annonce(s).", LISTINGS.size());
         } catch (Exception e) {
             Harbor.LOGGER.error("Chargement marché impossible", e);

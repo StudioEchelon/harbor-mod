@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * SURNOMS cosmétiques (/nick, /realname). PUREMENT décoratif : c'est le nom
@@ -119,7 +120,7 @@ public final class Nicks {
         JsonObject root = new JsonObject();
         for (var e : NICKS.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde surnoms impossible", ex);
         }

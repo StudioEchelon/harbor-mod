@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.HarborLights;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -97,7 +98,7 @@ public final class ColoredLightFx {
                     .register((stack, idx) -> torchTint, torch.asItem());
         }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("light-tick", client -> {
             if (client.world == null || client.player == null) {
                 SOURCES = List.of();
                 // laisse la teinte redescendre en douceur plutôt que couper net

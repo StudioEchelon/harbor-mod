@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * RANGS PIRATES — plus tu navigues, plus tu montes : Moussaillon → Matelot →
@@ -72,8 +73,15 @@ public final class Ranks {
     public static void addAchievement(net.minecraft.server.network.ServerPlayerEntity pl, long ticks) {
         if (pl == null || ticks <= 0) return;
         ACH.merge(pl.getUuid(), ticks, Long::sum);
-        saveAch();
+        // PERF : saveAch() réécrivait tout harbor_ranks_ach.json à chaque crédit,
+        // y compris dans les boucles de récompense de WorldEvents/Cargo/Research.
+        // Le fichier voisin harbor_ranks.json était DÉJÀ throttlé (% 6000) : on
+        // aligne simplement les deux sur le même gate.
+        dirtyAch = true;
     }
+
+    /** un accomplissement attend d'être écrit (flush sur le gate du tick). */
+    private static boolean dirtyAch;
 
     public static Rank rank(UUID id) { return RANKS[rankIdx(id)]; }
 
@@ -86,7 +94,7 @@ public final class Ranks {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); loadAch(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { save(); saveAch(); });
 
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("rangs", srv -> {
             if (srv.getOverworld().getTime() % 20 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 PLAYED.merge(pl.getUuid(), 20L, Long::sum);
@@ -104,7 +112,10 @@ public final class Ranks {
                     }
                 }
             }
-            if (srv.getOverworld().getTime() % 6000 == 0) save();
+            if (srv.getOverworld().getTime() % 6000 == 0) {
+                save();
+                if (dirtyAch) { saveAch(); dirtyAch = false; }
+            }
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
@@ -139,7 +150,7 @@ public final class Ranks {
         try {
             JsonObject root = new JsonObject();
             for (var e : PLAYED.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde rangs impossible", e);
         }
@@ -165,7 +176,7 @@ public final class Ranks {
         try {
             JsonObject root = new JsonObject();
             for (var e : ACH.entrySet()) if (e.getValue() > 0) root.addProperty(e.getKey().toString(), e.getValue());
-            Files.writeString(achFile(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(achFile(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde accomplissements impossible", e);
         }

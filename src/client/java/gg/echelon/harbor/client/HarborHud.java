@@ -187,6 +187,7 @@ public final class HarborHud {
         float cx = sw / 2f, cy = sh - 40f;
         float pw = Math.max(15f, levelWidth + 9f);
         HarborShaders.rrect(ctx, cx - pw / 2f, cy - 1f, pw, 13f, 6.5f, NAVY);
+        HarborShaders.outline(ctx, cx - pw / 2f, cy - 1f, pw, 13f, 6.5f, 1f, 0x265AE68C);
         ctx.drawText(tr, levelText, (int) (cx - levelWidth / 2f), (int) (cy + 2f), GREEN, false);
     }
 
@@ -201,14 +202,17 @@ public final class HarborHud {
 
         HarborShaders.rrect(ctx, x - 3, y + 3, 188, 22, 11, 0x55040709, 4f, 0);   // ombre douce
         HarborShaders.rrect(ctx, x - 3, y - 1, 188, 24, 11, NAVY, 0, 0, 0.05f);
-        HarborShaders.outline(ctx, x - 3, y - 1, 188, 24, 11, 1.1f, 0x22FFFFFF);
+        HarborShaders.embossTop(ctx, x - 3, y - 1, 188, 24, 11);   // relief moderne discret
+        HarborShaders.outline(ctx, x - 3, y - 1, 188, 24, 11, 1.1f, 0x2AFFFFFF);
 
         for (int i = 0; i < 9; i++) {
-            HarborShaders.rrect(ctx, x + 1 + i * 20, y + 1, 18, 20, 5, 0x14FFFFFF);
+            HarborShaders.rrect(ctx, x + 1 + i * 20, y + 1, 18, 20, 6, 0x12FFFFFF);
         }
 
         float sx = x + selected * 20f;
-        HarborShaders.rrect(ctx, sx - 1, y - 1, 22, 24, 7, 0x225AE68C);
+        // halo doux derrière le slot sélectionné : la sélection « respire »
+        HarborShaders.rrect(ctx, sx - 3, y - 3, 26, 28, 9, 0x1E5AE68C);
+        HarborShaders.rrect(ctx, sx - 1, y - 1, 22, 24, 7, 0x2A5AE68C);
         HarborShaders.outline(ctx, sx - 1, y - 1, 22, 24, 7, 1.5f, GREEN);
 
         if (hasOffhand) {

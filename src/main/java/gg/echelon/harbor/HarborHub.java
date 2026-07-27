@@ -1,5 +1,6 @@
 package gg.echelon.harbor;
 
+import gg.echelon.harbor.game.Perf;
 import gg.echelon.harbor.item.CompassHubItem;
 import gg.echelon.harbor.network.HubOpenPayload;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -53,7 +54,7 @@ public final class HarborHub {
         // verrou par tick : la boussole doit toujours occuper le slot 8, et
         // nulle part ailleurs (si elle a été déplacée, on la retire d'abord
         // pour éviter les doublons, puis on la reforce dans le slot 8).
-        ServerTickEvents.END_SERVER_TICK.register(HarborHub::tick);
+        Perf.tick("hub", HarborHub::tick);
     }
 
     private static void tick(net.minecraft.server.MinecraftServer server) {

@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.client.HarborShaders;
 import gg.echelon.harbor.client.HarborUi;
 import gg.echelon.harbor.network.GraveMarkerPayload;
@@ -48,8 +49,8 @@ public final class GraveWaypointFx {
                 (payload, ctx) -> GRAVES = payload.graves());
         ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> GRAVES = List.of());
 
-        WorldRenderEvents.AFTER_ENTITIES.register(GraveWaypointFx::renderBeams);
-        HudRenderCallback.EVENT.register((ctx, tick) -> renderHud(ctx));
+        ClientPerf.world("grave-beams", GraveWaypointFx::renderBeams);
+        ClientPerf.hud("grave-hud", (ctx, tick) -> renderHud(ctx));
     }
 
     // ── FAISCEAU 3D ────────────────────────────────────────────────────

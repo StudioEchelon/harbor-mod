@@ -1,7 +1,9 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.client.HarborShaders;
 import gg.echelon.harbor.client.HarborUi;
+import gg.echelon.harbor.client.HudOptions;
 import gg.echelon.harbor.network.ThanksPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -68,7 +70,7 @@ public final class ThanksHud {
     public static void init() {
         ClientPlayNetworking.registerGlobalReceiver(ThanksPayload.ID, (payload, ctx) ->
                 ctx.client().execute(() -> receive(payload)));
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("thanks-hud", (ctx, tick) -> render(ctx));
     }
 
     private static void receive(ThanksPayload p) {
@@ -89,13 +91,24 @@ public final class ThanksHud {
     }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.thanks.visible) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.options.hudHidden) return;
         var tr = mc.textRenderer;
         long now = System.currentTimeMillis();
 
+        // ── échelle réglable, ancrée en haut-centre (coin du bandeau principal) ──
+        int sw0 = ctx.getScaledWindowWidth();
+        float scale = HudOptions.thanks.scale;
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(sw0 / 2f, 0, 0);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.getMatrices().translate(-sw0 / 2f, 0, 0);
+
         renderBanner(ctx, tr, now);
         renderToasts(ctx, tr, now);
+
+        ctx.getMatrices().pop();
     }
 
     private static void renderBanner(DrawContext ctx, net.minecraft.client.font.TextRenderer tr, long now) {

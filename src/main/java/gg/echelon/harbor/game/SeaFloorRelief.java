@@ -17,10 +17,30 @@ import java.util.ArrayDeque;
  */
 public final class SeaFloorRelief {
 
-    /** sommet de la couche de sable du superflat (min_y -64 + 20 couches). */
-    private static final int FLAT_FLOOR_TOP = -44;
-    private static final int MAX_HEIGHT = 26;
-    private static final int COLUMNS_PER_TICK = 12;
+    /** 1er Y d'EAU du superflat (min_y 320 + 24 couches solides) — le fond plat est à 343. */
+    private static final int FLAT_FLOOR_TOP = 344;
+    /** 26 → 18 : avec 40 blocs d'eau utile (344..383), une dune de 18 laisse
+     *  encore ≥ 22 blocs d'eau au-dessus — le relief ne frôle jamais la surface. */
+    private static final int MAX_HEIGHT = 18;
+    /** PERF : 12 → 6. Chaque colonne pose jusqu'à MAX_HEIGHT blocs (relight sous
+     *  la colonne d'eau). 6 colonnes/tick suffisent : un chunk est sculpté en ~43
+     *  ticks (2 s), invisible à l'œil — le sculpteur travaille en avant du joueur. */
+    private static final int COLUMNS_PER_TICK = 6;
+
+    /**
+     * PERF — Y MAXIMAL où le fond marin peut se trouver dans {@code harbor:ocean}.
+     *
+     * <p>La dimension est un SUPERFLAT : bedrock/deepslate/stone/gravel/sable
+     * jusqu'à {@link #FLAT_FLOOR_TOP} − 1 (343), puis <b>40 blocs d'eau</b> jusqu'à
+     * la mer (surface = 384, inchangée). Tous les systèmes de fond partent de ce
+     * plafond au lieu du sommet de la colonne : scans courts et jamais piégés par
+     * une île ou une épave flottante à la place du vrai plancher.
+     *
+     * <p>Le relief ne dépasse jamais {@code FLAT_FLOOR_TOP + MAX_HEIGHT} (362) et
+     * le décor rocheux ajoute ≤ 5 blocs : partir de 370 est donc exact, et reste
+     * sous la surface (383 = dernier bloc d'eau).
+     */
+    public static final int SCAN_TOP = FLAT_FLOOR_TOP + MAX_HEIGHT + 8;   // = 370
 
     private record Job(ServerWorld world, ChunkPos pos, int nextColumn) {}
 
@@ -38,6 +58,10 @@ public final class SeaFloorRelief {
             while (budget > 0 && !QUEUE.isEmpty()) {
                 Job j = QUEUE.poll();
                 if (!j.world.isChunkLoaded(j.pos.x, j.pos.z)) continue;
+                // PERF : ce système était le SEUL sans garde de proximité — il
+                // sculptait n'importe quel chunk chargé de harbor:ocean, y compris
+                // ceux laissés chargés loin de tout joueur (ticket portail, etc.).
+                if (!NearPlayer.within(j.world, j.pos.getCenterX(), j.pos.getCenterZ(), 224)) continue;
                 // idempotence : colonne 0 déjà sculptée (ou plate) → re-check pas cher
                 int done = sculpt(j, budget);
                 budget -= (done - j.nextColumn);

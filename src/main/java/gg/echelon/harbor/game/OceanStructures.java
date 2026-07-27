@@ -126,9 +126,15 @@ public final class OceanStructures {
     // ── construction budget-limitée ───────────────────────────────────
     private static void tickBuild() {
         int budget = BLOCKS_PER_TICK;
+        // PERF — plafond de PLANIFICATIONS par tick. Un plan qui échoue (site déjà
+        // construit, pas d'eau) ne consommait AUCUN budget : la boucle enchaînait
+        // donc jusqu'à 128 plans d'île sur un seul tick. 1 max.
+        int plans = 1;
         while (budget > 0 && !QUEUE.isEmpty()) {
             Task t = QUEUE.peek();
             if (!t.planned) {
+                if (plans <= 0) return;
+                plans--;
                 QUEUE.poll();
                 // seulement près d'un joueur : pas d'avalanche de génération
                 // proximité HORIZONTALE (voir NearPlayer : la variante 3D ne matchait jamais)
@@ -136,7 +142,12 @@ public final class OceanStructures {
                     continue;   // abandonné — reproposé au prochain chunk-load
                 }
                 if (!t.world.isChunkLoaded(t.origin.getX() >> 4, t.origin.getZ() >> 4)) continue;
-                if (!plan(t)) continue;      // déjà construit ou pas d'eau
+                // sous-bloc le plus coûteux du système : le plan d'une île fait
+                // encore ~9 000 entrées + un tri, sur un seul tick. Mesuré à part.
+                final Task ft = t;
+                final boolean[] ok = new boolean[1];
+                Perf.time("struct-plan", () -> ok[0] = plan(ft));
+                if (!ok[0]) continue;        // déjà construit ou pas d'eau
                 t.planned = true;
                 QUEUE.addFirst(t);
                 continue;
@@ -158,7 +169,9 @@ public final class OceanStructures {
 
     /** top de l'eau (y du dernier bloc d'eau), ou -9999. */
     private static int waterTop(ServerWorld world, int x, int z) {
-        for (int y = world.getSeaLevel() + 1; y >= world.getSeaLevel() - 8; y--) {
+        // surface réelle par monde (getSeaLevel = -63 en dur sur les générateurs plats)
+        int s = Rafts.seaSurfaceY(world);
+        for (int y = s; y >= s - 9; y--) {
             BlockPos p = new BlockPos(x, y, z);
             if (world.getFluidState(p).isIn(FluidTags.WATER)) return y;
         }
@@ -167,15 +180,22 @@ public final class OceanStructures {
 
     /** fond marin (dernier bloc solide sous l'eau), ou -9999. */
     private static int seaFloor(ServerWorld world, int x, int z) {
-        // Départ au sommet RÉEL (heightmap), pas y=30 : le fond de harbor:ocean
-        // (mer=384) est bien au-dessus de 30, l'ancien scan ne le trouvait jamais.
-        for (int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z);
-                y >= world.getBottomY(); y--) {
-            BlockPos p = new BlockPos(x, y, z);
+        // PERF : départ au haut de la BANDE DE FOND connue (-10) et non au sommet
+        // de la colonne (384) — 448 itérations (getFluidState + getBlockState +
+        // isSolidBlock + un BlockPos alloué) → ≤ 54. cf. SeaFloorRelief.SCAN_TOP.
+        BlockPos.Mutable p = new BlockPos.Mutable();
+        for (int y = Math.min(world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, x, z),
+                SeaFloorRelief.SCAN_TOP); y >= world.getBottomY(); y--) {
+            p.set(x, y, z);
             if (!world.getFluidState(p).isIn(FluidTags.WATER)
                     && world.getBlockState(p).isSolidBlock(world, p)) return y;
         }
         return -9999;
+    }
+
+    /** clé compacte X/Z pour l'indexation des colonnes (évite les scans linéaires). */
+    private static long xzKey(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
     }
 
     /** construit le plan de blocs (trié bas→haut). false = skip (déjà fait). */
@@ -214,11 +234,20 @@ public final class OceanStructures {
         BlockPos probe = c.up(2);
         if (w.getBlockState(probe).isSolidBlock(w, probe)) return false;
 
-        int R = 20 + rnd.nextInt(16);                    // diamètre 40-70
+        // PERF — rayon ramené de 20-35 à 13-20 (diamètre 26-40 au lieu de 40-70).
+        // À R=35 le plan contenait ~50 000 entrées : construites d'un coup dans
+        // plan() (LinkedHashMap + tri d'une liste de 50 000) = pic franc sur UN
+        // tick, puis 50 000 / 40 = 1 250 ticks (1 min) à poser, pendant lesquels
+        // la file bloque villages/ruines/épaves. À R=20 : ~9 000 entrées (-80 %).
+        int R = 13 + rnd.nextInt(8);
         boolean bambooIsle = rnd.nextFloat() < 0.30f;    // variante « île bambou »
         int peak = 4 + R / 6;
 
         List<BlockPos> grassTops = new ArrayList<>();
+        // index X/Z des sommets d'herbe : l'ancrage des tiges de bambou faisait un
+        // balayage LINÉAIRE de grassTops (jusqu'à 5 000 entrées) pour CHAQUE tige,
+        // soit ~500 000 comparaisons par île. HashSet → O(1).
+        Map<Long, BlockPos> grassAt = new HashMap<>();
         for (int dx = -R; dx <= R; dx++) {
             for (int dz = -R; dz <= R; dz++) {
                 double d = Math.hypot(dx, dz) / R;
@@ -235,7 +264,11 @@ public final class OceanStructures {
                     else b = Blocks.STONE;
                     out.put(new BlockPos(c.getX() + dx, y, c.getZ() + dz), b.getDefaultState());
                 }
-                if (!beach && top > surf + 1) grassTops.add(new BlockPos(c.getX() + dx, top, c.getZ() + dz));
+                if (!beach && top > surf + 1) {
+                    BlockPos gt = new BlockPos(c.getX() + dx, top, c.getZ() + dz);
+                    grassTops.add(gt);
+                    grassAt.put(xzKey(gt.getX(), gt.getZ()), gt);
+                }
             }
         }
         if (grassTops.isEmpty()) return true;
@@ -270,11 +303,8 @@ public final class OceanStructures {
             int stalks = 5 + rnd.nextInt(7);
             for (int s = 0; s < stalks; s++) {
                 int bx = g.getX() + rnd.nextInt(7) - 3, bz = g.getZ() + rnd.nextInt(7) - 3;
-                // ancre chaque tige sur une colonne d'herbe connue
-                BlockPos anchor = null;
-                for (BlockPos gt : grassTops) {
-                    if (gt.getX() == bx && gt.getZ() == bz) { anchor = gt; break; }
-                }
+                // ancre chaque tige sur une colonne d'herbe connue (lookup O(1))
+                BlockPos anchor = grassAt.get(xzKey(bx, bz));
                 if (anchor == null) continue;
                 int bh = 4 + rnd.nextInt(6);
                 for (int y = 1; y <= bh; y++) {
@@ -422,7 +452,7 @@ public final class OceanStructures {
     }
 
     private static void spawnMerchant(ServerWorld w, BlockPos c) {
-        int y = w.getSeaLevel() + 1;
+        int y = Rafts.seaSurfaceY(w);
         // pas de doublon : un « Marchand » traîne déjà ?
         var box = new net.minecraft.util.math.Box(c.getX() - 6, y - 2, c.getZ() - 6,
                 c.getX() + 6, y + 4, c.getZ() + 6);

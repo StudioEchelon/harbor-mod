@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Réglages de la voix de proximité, persistés dans {@code config/harbor-voice.json}
@@ -43,7 +44,7 @@ public final class VoiceOptions {
     public static void save() {
         String json = "{\n  \"device\": \"" + esc(device == null ? "" : device) + "\"\n}\n";
         try {
-            Files.writeString(file(), json);
+            SafeIO.writeString(file(), json);
         } catch (IOException ignored) {}
     }
 

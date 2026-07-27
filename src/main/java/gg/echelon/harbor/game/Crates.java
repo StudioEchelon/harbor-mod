@@ -48,14 +48,15 @@ public final class Crates {
         PayloadTypeRegistry.playS2C().register(CrateOpenPayload.ID, CrateOpenPayload.CODEC);
 
         // ── table interne (poids par rareté : 60 / 25 / 12 / 3) ──────
-        // commun
-        add(HarborBlocks.BANANA, 12, 0, 16);
-        add(HarborBlocks.RUM_BOTTLE, 3, 0, 14);
-        add(HarborBlocks.CANTEEN, 1, 0, 10);
-        add(HarborBlocks.FISHING_NET_ITEM, 2, 0, 10);
-        add(HarborBlocks.ECHELONIUM, 2, 0, 10);
+        // commun — quantités remontées (même table, mêmes poids : seule la
+        // générosité par tirage change, la rareté relative est inchangée).
+        add(HarborBlocks.BANANA, 16, 0, 16);
+        add(HarborBlocks.RUM_BOTTLE, 5, 0, 14);
+        add(HarborBlocks.CANTEEN, 1, 0, 10);   // maxCount(1) : la gourde ne s'empile pas
+        add(HarborBlocks.FISHING_NET_ITEM, 3, 0, 10);
+        add(HarborBlocks.ECHELONIUM, 4, 0, 10);
         // rare
-        add(HarborBlocks.ZIRCON_INGOT, 3, 1, 8);
+        add(HarborBlocks.ZIRCON_INGOT, 5, 1, 8);
         add(HarborBlocks.HARPOON, 1, 1, 6);
         add(HarborBlocks.PIRATE_PISTOL, 1, 1, 6);
         add(HarborBlocks.TREASURE_MAP, 1, 1, 5);
@@ -69,12 +70,15 @@ public final class Crates {
         add(HarborBlocks.OFFSHORE_RIG_ITEM, 1, 3, 1);
 
         // give différé : synchro avec la fin de l'anim client
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
+        Perf.tick("caisses", server -> {
             if (PENDING.isEmpty()) return;
             long now = server.getOverworld().getTime();
             for (Iterator<Pending> it = PENDING.iterator(); it.hasNext(); ) {
                 Pending p = it.next();
-                if (now < p.giveAt()) continue;
+                // garde-fou : une entrée dont l'échéance est aberrante (horloge
+                // déplacée par une commande /time, monde rechargé…) ne doit jamais
+                // retenir un joueur indéfiniment.
+                if (now < p.giveAt() && p.giveAt() - now <= 20 * 60) continue;
                 it.remove();
                 if (p.player().isDisconnected()) continue;
                 p.player().getInventory().offerOrDrop(p.stack().copy());
@@ -107,6 +111,7 @@ public final class Crates {
     /** Ouverture : tirage, bande roulette, payload client, give différé. */
     public static void open(ServerPlayerEntity player, BlockPos pos) {
         Entry win = roll();
+        Achievements.onCrateOpened(player, win.rarity());
         // bande : items tirés au même poids (crédible), gagnant à WIN_INDEX
         List<Identifier> reel = new ArrayList<>(REEL_LEN);
         for (int i = 0; i < REEL_LEN; i++) {
@@ -117,8 +122,14 @@ public final class Crates {
                 new CrateOpenPayload(pos, (byte) win.rarity(), WIN_INDEX, reel));
         player.getServerWorld().playSound(null, pos, SoundEvents.BLOCK_CHEST_OPEN,
                 SoundCategory.BLOCKS, 0.8f, 0.8f);
+        // BUG : l'échéance était calculée sur l'horloge du MONDE DU JOUEUR, mais
+        // comparée à celle de l'OVERWORLD dans le tick. Les mondes-radeau Fantasy
+        // ont leur propre horloge (setShouldTickTime + setTickWhenEmpty(false)),
+        // qui DÉRIVE de l'overworld et se fige quand le monde est vide → l'entrée
+        // n'expirait jamais et retenait le ServerPlayerEntity (donc son monde et
+        // ses chunks) à vie. On utilise la même horloge des deux côtés.
         PENDING.add(new Pending(player, new ItemStack(win.item(), win.count()), win.rarity(),
-                player.getServerWorld().getTime() + TOTAL_TICKS));
+                player.getServer().getOverworld().getTime() + TOTAL_TICKS));
     }
 
     private static Entry roll() {

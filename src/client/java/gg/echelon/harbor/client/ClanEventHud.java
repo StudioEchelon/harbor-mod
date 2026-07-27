@@ -51,10 +51,11 @@ public final class ClanEventHud {
                         payload.eventId(), payload.phase(), payload.secondsLeft(),
                         Math.max(1, payload.totalSeconds()), payload.myScore(),
                         payload.top(), System.currentTimeMillis())));
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("clan-event-hud", (ctx, tick) -> render(ctx));
     }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.clanEvent.visible) return;
         State s = ACTIVE;
         if (s == null) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -65,6 +66,14 @@ public final class ClanEventHud {
         if (s.phase() == 2 && now - s.receivedMs() > 4000) { ACTIVE = null; return; }
         // plus de nouvelles du serveur (sync 2 s) depuis 7 s → on range
         if (now - s.receivedMs() > 7000) { ACTIVE = null; return; }
+
+        // ── échelle réglable, ancrée en haut-droite (coin du panneau) ──
+        int sw0 = ctx.getScaledWindowWidth();
+        float scale = HudOptions.clanEvent.scale;
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(sw0, 0, 0);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.getMatrices().translate(-sw0, 0, 0);
 
         int id = MathHelper.clamp(s.eventId(), 0, KEYS.length - 1);
         int accent = ACCENTS[id];
@@ -125,5 +134,7 @@ public final class ClanEventHud {
         ty += 2;
         Text mine = Text.translatable("hud.harbor.clanevent.you", s.myScore()).setStyle(HarborUi.FONT);
         ctx.drawText(tr, mine, x + 10, ty, (accent & 0x00FFFFFF) | 0xFF000000, false);
+
+        ctx.getMatrices().pop();
     }
 }

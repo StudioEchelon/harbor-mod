@@ -17,7 +17,6 @@ import net.minecraft.util.Identifier;
  * @param maxLevel   palier maximum
  * @param balance    solde CoinZ (affordabilité)
  * @param bestTier   meilleur palier de réputation du joueur (gate)
- * @param sailPct    vitesse de voile par palier, en % (len = maxLevel)
  * @param cargoCap   capacité de cale par palier (len = maxLevel)
  * @param sonar      portée sonar par palier, en blocs (len = maxLevel)
  * @param cannon     socles de canon par palier (len = maxLevel)
@@ -25,7 +24,7 @@ import net.minecraft.util.Identifier;
  * @param reqTier    palier de réputation requis pour ATTEINDRE le palier (i+1) (len = maxLevel)
  */
 public record HullDataPayload(boolean open, int level, int maxLevel, long balance, int bestTier,
-                              int[] sailPct, int[] cargoCap, int[] sonar, int[] cannon,
+                              int[] cargoCap, int[] sonar, int[] cannon,
                               int[] upgradeCost, int[] reqTier) implements CustomPayload {
 
     public static final Id<HullDataPayload> ID = new Id<>(Identifier.of(Harbor.MOD_ID, "hull_data"));
@@ -47,7 +46,6 @@ public record HullDataPayload(boolean open, int level, int maxLevel, long balanc
                 buf.writeVarInt(p.maxLevel);
                 buf.writeVarLong(p.balance);
                 buf.writeVarInt(p.bestTier);
-                writeArr(buf, p.sailPct, p.maxLevel);
                 writeArr(buf, p.cargoCap, p.maxLevel);
                 writeArr(buf, p.sonar, p.maxLevel);
                 writeArr(buf, p.cannon, p.maxLevel);
@@ -60,14 +58,13 @@ public record HullDataPayload(boolean open, int level, int maxLevel, long balanc
                 int maxLevel = buf.readVarInt();
                 long balance = buf.readVarLong();
                 int bestTier = buf.readVarInt();
-                int[] sailPct = readArr(buf, maxLevel);
                 int[] cargoCap = readArr(buf, maxLevel);
                 int[] sonar = readArr(buf, maxLevel);
                 int[] cannon = readArr(buf, maxLevel);
                 int[] upgradeCost = readArr(buf, maxLevel);
                 int[] reqTier = readArr(buf, maxLevel);
                 return new HullDataPayload(open, level, maxLevel, balance, bestTier,
-                        sailPct, cargoCap, sonar, cannon, upgradeCost, reqTier);
+                        cargoCap, sonar, cannon, upgradeCost, reqTier);
             });
 
     @Override public Id<? extends CustomPayload> getId() { return ID; }

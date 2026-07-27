@@ -102,7 +102,7 @@ public final class Chat {
                 (handler, sender, srv) -> sendPerm(handler.player));
 
         // le rang peut monter en cours de session → on rafraîchit la permission
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("chat", srv -> {
             if (srv.getTicks() % 200 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 boolean can = canHexChat(pl);

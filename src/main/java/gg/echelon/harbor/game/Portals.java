@@ -34,6 +34,7 @@ import java.util.List;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Portails de donjon : placés par commande, persistés en JSON dans le monde.
@@ -53,12 +54,20 @@ public final class Portals {
         public float charge;        // 0..1 (état d'ouverture, synchronisé au client)
         public long cooldownUntil;  // ticks monde : anti re-téléportation immédiate
         public String dim;          // monde du portail (ex. harbor:ocean) — null = overworld
+        /** PERF : clé de dimension résolue une fois, pas à chaque tick. */
+        transient net.minecraft.registry.RegistryKey<net.minecraft.world.World> dimKey;
     }
 
     private static ServerWorld worldOf(MinecraftServer srv, Portal p) {
         if (p.dim == null) return srv.getOverworld();
-        ServerWorld w = srv.getWorld(net.minecraft.registry.RegistryKey.of(
-                net.minecraft.registry.RegistryKeys.WORLD, net.minecraft.util.Identifier.of(p.dim)));
+        // PERF : Identifier.of() valide la chaîne et RegistryKey.of() alloue ;
+        // les faire 20×/s × nb de portails × nb de joueurs était gratuit-en-apparence
+        // mais bien visible au profil. On mémorise la clé sur le portail.
+        if (p.dimKey == null) {
+            p.dimKey = net.minecraft.registry.RegistryKey.of(
+                    net.minecraft.registry.RegistryKeys.WORLD, net.minecraft.util.Identifier.of(p.dim));
+        }
+        ServerWorld w = srv.getWorld(p.dimKey);
         return w != null ? w : srv.getOverworld();
     }
 
@@ -72,11 +81,14 @@ public final class Portals {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
         ServerTickEvents.END_SERVER_TICK.register(srv -> Perf.time("portails", () -> tick(srv)));
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, srv) -> LAST_SYNC.remove(handler.player.getUuid()));
         registerCommands();
     }
 
     // ── boucle ────────────────────────────────────────────────────────
     private static void tick(MinecraftServer srv) {
+        if (LIST.isEmpty()) return;   // aucun portail : rien à faire, pas de scan de joueurs
         long time = srv.getOverworld().getTime();
 
         for (Portal p : LIST) {
@@ -112,18 +124,34 @@ public final class Portals {
             }
         }
 
-        // sync léger : chaque joueur reçoit les portails de SON monde, toutes les 3 ticks
+        // sync léger : chaque joueur reçoit les portails de SON monde, toutes les 3 ticks.
+        // PERF : la charge ne bouge QUE quand quelqu'un est dans un portail — donc
+        // 99 % du temps le paquet est identique au précédent. On déduplique par
+        // signature : plus de broadcast 6,7 Hz d'un payload inchangé.
         if (time % 3 == 0) {
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 List<PortalSyncPayload.Entry> entries = new ArrayList<>();
+                // le monde entre dans la signature : changer de dimension force un renvoi
+                long sig = pl.getServerWorld().getRegistryKey().getValue().hashCode();
                 for (Portal p : LIST) {
                     if (worldOf(srv, p) != pl.getServerWorld()) continue;
                     entries.add(new PortalSyncPayload.Entry(p.pos, p.yaw, p.name, (byte) p.difficulty, p.charge));
+                    sig = sig * 31 + p.pos.hashCode();
+                    sig = sig * 31 + Float.floatToRawIntBits(p.charge);
                 }
+                Long prev = LAST_SYNC.get(pl.getUuid());
+                if (prev != null && prev == sig) continue;
+                LAST_SYNC.put(pl.getUuid(), sig);
                 ServerPlayNetworking.send(pl, new PortalSyncPayload(entries));
             }
         }
     }
+
+    /** signature du dernier PortalSyncPayload envoyé à chaque joueur (dédup). */
+    private static final java.util.Map<java.util.UUID, Long> LAST_SYNC = new java.util.HashMap<>();
+
+    /** un joueur qui change de monde doit recevoir la liste de son nouveau monde. */
+    public static void invalidate(java.util.UUID player) { LAST_SYNC.remove(player); }
 
     // ── entrée dans le donjon ─────────────────────────────────────────
     private static void enter(ServerPlayerEntity pl, Portal p, ServerWorld world) {
@@ -297,7 +325,7 @@ public final class Portals {
         JsonObject root = new JsonObject();
         root.add("portals", arr);
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde portails impossible", e);
         }

@@ -1,16 +1,13 @@
 package gg.echelon.harbor.game;
 
-import gg.echelon.harbor.Harbor;
-import gg.echelon.harbor.entity.RaftEntity;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.projectile.ProjectileEntity;
+import net.minecraft.entity.vehicle.BoatEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -21,10 +18,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,10 +37,9 @@ import static net.minecraft.server.command.CommandManager.literal;
  * worldgen — avec ses budgets/plafonds déjà en place (≤40 blocs/tick, génération
  * déterministe par cellule, proche-joueur uniquement).
  *
- * <p>On y arrive sur un SKIFF : un {@link RaftEntity} minuscule ({@link #SKIFF}),
- * bien plus petit que le radeau-maison (plafonné à {@link Rafts#MAX_RAFT_BLOCKS})
- * — pas de gros raft traîné dans la dim partagée, donc pas de lag. Le skiff est
- * détruit au retour/déco (aucune litière d'entités).</p>
+ * <p>On y arrive sur un SKIFF : une simple BARQUE vanilla. Le radeau-maison ne
+ * bouge plus (structure statique en blocs réels) et n'est jamais traîné dans la
+ * dim partagée. Le skiff est détruit au retour/déco (aucune litière d'entités).</p>
  *
  * <p>PvP NAVAL — STRICTEMENT OPT-IN et borné à cette dim. Le garde
  * {@link ServerLivingEntityEvents#ALLOW_DAMAGE} ANNULE tout dégât joueur↔joueur
@@ -111,7 +105,7 @@ public final class Expedition {
 
         // garde-fou : un joueur qui a quitté la mer (autre moyen) perd son
         // pavillon et son skiff est ramassé (pas d'entités orphelines).
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("expedition", srv -> {
             if (srv.getTicks() % 40 != 0 || (SKIFFS.isEmpty() && PVP.isEmpty())) return;
             SKIFFS.keySet().removeIf(id -> {
                 ServerPlayerEntity pl = srv.getPlayerManager().getPlayer(id);
@@ -162,18 +156,16 @@ public final class Expedition {
         // vieux skiff éventuel : on le ramasse d'abord
         discardSkiff(pl.getUuid());
 
-        RaftEntity skiff = Harbor.RAFT.create(sea);
-        if (skiff == null) return 0;
-        List<BlockPos> rel = new ArrayList<>();
-        List<BlockState> states = new ArrayList<>();
-        buildSkiff(rel, states);
+        // SKIFF = BARQUE VANILLA. L'ancien skiff était un raft-entité porteur de
+        // blocs virtuels : retiré avec tout le système d'entité du radeau (sa
+        // collision custom tournait pour chaque entité, chaque tick). Une barque
+        // vanilla donne le même usage (arriver/repartir à la rame) pour un coût
+        // moteur nul, et reste jetable au retour/déco.
         float yaw = Math.round(pl.getYaw() / 90f) * 90f;
+        BoatEntity skiff = net.minecraft.entity.EntityType.BOAT.create(sea);
+        if (skiff == null) return 0;
+        skiff.setVariant(BoatEntity.Type.SPRUCE);
         skiff.refreshPositionAndAngles(x + 0.5, waterY, z + 0.5, yaw, 0);
-        skiff.setup(rel, states, Map.of(), yaw);
-        // owner VOLONTAIREMENT null : si le skiff s'auto-ancre sur une île, RaftEntity.anchor()
-        // NE DOIT PAS appeler Rafts.setHome(owner, …) — cela écraserait la position du
-        // radeau-maison privé du joueur (perte de données). Le skiff est jetable.
-        skiff.owner = null;
         sea.spawnEntity(skiff);
         SKIFFS.put(pl.getUuid(), skiff.getId());
 
@@ -228,25 +220,6 @@ public final class Expedition {
         return 1;
     }
 
-    // ── skiff : petite plateforme (bien sous le plafond du radeau-maison) ─
-    private static void buildSkiff(List<BlockPos> rel, List<BlockState> states) {
-        BlockState planks = Blocks.SPRUCE_PLANKS.getDefaultState();
-        BlockState log = Blocks.SPRUCE_LOG.getDefaultState();
-        // pont 5×3 (x −2..2, z −1..1)
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 1;
-                rel.add(new BlockPos(dx, 0, dz));
-                states.add(corner ? log : planks);
-            }
-        }
-        // garde-corps arrière + fanal (déco, structure minuscule ~18 blocs)
-        rel.add(new BlockPos(-2, 1, 0)); states.add(Blocks.SPRUCE_FENCE.getDefaultState());
-        rel.add(new BlockPos(-2, 2, 0)); states.add(Blocks.LANTERN.getDefaultState());
-        rel.add(new BlockPos(2, 1, 1));  states.add(Blocks.SPRUCE_FENCE.getDefaultState());
-        rel.add(new BlockPos(2, 1, -1)); states.add(Blocks.SPRUCE_FENCE.getDefaultState());
-    }
-
     private static void discardSkiff(UUID id) {
         Integer eid = SKIFFS.remove(id);
         if (eid != null) discardSkiffEntityById(eid);
@@ -261,6 +234,6 @@ public final class Expedition {
         ServerWorld sea = server == null ? null : server.getWorld(Rafts.OCEAN);
         if (sea == null) return;
         Entity e = sea.getEntityById(eid);
-        if (e instanceof RaftEntity) e.discard();
+        if (e instanceof BoatEntity) e.discard();
     }
 }

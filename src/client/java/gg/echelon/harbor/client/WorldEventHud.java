@@ -49,10 +49,11 @@ public final class WorldEventHud {
                 ctx.client().execute(() -> ACTIVE = new State(
                         payload.state(), payload.type(), payload.x(), payload.z(),
                         payload.secondsLeft(), System.currentTimeMillis())));
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("world-event-hud", (ctx, tick) -> render(ctx));
     }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.worldEvent.visible) return;
         State s = ACTIVE;
         if (s == null) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -63,6 +64,14 @@ public final class WorldEventHud {
         if (s.state() == 2 && now - s.receivedMs() > 3000) { ACTIVE = null; return; }
         // filet de sécurité : plus de nouvelles depuis 8 s → on range
         if (now - s.receivedMs() > 8000) { ACTIVE = null; return; }
+
+        // ── échelle réglable, ancrée en haut-centre (coin du bandeau) ──
+        int sw0 = ctx.getScaledWindowWidth();
+        float scale = HudOptions.worldEvent.scale;
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(sw0 / 2f, 0, 0);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.getMatrices().translate(-sw0 / 2f, 0, 0);
 
         int id = MathHelper.clamp(s.type(), 0, KEYS.length - 1);
         int accent = ACCENTS[id];
@@ -118,5 +127,7 @@ public final class WorldEventHud {
         int bx = x + 21, bw = w - 32;
         HarborShaders.rrect(ctx, bx, y + h - 9, bw, 4, 2, 0x30FFFFFF);
         if (frac > 0f) HarborShaders.rrect(ctx, bx, y + h - 9, bw * frac, 4, 2, dot);
+
+        ctx.getMatrices().pop();
     }
 }

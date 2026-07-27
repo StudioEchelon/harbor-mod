@@ -24,6 +24,9 @@ public class SharkEntity extends HostileEntity {
     private double orbit = Math.random() * Math.PI * 2;
     private int lungeTimer = 0;
     private int biteCd = 0;
+    /** PERF : cible et hardiesse rafraîchies 1 tick sur 5 (cf. tick()). */
+    private PlayerEntity cachedTarget;
+    private float cachedRage;
 
     public SharkEntity(EntityType<? extends HostileEntity> type, World world) {
         super(type, world);
@@ -68,15 +71,27 @@ public class SharkEntity extends HostileEntity {
         if (getWorld().isClient) return;
 
         if (!isTouchingWater()) {
-            setVelocity(getVelocity().add(0, -0.05, 0).multiply(0.96));
+            // BUG : travel() délègue déjà à super.travel() hors de l'eau, qui
+            // applique la gravité vanilla ; ce -0.05 supplémentaire la doublait,
+            // un requin échoué tombait deux fois trop vite.
+            setVelocity(getVelocity().multiply(0.96));
             return;
         }
 
-        // NUITS VARIABLES : plus la nuit est noire, plus le requin est hardi
-        // (détection plus loin, charges plus fréquentes, cercle plus serré).
-        float rage = gg.echelon.harbor.game.Nights.dangerMul(getWorld());
+        // PERF : getClosestPlayer() balaie tous les joueurs du monde. À 20 Hz,
+        // multiplié par le nombre de requins (jusqu'à 3 par joueur), c'était le
+        // plus gros consommateur de scans du mod. La cible est rafraîchie tous
+        // les 5 ticks (0,25 s) : imperceptible, 5× moins de scans.
+        if (this.age % 5 == 0 || cachedRage == 0f) {
+            // NUITS VARIABLES : plus la nuit est noire, plus le requin est hardi
+            // (détection plus loin, charges plus fréquentes, cercle plus serré).
+            cachedRage = gg.echelon.harbor.game.Nights.dangerMul(getWorld());
+            cachedTarget = getWorld().getClosestPlayer(this, 28 * cachedRage);
+        }
+        float rage = cachedRage;
+        PlayerEntity target = cachedTarget;
+        if (target != null && (!target.isAlive() || target.isRemoved())) target = null;
 
-        PlayerEntity target = getWorld().getClosestPlayer(this, 28 * rage);
         boolean targetInWater = target != null
                 && (target.isTouchingWater() || (target.hasVehicle() && target.getVehicle().isTouchingWater()));
 

@@ -74,12 +74,13 @@ public final class VoiceRooms {
         // déconnexion = quitte le salon
         ServerPlayConnectionEvents.DISCONNECT.register((handler, srv) -> {
             IN_ROOM.remove(handler.getPlayer().getUuid());
+            forget(handler.getPlayer().getUuid());
             cleanup();
             syncAll(srv);
         });
 
         // sync périodique légère (nouveaux joueurs, dérives)
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("voice-rooms", srv -> {
             if (srv.getOverworld().getTime() % 100 == 0) syncAll(srv);
         });
     }
@@ -164,9 +165,24 @@ public final class VoiceRooms {
             }
             rooms.add(new VoiceRoomsPayload.Room(r.id, r.name, r.isPrivate, r.owner, members));
         }
+        // PERF : syncAll() est déjà appelé sur CHAQUE événement pertinent
+        // (création, join, leave, déconnexion) ; le tick périodique de 5 s n'est
+        // qu'un filet de sécurité qui rediffusait jusqu'à 32 salons × leurs
+        // membres à tout le monde. Dédup par signature de la liste construite.
+        int sig = rooms.hashCode();
         for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
-            ServerPlayNetworking.send(pl,
-                    new VoiceRoomsPayload(rooms, IN_ROOM.getOrDefault(pl.getUuid(), -1)));
+            int mine = IN_ROOM.getOrDefault(pl.getUuid(), -1);
+            int full = sig * 31 + mine;
+            Integer prev = LAST_SYNC.get(pl.getUuid());
+            if (prev != null && prev == full) continue;
+            LAST_SYNC.put(pl.getUuid(), full);
+            ServerPlayNetworking.send(pl, new VoiceRoomsPayload(rooms, mine));
         }
     }
+
+    /** signature du dernier VoiceRoomsPayload envoyé à chaque joueur (dédup). */
+    private static final java.util.Map<UUID, Integer> LAST_SYNC = new java.util.HashMap<>();
+
+    /** un joueur qui part ne doit rien retenir. */
+    public static void forget(UUID id) { LAST_SYNC.remove(id); }
 }

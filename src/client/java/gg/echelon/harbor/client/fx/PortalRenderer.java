@@ -38,6 +38,14 @@ public final class PortalRenderer {
     /** état d'anim par portail : [0]=dernière charge vue, [1]=instant du burst d'ouverture (s). */
     private static final java.util.Map<net.minecraft.util.math.BlockPos, double[]> STATE = new java.util.HashMap<>();
 
+    /** découpage lettre-à-lettre d'un nom de portail, mémoïsé (cf. hologram()). */
+    private record Glyphs(Text[] chars, float[] widths, float total) {}
+
+    private static final java.util.Map<String, Glyphs> GLYPHS = new java.util.HashMap<>();
+
+    /** au-delà, l'hologramme est illisible : on ne paie plus son texte ni sa plaque. */
+    private static final double HOLO_DIST = 48;
+
     private PortalRenderer() {}
 
     private static void tryLoadMesh() {
@@ -64,6 +72,14 @@ public final class PortalRenderer {
 
         matrices.push();
         matrices.translate(-cam.x, -cam.y, -cam.z);
+
+        // FUITE (corrigée) : STATE n'était jamais purgé — une entrée par portail
+        // jamais retirée, ni quand un portail disparaît, ni à la déconnexion.
+        if (STATE.size() > list.size()) {
+            java.util.Set<net.minecraft.util.math.BlockPos> live = new java.util.HashSet<>();
+            for (ClientPortals.P p : list) live.add(p.pos());
+            STATE.keySet().retainAll(live);
+        }
 
         for (ClientPortals.P p : list) {
             Vec3d base = Vec3d.ofCenter(p.pos()).add(0, -0.5, 0);   // sol du portail
@@ -250,8 +266,10 @@ public final class PortalRenderer {
                         0, 0.02, 0);
             }
 
-            // ── HOLOGRAMME
-            hologram(context, matrices, client, p, base, cam, t, fade, color, charge, dist);
+            // ── HOLOGRAMME (illisible de loin : on coupe au lieu de le payer)
+            if (dist <= HOLO_DIST) {
+                hologram(context, matrices, client, p, base, cam, t, fade, color, charge, dist);
+            }
         }
 
         matrices.pop();
@@ -291,21 +309,31 @@ public final class PortalRenderer {
 
         // nom : vague lettre à lettre + dégradé blanc → couleur difficulté
         String name = p.name().toUpperCase();
-        float total = 0;
+        // PERF : on construisait 2×N objets Text et on faisait 2×N mesures de
+        // texte PAR PORTAIL PAR FRAME, pour un nom qui ne change jamais. Le
+        // découpage lettre-à-lettre (Text + largeur) est mémoïsé par nom.
+        Glyphs gl = GLYPHS.computeIfAbsent(name, n -> {
+            Text[] chars = new Text[n.length()];
+            float[] widths = new float[n.length()];
+            float sum = 0;
+            for (int i = 0; i < n.length(); i++) {
+                chars[i] = Text.literal(String.valueOf(n.charAt(i))).setStyle(FONT);
+                widths[i] = tr.getWidth(chars[i]) * 1.35f;
+                sum += widths[i];
+            }
+            return new Glyphs(chars, widths, sum);
+        });
+        float x = -gl.total() / 2;
         for (int i = 0; i < name.length(); i++) {
-            total += tr.getWidth(Text.literal(String.valueOf(name.charAt(i))).setStyle(FONT)) * 1.35f;
-        }
-        float x = -total / 2;
-        for (int i = 0; i < name.length(); i++) {
-            Text ch = Text.literal(String.valueOf(name.charAt(i))).setStyle(FONT);
-            float wch = tr.getWidth(ch) * 1.35f;
+            Text ch = gl.chars()[i];
+            float wch = gl.widths()[i];
             float wave = (float) Math.sin(t * 4.2 + i * 0.55) * 1.4f;
             float g = name.length() <= 1 ? 0 : i / (float) (name.length() - 1);
             int col = lerpColor(0xFFFFFF, color, g);
             matrices.push();
             matrices.translate(x + wch / 2, -13 + wave, 0);
             matrices.scale(1.35f, 1.35f, 1f);
-            tr.draw(ch, -tr.getWidth(ch) / 2f, 0, col | aTxt, false,
+            tr.draw(ch, -(wch / 1.35f) / 2f, 0, col | aTxt, false,
                     matrices.peek().getPositionMatrix(), context.consumers(),
                     TextRenderer.TextLayerType.SEE_THROUGH, 0, 0xF000F0);
             matrices.pop();

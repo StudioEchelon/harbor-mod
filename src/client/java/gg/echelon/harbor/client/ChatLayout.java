@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Position + taille du chat, librement choisies par le joueur (drag direct
@@ -64,7 +65,7 @@ public final class ChatLayout {
                 + "  \"height\": " + fmt(mc.options.getChatHeightFocused().getValue().floatValue()) + "\n"
                 + "}\n";
         try {
-            Files.writeString(file(), json);
+            SafeIO.writeString(file(), json);
         } catch (IOException ignored) {}
     }
 

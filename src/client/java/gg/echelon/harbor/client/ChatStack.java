@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * REGROUPEMENT DES MESSAGES IDENTIQUES.
@@ -94,7 +95,7 @@ public final class ChatStack {
 
     public static void save() {
         try {
-            Files.writeString(file(), "{\n  \"stack\": " + (enabled ? 1 : 0) + "\n}\n");
+            SafeIO.writeString(file(), "{\n  \"stack\": " + (enabled ? 1 : 0) + "\n}\n");
         } catch (IOException ignored) {}
     }
 

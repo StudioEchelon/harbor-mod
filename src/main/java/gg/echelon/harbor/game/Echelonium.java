@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * ECHELONIUM — LE minerai de prestige : chaque bloc miné = +1 point au
@@ -35,11 +36,21 @@ public final class Echelonium {
     private static final Map<UUID, String> NAMES = new HashMap<>();
     private static MinecraftServer server;
 
+    /** une modification attend d'être écrite (flush périodique, cf. init()). */
+    private static boolean dirty;
+
     private Echelonium() {}
 
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+
+        // PERF : save() était appelé DANS le handler de bloc cassé — une réécriture
+        // complète du fichier par minerai miné, sur le thread serveur. On coalesce :
+        // au plus 1 écriture toutes les 5 min (perte max = 5 min de points).
+        Perf.tick("echelonium", srv -> {
+            if (dirty && srv.getTicks() % 6000 == 0) { save(); dirty = false; }
+        });
 
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, be) -> {
             if (!state.isOf(gg.echelon.harbor.HarborBlocks.ECHELONIUM_ORE)) return;
@@ -54,7 +65,7 @@ public final class Echelonium {
                 srvBroadcast("§a✦ " + spl.getGameProfile().getName()
                         + " §fatteint §a" + total + " Echelonium §f!");
             }
-            save();
+            dirty = true;
         });
 
         net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
@@ -81,7 +92,7 @@ public final class Echelonium {
         if (id == null || n <= 0) return;
         POINTS.merge(id, n, Integer::sum);
         if (name != null && !name.isEmpty()) NAMES.put(id, name);
-        save();
+        dirty = true;
     }
 
     /** classement décroissant (name, points) — agrégé par {@link Leaderboards}. */
@@ -121,7 +132,7 @@ public final class Echelonium {
                 o.addProperty("n", NAMES.getOrDefault(e.getKey(), "?"));
                 root.add(e.getKey().toString(), o);
             }
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde echelonium impossible", e);
         }

@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * PALIERS DE COQUE — PHASE 3, la progression durable du cargo. PAS de coque
@@ -33,8 +34,6 @@ import static net.minecraft.server.command.CommandManager.literal;
  *
  * <p>Stats RÉELLEMENT appliquées :
  * <ul>
- *   <li>{@link #sailFactor} — vitesse de voile, lue par {@link BlockSail} et
- *       {@link gg.echelon.harbor.entity.RaftEntity} ;</li>
  *   <li>{@link #cargoCapacity} — nombre de cargos transportables sans surcharge,
  *       lu par {@link Cargo} (au-delà = malus de lenteur aggravé).</li>
  * </ul>
@@ -48,8 +47,6 @@ public final class HullTiers {
 
     public static final int MAX_LEVEL = 5;
 
-    /** multiplicateur de vitesse de voile par niveau (index = niveau-1). */
-    private static final double[] SAIL_FACTOR = {1.00, 1.12, 1.25, 1.40, 1.60};
     /** cargos transportables sans surcharge par niveau. */
     private static final int[] CARGO_CAP = {1, 2, 3, 4, 6};
     /** portée sonar (blocs) par niveau — hook Phase 4. */
@@ -98,10 +95,6 @@ public final class HullTiers {
 
     // ── stats exposées ──────────────────────────────────────────────────
     public static int level(UUID id) { return id == null ? 1 : clampLvl(LEVELS.getOrDefault(id, 1)); }
-    /** voile = palier de coque × bonus RECHERCHE × bonus PRESTIGE (Phase 5). */
-    public static double sailFactor(UUID id) {
-        return SAIL_FACTOR[level(id) - 1] * Research.sailMult(id) * Prestige.sailMult(id);
-    }
     /** cargos = palier de coque + bonus RECHERCHE + slots de départ PRESTIGE (Phase 5). */
     public static int cargoCapacity(UUID id) {
         return CARGO_CAP[level(id) - 1] + Research.cargoBonus(id) + Prestige.cargoBonus(id);
@@ -162,10 +155,9 @@ public final class HullTiers {
     private static void send(ServerPlayerEntity pl, boolean open) {
         if (pl == null) return;
         int max = MAX_LEVEL;
-        int[] sail = new int[max], cap = new int[max], sonar = new int[max],
+        int[] cap = new int[max], sonar = new int[max],
                 cannon = new int[max], cost = new int[max], req = new int[max];
         for (int i = 0; i < max; i++) {
-            sail[i] = (int) Math.round(SAIL_FACTOR[i] * 100);   // % de vitesse de voile
             cap[i] = CARGO_CAP[i];
             sonar[i] = SONAR_RANGE[i];
             cannon[i] = CANNON_SOCKETS[i];
@@ -174,7 +166,7 @@ public final class HullTiers {
         }
         ServerPlayNetworking.send(pl, new HullDataPayload(open, level(pl.getUuid()), max,
                 CoinZ.balance(pl.getUuid()), Reputation.bestTier(pl.getUuid()),
-                sail, cap, sonar, cannon, cost, req));
+                cap, sonar, cannon, cost, req));
     }
 
     // ── persistance JSON dossier monde ──────────────────────────────────
@@ -190,7 +182,7 @@ public final class HullTiers {
             root.addProperty(e.getKey().toString(), e.getValue());
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde coques impossible", ex);
         }

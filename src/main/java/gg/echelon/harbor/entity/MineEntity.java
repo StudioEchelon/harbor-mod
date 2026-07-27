@@ -31,14 +31,30 @@ public class MineEntity extends Entity {
         super.tick();
         if (getWorld().isClient) return;
 
-        // flotte juste sous la surface, tangue avec la houle
-        int surf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING, getBlockPos().getX(), getBlockPos().getZ());
-        double targetY = surf - 0.55 + gg.echelon.harbor.game.Waves.height(getWorld(), getX(), getZ()) * 0.4;
+        // amorcée par le harpon : mèche ~0,5 s puis boum à distance (déminage risqué)
+        if (hookFuse > 0) {
+            ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SMOKE,
+                    getX(), getY() + 0.6, getZ(), 2, 0.05, 0.1, 0.05, 0.01);
+            if (--hookFuse == 0) { explode(); return; }
+        }
+
+        // flotte juste sous la surface, tangue avec la houle.
+        // PERF : getTopY() est un accès heightmap/chunk. La mine dérive de
+        // 0,05 b/tick au maximum : rafraîchir la surface 1 tick sur 5 ne change
+        // rien visuellement et divise par 5 le coût.
+        if (this.age % 5 == 0 || cachedSurf == Integer.MIN_VALUE) {
+            cachedSurf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING,
+                    getBlockPos().getX(), getBlockPos().getZ());
+        }
+        double targetY = cachedSurf - 0.55 + gg.echelon.harbor.game.Waves.height(getWorld(), getX(), getZ()) * 0.4;
         double vy = MathHelper.clamp((targetY - getY()) * 0.08, -0.05, 0.05);
         setVelocity(0, vy, 0);
         move(MovementType.SELF, getVelocity());
 
-        PlayerEntity near = getWorld().getClosestPlayer(this, 9);
+        // PERF : idem, le balayage des joueurs du monde ne change pas en 0,25 s.
+        if (this.age % 5 == 0) cachedNear = getWorld().getClosestPlayer(this, 9);
+        PlayerEntity near = cachedNear;
+        if (near != null && (!near.isAlive() || near.isRemoved())) near = null;
         double d = near != null ? near.distanceTo(this) : 99;
 
         // bip d'alerte : accélère en approche
@@ -50,12 +66,36 @@ public class MineEntity extends Entity {
                     getX(), getY() + 0.6, getZ(), 2, 0.05, 0.05, 0.05, 0.01);
         }
 
-        // contact : joueur, monture, ou raft qui passe dessus
-        boolean touched = !getWorld().getOtherEntities(this, getBoundingBox().expand(0.9),
-                e -> e instanceof PlayerEntity || e instanceof RaftEntity).isEmpty();
-        if (touched) explode();
+        // contact : joueur, monture, ou raft qui passe dessus.
+        // PERF : le scan d'entités chaque tick ne se justifie que si quelqu'un est
+        // tout près ; sinon 1 tick sur 5 suffit largement (un raft dérive à ~1 b/s,
+        // il ne peut pas « sauter » la mine en 0,25 s). Même comportement joueur.
+        if (near != null || this.age % 5 == 0) {
+            boolean touched = !getWorld().getOtherEntities(this, getBoundingBox().expand(0.9),
+                    e -> e instanceof PlayerEntity).isEmpty();
+            if (touched) explode();
+        }
 
-        if (this.age > 20 * 60 * 8 && getWorld().getClosestPlayer(this, 120) == null) discard();
+        // PERF : sans le « % 100 », passé 8 min une mine faisait un SECOND
+        // balayage complet des joueurs à CHAQUE tick, à vie, tant qu'un joueur
+        // restait dans les 120 blocs.
+        if (this.age > 20 * 60 * 8 && this.age % 100 == 0
+                && getWorld().getClosestPlayer(this, 120) == null) discard();
+    }
+
+    /** PERF : surface et joueur proche rafraîchis 1 tick sur 5 (cf. tick()). */
+    private int cachedSurf = Integer.MIN_VALUE;
+    private PlayerEntity cachedNear;
+
+    /** mèche du harpon (ticks) — 0 = inerte. */
+    private int hookFuse;
+
+    /** accrochée par le crochet du raft : bip d'alarme, boum ~0,5 s plus tard. */
+    public void igniteByHook() {
+        if (hookFuse > 0 || getWorld().isClient) return;
+        hookFuse = 10;
+        getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(),
+                SoundCategory.HOSTILE, 1f, 2f);
     }
 
     private void explode() {
@@ -78,8 +118,11 @@ public class MineEntity extends Entity {
 
     @Override
     public boolean damage(DamageSource source, float amount) {
-        // déclenchée à distance = désamorçage sportif
-        if (!getWorld().isClient) explode();
+        // déclenchée à distance = désamorçage sportif.
+        // BUG : on renvoyait true même côté client (où explode() n'est jamais
+        // appelé), ce qui faisait croire au moteur que le dégât avait été pris.
+        if (getWorld().isClient) return false;
+        explode();
         return true;
     }
 

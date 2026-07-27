@@ -19,10 +19,15 @@ import net.minecraft.server.world.ServerWorld;
  */
 public final class Pressure {
 
-    /** surface de l'eau de la dimension océan (cf. noise_settings/ocean.json). */
-    public static final int SEA_LEVEL = -2;
-    /** profondeur max sans protection. */
-    public static final int PLAYER_SAFE = 40;
+    /** surface RÉELLE de l'eau des mondes-mer Harbor (= Rafts.OCEAN_SURFACE_Y).
+     *  L'ancienne valeur (-2) datait d'un vieux profil de monde : la profondeur
+     *  calculée était toujours négative → la pression ne s'appliquait JAMAIS. */
+    public static final int SEA_LEVEL = 384;
+    /** profondeur max sans protection. 40 → 25 : la colonne d'eau utile ne fait
+     *  plus que ~40 blocs (fond plat à 343) — à 40 de marge, la pression était
+     *  morte. À 25, les ~15 derniers mètres piquent sans équipement, et la
+     *  combinaison / Sang froid / recherche gardent leur utilité. */
+    public static final int PLAYER_SAFE = 25;
     /** profondeur max protégée par le sous-marin. */
     public static final int SUB_SAFE = 200;
 
@@ -37,7 +42,7 @@ public final class Pressure {
     public static void init() {
         PayloadTypeRegistry.playS2C().register(PressurePayload.ID, PressurePayload.CODEC);
 
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("pression", srv -> {
             if (srv.getTicks() % 20 != 0) return;   // 1×/s
             // la pression s'applique dans chaque monde-mer Harbor (radeaux privés + Haute Mer)
             for (ServerWorld world : srv.getWorlds()) {
@@ -47,6 +52,10 @@ public final class Pressure {
                 }
             }
         });
+
+        // pas de fuite : la dédup meurt avec le joueur
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, srv) -> LAST_SENT.remove(handler.player.getUuid()));
     }
 
     private static void tickPlayer(ServerWorld world, ServerPlayerEntity pl) {
@@ -54,7 +63,9 @@ public final class Pressure {
 
         SubmarineEntity sub = pl.getVehicle() instanceof SubmarineEntity s ? s : null;
         Entity ref = sub != null ? sub : pl;
-        int depth = (int) Math.floor(SEA_LEVEL - ref.getY());
+        // surface PAR MONDE : océan/rafts = 384, Haute Mer = 63 — une référence
+        // unique à 384 mettrait tout nageur de la Haute Mer sous 320 m fictifs.
+        int depth = (int) Math.floor(Rafts.seaSurfaceY(world) - ref.getY());
         boolean submerged = sub != null ? sub.isSubmergedInWater() : pl.isSubmergedInWater();
 
         if (!submerged || depth <= 0) {
@@ -93,7 +104,17 @@ public final class Pressure {
         send(pl, depth, DANGER_CRUSH);
     }
 
+    /** dernier (profondeur, danger) envoyé par joueur — dédup réseau. */
+    private static final java.util.Map<java.util.UUID, Long> LAST_SENT = new java.util.HashMap<>();
+
     private static void send(ServerPlayerEntity pl, int depth, int danger) {
+        // PERF : un paquet par joueur en mer et par seconde, alors que le couple
+        // (profondeur, danger) est stable la plupart du temps. Même patron de
+        // déduplication que Cargo / ScoreboardHud.
+        long packed = ((long) depth << 8) | (danger & 0xFF);
+        Long prev = LAST_SENT.get(pl.getUuid());
+        if (prev != null && prev == packed) return;
+        LAST_SENT.put(pl.getUuid(), packed);
         ServerPlayNetworking.send(pl, new PressurePayload(depth, danger));
     }
 }

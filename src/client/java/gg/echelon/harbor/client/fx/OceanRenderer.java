@@ -1,15 +1,21 @@
 package gg.echelon.harbor.client.fx;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.block.enums.CameraSubmersionType;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.color.world.BiomeColors;
+import net.minecraft.client.gl.VertexBuffer;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderPhase;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.Identifier;
 import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -43,10 +49,25 @@ public final class OceanRenderer {
 
     private static final List<Cell> CELLS = new ArrayList<>();
     private static long lastScan = -100;
+    /** PERF : recalculé au scan (5/s) au lieu de chaque frame. */
+    private static float hillsMul = 1f;
     /** anneaux LOD {rayon, pas} : le GPU déplace chaque sommet, la géométrie n'a
-     *  besoin d'être fine que là où la SILHOUETTE compte (près du joueur). */
-    private static final int[][] RINGS = {{48, 2}, {128, 4}, {224, 8}};
+     *  besoin d'être fine que là où la SILHOUETTE compte (près du joueur).
+     *  Rayons multiples des pas voisins (48=6·8, 120=12·10, 192=12·16) →
+     *  raccords d'anneaux sans trou. ~4 300 cellules (avant : ~7 900). */
+    private static final int[][] RINGS = {{48, 2}, {120, 6}, {192, 12}};
     private static int maxR = 160;
+
+    // ── VBO PERSISTANT ──────────────────────────────────────────────────────
+    // La géométrie CPU ne change qu'au scan : elle est uploadée UNE FOIS au GPU
+    // à ce moment-là. Par frame : bind + draw + uniforms — plus aucun sommet
+    // streamé (avant : ~30 000 sommets réécrits dans le Tessellator à CHAQUE
+    // frame). Le fondu de distance, seule donnée per-frame qui était bakée
+    // dans l'alpha, est déplacé dans le vertex shader (CamPos + FadeR).
+    private static VertexBuffer vbo;
+    private static int vboVerts = 0;
+    /** position du joueur au dernier scan (cadence adaptative). */
+    private static BlockPos lastScanPos;
 
     private OceanRenderer() {}
 
@@ -65,19 +86,35 @@ public final class OceanRenderer {
 
     public static void render(WorldRenderContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
+        purgeExpired();   // AVANT les sorties anticipées (cf. purgeExpired)
         if (client.world == null || client.player == null || PROGRAM == null) return;
+        // EARLY-EXIT : hors des mondes-mer Harbor (hautemer, ocean, raft/*),
+        // pas même un scan — zéro coût dans le Nether, l'End, l'overworld…
+        if (!isSeaWorld(client.world)) return;
         if (context.camera().getSubmersionType() == CameraSubmersionType.WATER) return;
 
         long tick = client.world.getTime();
-        if (tick - lastScan >= 4) {
+        // CADENCE ADAPTATIVE : 4 ticks (200 ms) en mouvement ou pendant un
+        // événement ; 20 ticks (1 s) quand la caméra n'a pas bougé de 4 blocs
+        // et que la mer est calme — le scan est le seul coût CPU restant.
+        boolean active = !EVENTS.isEmpty() || !KRAKENS.isEmpty();
+        int interval = (!active && lastScanPos != null
+                && client.player.getBlockPos().isWithinDistance(lastScanPos, 4.0)) ? 20 : 4;
+        if (tick - lastScan >= interval) {
             lastScan = tick;
+            lastScanPos = client.player.getBlockPos();
             scan(client);
-        }
-        // krakens proches → ondes concentriques (ajoutées CPU sous la houle GPU)
-        KRAKENS.clear();
-        for (var k : client.world.getEntitiesByClass(gg.echelon.harbor.entity.KrakenEntity.class,
-                client.player.getBoundingBox().expand(80), en -> en.isAlive())) {
-            KRAKENS.add(k.getPos());
+            // PERF : le balayage d'entités dans une boîte de 80 blocs était fait
+            // à CHAQUE FRAME (60/s) alors qu'un kraken ne se déplace que de
+            // 0,055 b/tick. On l'aligne sur la cadence du scan (5/s).
+            KRAKENS.clear();
+            for (var k : client.world.getEntitiesByClass(gg.echelon.harbor.entity.KrakenEntity.class,
+                    client.player.getBoundingBox().expand(80), en -> en.isAlive())) {
+                KRAKENS.add(k.getPos());
+            }
+            // idem : l'identité de la dimension ne change pas d'une frame à l'autre
+            hillsMul = Waves.hasHills(client.world) ? 1f : 0f;
+            buildVbo();   // la géométrie ne repart au GPU QU'ICI (pas par frame)
         }
         if (CELLS.isEmpty()) return;
 
@@ -104,42 +141,44 @@ public final class OceanRenderer {
         set1("SeaLift", Waves.lift(energy));
         set1("SeaEnergy", energy);
         set1("SkyLight", MathHelper.clamp(night, 0.12f, 1f));
-        set1("HillsMul", client.world.getRegistryKey().getValue().getPath().equals("hautemer") ? 0f : 1f);
+        set1("HillsMul", hillsMul);
+        set1("FadeR", maxR);   // fondu de distance calculé sur GPU (ex-fade CPU)
 
-        // ── ZONE PLATE SOUS LE RAFT le plus proche : la nappe s'y cale sur SA
-        // hauteur → aucune vague ne transperce le pont, aucun trou d'eau.
-        float rfx = 0, rfz = 0, rfr = 0, rfh = 0;
-        var rafts = client.world.getEntitiesByClass(gg.echelon.harbor.entity.RaftEntity.class,
-                client.player.getBoundingBox().expand(96), en -> en.isAlive());
-        double bestD = Double.MAX_VALUE;
-        for (var rf : rafts) {
-            double d = rf.squaredDistanceTo(client.player);
-            if (d < bestD) {
-                bestD = d;
-                rfx = (float) rf.getX();
-                rfz = (float) rf.getZ();
-                rfr = (float) Math.max(8.0, rf.radius() + 3.0);
-                // la nappe se cale sur la POSITION RÉELLE du raft (pas la
-                // hauteur théorique) : même s'il est en retard sur une montée,
-                // l'eau reste sous son pont — jamais par-dessus.
-                int surfY = client.world.getTopY(Heightmap.Type.MOTION_BLOCKING,
-                        (int) Math.floor(rf.getX()), (int) Math.floor(rf.getZ()));
-                rfh = (float) Math.max(0.05, rf.getY() - (surfY - 0.05));
-            }
-        }
-        set4("RaftFlat", rfx, rfz, rfr, rfh);
-
-        VertexConsumer vc = context.consumers().getBuffer(OceanPhase.LAYER);
+        // ── ZONE PLATE SOUS LE RAFT : plus nécessaire, mais pour une autre
+        // raison que « le pont est à eau+2 » — la nappe monte jusqu'à
+        // Waves.HILLS_MAX au-dessus de l'eau et recouvrirait donc le pont.
+        // C'est le RELIEF qui est désactivé dans les mondes-radeau
+        // (Waves.hasHills → HillsMul = 0) : la nappe y reste au niveau de
+        // l'eau, sous le pont. L'uniform est déclaré par le shader, on le
+        // garde à zéro = aucun aplatissement local.
+        set4("RaftFlat", 0f, 0f, 0f, 0f);
 
         boolean hasEvents = !EVENTS.isEmpty() || !KRAKENS.isEmpty();
-        for (Cell c : CELLS) {
-            int st = c.step;
-            double dist = Math.hypot(c.x + st * 0.5 - cam.x, c.z + st * 0.5 - cam.z);
-            float fade = (float) MathHelper.clamp(1.15 - dist / maxR, 0, 1);
-            if (fade < 0.03f) continue;
-            float base = (float) (c.y + 0.90);
-
-            quad(vc, c, base, st, fade, t, hasEvents);
+        if (!hasEvents) {
+            // ── CHEMIN NOMINAL (VBO persistant) : zéro sommet CPU par frame.
+            // Même état GL que l'ancien chemin (programme + translucide + no-cull)
+            // via les phases du layer ; les uniforms posés ci-dessus sont uploadés
+            // par vbo.draw (bind du programme).
+            if (vboVerts > 0 && vbo != null) {
+                OceanPhase.LAYER.startDrawing();
+                vbo.bind();
+                vbo.draw(RenderSystem.getModelViewMatrix(),
+                        RenderSystem.getProjectionMatrix(), PROGRAM);
+                VertexBuffer.unbind();
+                OceanPhase.LAYER.endDrawing();
+            }
+        } else {
+            // ── ÉVÉNEMENT ACTIF (vague scélérate, trombe, kraken) : la hauteur
+            // CPU par sommet change à chaque frame → repli sur le streaming
+            // immédiat, temporaire et rare. Coût identique à l'ancien chemin.
+            VertexConsumer vc = context.consumers().getBuffer(OceanPhase.LAYER);
+            double cutoff = maxR * 1.15;
+            for (Cell c : CELLS) {
+                int st = c.step;
+                if (Math.hypot(c.x + st * 0.5 - cam.x, c.z + st * 0.5 - cam.z) > cutoff) continue;
+                float base = (float) (c.y + 0.90);
+                quad(vc, c, base, st, t);
+            }
         }
 
         // ── MAELSTRÖM : spirale d'écume qui tourne + disque sombre au cœur
@@ -184,22 +223,56 @@ public final class OceanRenderer {
         matrices.pop();
     }
 
-    /** un quad plat en coordonnées MONDE ; damp/fade dans l'alpha. Les
-     *  événements (vague scélérate, trombe, kraken) sont ajoutés à la base CPU
-     *  — le shader pose la houle Gerstner PAR-DESSUS. */
-    private static void quad(VertexConsumer vc, Cell c, float base, int st, float fade,
-                             double t, boolean hasEvents) {
-        float y00 = base, y01 = base, y11 = base, y10 = base;
-        if (hasEvents) {
-            y00 += extraHeight(c.x, c.z, t);
-            y01 += extraHeight(c.x, c.z + st, t);
-            y11 += extraHeight(c.x + st, c.z + st, t);
-            y10 += extraHeight(c.x + st, c.z, t);
+    /** un quad plat en coordonnées MONDE ; damp dans l'alpha (le fondu de
+     *  distance est appliqué par le vertex shader). Chemin ÉVÉNEMENTS
+     *  uniquement : la hauteur CPU (vague scélérate, trombe, kraken) est
+     *  ajoutée à la base — le shader pose la houle Gerstner PAR-DESSUS. */
+    private static void quad(VertexConsumer vc, Cell c, float base, int st, double t) {
+        float y00 = base + extraHeight(c.x, c.z, t);
+        float y01 = base + extraHeight(c.x, c.z + st, t);
+        float y11 = base + extraHeight(c.x + st, c.z + st, t);
+        float y10 = base + extraHeight(c.x + st, c.z, t);
+        vtx(vc, c, c.x, y00, c.z, c.d00);
+        vtx(vc, c, c.x, y01, c.z + st, c.d01);
+        vtx(vc, c, c.x + st, y11, c.z + st, c.d11);
+        vtx(vc, c, c.x + st, y10, c.z, c.d10);
+    }
+
+    /** vrai dans les mondes-mer Harbor (hub, gabarit, radeaux privés). */
+    private static boolean isSeaWorld(net.minecraft.world.World world) {
+        Identifier id = world.getRegistryKey().getValue();
+        if (!id.getNamespace().equals("harbor")) return false;
+        String path = id.getPath();
+        return path.equals("hautemer") || path.equals("ocean") || path.startsWith("raft/");
+    }
+
+    /** (re)construit le VBO persistant depuis CELLS. Appelé au scan UNIQUEMENT
+     *  (thread de rendu). Alpha = damp seul — le fade distance vit sur GPU. */
+    private static void buildVbo() {
+        vboVerts = 0;
+        if (CELLS.isEmpty()) return;
+        BufferAllocator alloc = new BufferAllocator(OceanPhase.LAYER.getExpectedBufferSize());
+        try {
+            BufferBuilder bb = new BufferBuilder(alloc,
+                    VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+            for (Cell c : CELLS) {
+                float base = (float) (c.y + 0.90);
+                int st = c.step;
+                bb.vertex(c.x, base, c.z).color(c.r, c.g, c.b, MathHelper.clamp(c.d00, 0f, 1f));
+                bb.vertex(c.x, base, c.z + st).color(c.r, c.g, c.b, MathHelper.clamp(c.d01, 0f, 1f));
+                bb.vertex(c.x + st, base, c.z + st).color(c.r, c.g, c.b, MathHelper.clamp(c.d11, 0f, 1f));
+                bb.vertex(c.x + st, base, c.z).color(c.r, c.g, c.b, MathHelper.clamp(c.d10, 0f, 1f));
+            }
+            BuiltBuffer built = bb.endNullable();
+            if (built == null) return;
+            if (vbo == null) vbo = new VertexBuffer(VertexBuffer.Usage.DYNAMIC);
+            vbo.bind();
+            vbo.upload(built);          // prend possession du BuiltBuffer
+            VertexBuffer.unbind();
+            vboVerts = CELLS.size() * 4;
+        } finally {
+            alloc.close();
         }
-        vtx(vc, c, c.x, y00, c.z, c.d00 * fade);
-        vtx(vc, c, c.x, y01, c.z + st, c.d01 * fade);
-        vtx(vc, c, c.x + st, y11, c.z + st, c.d11 * fade);
-        vtx(vc, c, c.x + st, y10, c.z, c.d10 * fade);
     }
 
     private static void vtx(VertexConsumer vc, Cell c, float x, float y, float z, float damp) {
@@ -238,6 +311,34 @@ public final class OceanRenderer {
 
     public static void addEvent(int type, double x, double z, double dx, double dz, int duration) {
         EVENTS.add(new SeaEvent(type, x, z, dx, dz, System.nanoTime(), duration));
+    }
+
+    /**
+     * FUITE (corrigée) : les événements périmés n'étaient retirés QUE depuis
+     * {@link #eventHeight}, atteint uniquement si la boucle de cellules tourne.
+     * Or {@code render()} sort tôt (caméra sous l'eau, pas de monde, CELLS vide) :
+     * un joueur qui plonge ou reste à terre gardait ses événements à vie.
+     */
+    public static void purgeExpired() {
+        if (EVENTS.isEmpty()) return;
+        double nowSec = System.nanoTime() / 1e9;
+        for (int i = EVENTS.size() - 1; i >= 0; i--) {
+            SeaEvent e = EVENTS.get(i);
+            if (nowSec - e.startNanos() / 1e9 > e.durationTicks() / 20.0) EVENTS.remove(i);
+        }
+    }
+
+    /** changement de serveur/monde : rien ne doit survivre. */
+    public static void reset() {
+        EVENTS.clear();
+        KRAKENS.clear();
+        CELLS.clear();
+        DAMP_CACHE.clear();
+        lastScan = -100;
+        lastScanPos = null;
+        // le VBO GL n'est PAS fermé ici (reset peut venir d'un thread réseau) :
+        // vboVerts=0 suffit, le prochain scan sur le thread de rendu le réécrit.
+        vboVerts = 0;
     }
 
     /** hauteur CPU additionnelle : événements + kraken (le shader ajoute la houle). */
@@ -317,9 +418,10 @@ public final class OceanRenderer {
 
     private static void scan(MinecraftClient client) {
         CELLS.clear();
+        DAMP_CACHE.clear();   // le cache de coins ne vaut que pour CE scan
         var world = client.world;
         BlockPos pp = client.player.getBlockPos();
-        maxR = Math.min(224, Math.max(48, (client.options.getViewDistance().getValue() - 1) * 16));
+        maxR = Math.min(192, Math.max(48, (client.options.getViewDistance().getValue() - 1) * 16));
         float night = 1f - world.getAmbientDarkness() / 14f;
         int prevR = 0;
         for (int[] ring : RINGS) {
@@ -340,14 +442,19 @@ public final class OceanRenderer {
                     // amortissement PAR COIN : le sommet collé à un bloc reste au
                     // ras de l'eau (la vague s'écrase contre, ne se soulève pas)
                     int y0 = p.getY();
-                    float d00 = cornerDamp(world, wx, y0, wz);
-                    float d01 = cornerDamp(world, wx, y0, wz + step);
-                    float d11 = cornerDamp(world, wx + step, y0, wz + step);
-                    float d10 = cornerDamp(world, wx + step, y0, wz);
+                    // LOD scan : anneau fin = sondes exactes ; anneaux larges =
+                    // sondes une distance sur deux (résolution moindre, invisible
+                    // à 50+ blocs) — moitié moins de lectures de blocs.
+                    int stride = step == 2 ? 1 : 2;
+                    float d00 = cornerDamp(world, wx, y0, wz, stride);
+                    float d01 = cornerDamp(world, wx, y0, wz + step, stride);
+                    float d11 = cornerDamp(world, wx + step, y0, wz + step, stride);
+                    float d10 = cornerDamp(world, wx + step, y0, wz, stride);
                     // couleur biome MOYENNÉE sur 5 points espacés de 12 blocs →
                     // les frontières de biome deviennent un dégradé doux (fini
-                    // la démarcation nette turquoise/bleu au milieu de l'eau)
-                    int biome = avgWaterColor(world, p);
+                    // la démarcation nette turquoise/bleu au milieu de l'eau).
+                    // LOD : 1 seul échantillon au-delà du premier anneau.
+                    int biome = avgWaterColor(world, p, step == 2 ? 5 : 1);
                     int region = gg.echelon.harbor.game.SeaRegions.waterColor(wx, wz);
                     int color = blend(biome, region, 0.55f);
                     float sky = world.getLightLevel(LightType.SKY, p.up()) / 15f * night;
@@ -371,15 +478,32 @@ public final class OceanRenderer {
      *  vraiment ouverte. Montée douce (pas de saut d'amplitude). */
     private static final int OPEN_REACH = 7;
 
-    private static float cornerDamp(net.minecraft.world.World world, int x, int y, int z) {
+    /** échantillonnage de couleur de biome : centre + 4 points à 12 blocs. */
+    private static final int[][] COLOR_OFFSETS = {{0, 0}, {12, 0}, {-12, 0}, {0, 12}, {0, -12}};
+
+    /** PERF : sondes réutilisées — cornerDamp allouait jusqu'à 56 BlockPos par
+     *  appel, ×4 coins ×~7 000 cellules par scan (5 scans/s). Rendu monothread. */
+    private static final BlockPos.Mutable PROBE = new BlockPos.Mutable();
+    private static final BlockPos.Mutable PROBE_UP = new BlockPos.Mutable();
+
+    /** PERF : mémoïsation des coins — deux cellules voisines partagent 2 coins,
+     *  ce cache divise à peu près par deux le travail. Vidé à chaque scan(). */
+    private static final java.util.HashMap<Long, Float> DAMP_CACHE = new java.util.HashMap<>();
+
+    private static float cornerDamp(net.minecraft.world.World world, int x, int y, int z, int stride) {
+        long key = ((long) x << 32) ^ (z & 0xFFFFFFFFL);
+        Float hit = DAMP_CACHE.get(key);
+        if (hit != null) return hit;
+
         int open = OPEN_REACH;   // distance d'eau ouverte trouvée (par défaut : max)
         outer:
-        for (int d = 1; d <= OPEN_REACH; d++) {
+        for (int d = 1; d <= OPEN_REACH; d += stride) {
             for (int i = 0; i < 4; i++) {
                 int ox = (i == 0 ? d : i == 1 ? -d : 0), oz = (i == 2 ? d : i == 3 ? -d : 0);
-                BlockPos q = new BlockPos(x + ox, y, z + oz);
-                if (!world.getFluidState(q).isIn(FluidTags.WATER)
-                        || !world.getBlockState(q.up()).isAir()) {
+                PROBE.set(x + ox, y, z + oz);
+                PROBE_UP.set(x + ox, y + 1, z + oz);
+                if (!world.getFluidState(PROBE).isIn(FluidTags.WATER)
+                        || !world.getBlockState(PROBE_UP).isAir()) {
                     open = d - 1;   // bord rencontré à d → eau ouverte sur d-1
                     break outer;
                 }
@@ -388,20 +512,25 @@ public final class OceanRenderer {
         // 0 bloc ouvert = collé (~0.04), montée en douceur (smoothstep) vers 1.
         float f = MathHelper.clamp(open / (float) OPEN_REACH, 0f, 1f);
         float s = f * f * (3f - 2f * f);
-        return 0.04f + 0.96f * s;
+        float res = 0.04f + 0.96f * s;
+        DAMP_CACHE.put(key, res);
+        return res;
     }
 
-    /** moyenne de la couleur d'eau du biome sur 5 échantillons (centre + 4 à
-     *  12 blocs) : lisse les frontières de biome sur ~24 blocs. */
-    private static int avgWaterColor(net.minecraft.client.world.ClientWorld world, BlockPos p) {
+    /** moyenne de la couleur d'eau du biome sur {@code samples} échantillons
+     *  (centre + jusqu'à 4 points à 12 blocs) : lisse les frontières de biome
+     *  sur ~24 blocs. LOD : 1 seul échantillon dans les anneaux lointains. */
+    private static int avgWaterColor(net.minecraft.client.world.ClientWorld world, BlockPos p, int samples) {
         int r = 0, g = 0, b = 0;
-        final int D = 12;
-        int[][] off = {{0, 0}, {D, 0}, {-D, 0}, {0, D}, {0, -D}};
-        for (int[] o : off) {
-            int c = BiomeColors.getWaterColor(world, p.add(o[0], 0, o[1]));
+        // PERF : le tableau d'offsets était réalloué (5 tableaux + le conteneur)
+        // à CHAQUE cellule d'eau, et p.add() allouait un BlockPos par échantillon.
+        for (int i = 0; i < samples; i++) {
+            int[] o = COLOR_OFFSETS[i];
+            PROBE.set(p.getX() + o[0], p.getY(), p.getZ() + o[1]);
+            int c = BiomeColors.getWaterColor(world, PROBE);
             r += (c >> 16) & 0xFF; g += (c >> 8) & 0xFF; b += c & 0xFF;
         }
-        return ((r / 5) << 16) | ((g / 5) << 8) | (b / 5);
+        return ((r / samples) << 16) | ((g / samples) << 8) | (b / samples);
     }
 
     private static int blend(int c1, int c2, float f) {

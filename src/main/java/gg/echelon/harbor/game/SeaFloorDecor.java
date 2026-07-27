@@ -74,15 +74,25 @@ public final class SeaFloorDecor {
     /** pose budgétée : ≤ {@link #BLOCKS_PER_TICK} blocs/tick, tous mondes confondus. */
     private static void tickBuild() {
         int budget = BLOCKS_PER_TICK;
+        // PERF — plafond de PLANIFICATIONS par tick. Avant : un plan qui retourne
+        // false ne consommait AUCUN budget, donc la boucle enchaînait autant de
+        // plans qu'il y avait de chunks en file (jusqu'à 96) sur un seul tick.
+        // Chaque plan fait ~150 sondages de colonne → freeze franc. 2 max.
+        int plans = 2;
         while (budget > 0 && !QUEUE.isEmpty()) {
             Task t = QUEUE.peek();
             if (!t.planned) {
+                if (plans <= 0) return;
                 QUEUE.poll();
                 // seulement près d'un joueur : sinon on abandonne (re-proposé au rechargement)
                 // proximité HORIZONTALE (voir NearPlayer : la variante 3D ne matchait jamais)
                 if (!NearPlayer.within(t.world, t.cp.getCenterX(), t.cp.getCenterZ(), PLAYER_RANGE)) continue;
                 if (!t.world.isChunkLoaded(t.cp.x, t.cp.z)) continue;
-                if (!plan(t)) continue;   // rien à poser ici
+                plans--;
+                final Task ft = t;
+                final boolean[] ok = new boolean[1];
+                Perf.time("seadecor-plan", () -> ok[0] = plan(ft));
+                if (!ok[0]) continue;   // rien à poser ici
                 t.planned = true;
                 QUEUE.addFirst(t);
                 continue;
@@ -168,7 +178,10 @@ public final class SeaFloorDecor {
     // ── recherche du fond : 1er bloc d'eau au-dessus du solide, ou -9999 ──
     private static int firstWaterY(ServerWorld w, int x, int z) {
         int bottom = w.getBottomY();
-        int y = w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+        // PERF : on part du haut de la BANDE DE FOND connue (-10) et non du sommet
+        // de la colonne (384) : 428 itérations de getFluidState → ≤ 34.
+        // cf. SeaFloorRelief.SCAN_TOP.
+        int y = Math.min(w.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z), SeaFloorRelief.SCAN_TOP);
         BlockPos.Mutable m = new BlockPos.Mutable();
         while (y > bottom + 2 && w.getFluidState(m.set(x, y - 1, z)).isIn(FluidTags.WATER)) y--;
         // y = 1er bloc d'eau ; y-1 doit être solide (le plancher)

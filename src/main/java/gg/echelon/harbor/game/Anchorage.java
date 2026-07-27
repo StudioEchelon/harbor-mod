@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * PORT D'ATTACHE (/ancre) — le "/home" d'Harbor, à la sauce marine :
@@ -55,7 +56,7 @@ public final class Anchorage {
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
-        ServerTickEvents.END_SERVER_TICK.register(Anchorage::tick);
+        Perf.tick("ancrage", Anchorage::tick);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
                 dispatcher.register(literal("ancre")
@@ -162,7 +163,7 @@ public final class Anchorage {
             root.add(e.getKey().toString(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde ancres impossible", ex);
         }

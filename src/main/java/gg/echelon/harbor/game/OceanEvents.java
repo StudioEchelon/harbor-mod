@@ -332,14 +332,22 @@ public final class OceanEvents {
             double dist = 30 + w.random.nextDouble() * 30;   // 30-60 blocs
             double x = pl.getX() + Math.cos(ang) * dist;
             double z = pl.getZ() + Math.sin(ang) * dist;
+            // BORDURE : 30-60 blocs dépasse la zone accessible d'un monde-radeau
+            // (±25 au départ, cf. Rafts.applyBorder) — on rabat à l'intérieur.
+            // No-op sur l'océan partagé, qui n'a pas de bordure serrée.
+            Vec3d in = DriftEntity.clampToReach(w, pl.getX(), pl.getZ(), x, z, 10);
+            if (in == null) continue;
+            x = in.x; z = in.z;
             if (!w.isChunkLoaded(((int) x) >> 4, ((int) z) >> 4)) continue;
             int top = w.getTopY(Heightmap.Type.MOTION_BLOCKING, (int) x, (int) z);
             if (!w.getFluidState(new BlockPos((int) x, top - 1, (int) z)).isIn(FluidTags.WATER)) continue;
             DriftEntity drift = gg.echelon.harbor.Harbor.DRIFT.create(w);
             if (drift == null) continue;
             float roll = w.random.nextFloat();
-            // pluie généreuse : surtout caisses + barils
-            drift.setVariant(roll < 0.45f ? 0 : roll < 0.80f ? 1 : roll < 0.92f ? 3 : 2);
+            // pluie généreuse : SURTOUT DES BARILS. La variante 0 (caisse =
+            // cube de planches) est retirée du tirage — son index reste valide,
+            // aucune renumérotation. 1 baril 62 | 3 bûche 22 | 2 algues 10 | 8 glacière 6
+            drift.setVariant(roll < 0.62f ? 1 : roll < 0.84f ? 3 : roll < 0.94f ? 2 : 8);
             drift.refreshPositionAndAngles(x, top - 0.3, z, w.random.nextFloat() * 360f, 0);
             w.spawnEntity(drift);
             w.spawnParticles(ParticleTypes.SPLASH, x, top + 0.4, z, 12, 0.5, 0.3, 0.5, 0.1);
@@ -361,10 +369,10 @@ public final class OceanEvents {
             it.remove();
             if (!a.world.isChunkLoaded(((int) p.x) >> 4, ((int) p.z) >> 4)) continue;
             float r = a.world.random.nextFloat();
-            ItemStack bonus = r < 0.15f ? new ItemStack(Items.EMERALD, 1)
-                    : r < 0.45f ? new ItemStack(Items.IRON_INGOT, 1 + a.world.random.nextInt(2))
-                    : r < 0.80f ? new ItemStack(Items.OAK_PLANKS, 3 + a.world.random.nextInt(3))
-                    : new ItemStack(Items.GUNPOWDER, 2);
+            ItemStack bonus = r < 0.20f ? new ItemStack(Items.EMERALD, 1 + a.world.random.nextInt(2))
+                    : r < 0.50f ? new ItemStack(Items.IRON_INGOT, 2 + a.world.random.nextInt(3))
+                    : r < 0.80f ? new ItemStack(Items.OAK_PLANKS, 5 + a.world.random.nextInt(5))
+                    : new ItemStack(Items.GUNPOWDER, 3 + a.world.random.nextInt(3));
             a.world.spawnEntity(new ItemEntity(a.world, p.x, p.y + 0.4, p.z, bonus));
             a.world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, p.x, p.y + 0.6, p.z, 6, 0.3, 0.3, 0.3, 0.02);
         }
@@ -414,7 +422,7 @@ public final class OceanEvents {
                     SoundCategory.BLOCKS, 0.7f, 1.3f);
         }
         // le banc frétille en surface
-        w.spawnParticles(ParticleTypes.SPLASH, pl.getX(), w.getSeaLevel() + 0.4, pl.getZ(),
+        w.spawnParticles(ParticleTypes.SPLASH, pl.getX(), Rafts.seaSurfaceY(w) - 0.6, pl.getZ(),
                 10, 8, 0.3, 8, 0.05);
     }
 
@@ -495,8 +503,8 @@ public final class OceanEvents {
             }
 
             // items non fixés : ils glissent avec la crête
-            Box zone = new Box(fx - 40, w.getSeaLevel() - 4, fz - 40,
-                    fx + 40, w.getSeaLevel() + 8, fz + 40);
+            Box zone = new Box(fx - 40, Rafts.seaSurfaceY(w) - 5, fz - 40,
+                    fx + 40, Rafts.seaSurfaceY(w) + 7, fz + 40);
             for (ItemEntity ie : w.getEntitiesByClass(ItemEntity.class, zone, e2 -> true)) {
                 double d = (ie.getX() - fx) * f.dirX + (ie.getZ() - fz) * f.dirZ;
                 if (Math.abs(d) < 2.8) {

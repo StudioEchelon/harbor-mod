@@ -47,6 +47,10 @@ public class MuncherFishEntity extends SchoolingFishEntity {
 
         lifeTicks++;
         // rassasié ou lassé → replonge au large et disparaît
+        // BUG : un glouton retombé SUR le pont d'un raft n'est jamais
+        // isTouchingWater() → il « return »ait à l'infini : entité immortelle,
+        // immobile, qui continue de ticker pour toujours. Garde-fou absolu.
+        if (lifeTicks > 3600) { discard(); return; }
         if (meals >= 2 || lifeTicks > 1800) {
             if (isTouchingWater()) {
                 splash(0.6f);

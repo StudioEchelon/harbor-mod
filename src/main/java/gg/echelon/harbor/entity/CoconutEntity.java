@@ -105,6 +105,9 @@ public class CoconutEntity extends ThrownItemEntity implements FlyingItemEntity 
         discard();
     }
 
+    /** repêchée au harpon : la noix entière, comme une flottaison finie. */
+    public void retrieveWhole() { dropWhole(); }
+
     /** repêchée intacte (flottaison ou fin de vie). */
     private void dropWhole() {
         if (isRemoved()) return;

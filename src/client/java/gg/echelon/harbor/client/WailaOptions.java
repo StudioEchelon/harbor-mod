@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Réglages du HUD WAILA, persistés dans {@code config/harbor-waila.json}
@@ -58,7 +59,7 @@ public final class WailaOptions {
                 + "  \"opacity\": " + String.format(java.util.Locale.ROOT, "%.3f", opacity) + "\n"
                 + "}\n";
         try {
-            Files.writeString(file(), json);
+            SafeIO.writeString(file(), json);
         } catch (IOException ignored) {}
     }
 

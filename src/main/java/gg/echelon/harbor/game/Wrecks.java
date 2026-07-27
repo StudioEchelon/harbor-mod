@@ -64,7 +64,7 @@ public final class Wrecks {
             if (QUEUE.size() < 64) QUEUE.add(new Pending(world, w));
         });
         // 1 épave / tick MAX, et seulement près d'un joueur : pas d'avalanche de chunks
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("epaves", srv -> {
             Pending p = QUEUE.poll();
             if (p == null) return;
             // proximité HORIZONTALE (voir NearPlayer : la variante 3D ne matchait jamais)
@@ -84,11 +84,14 @@ public final class Wrecks {
         }
         // fond marin sous la colonne
         int floor = -9999;
-        for (int y = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, c.getX(), c.getZ());
-                y >= world.getBottomY(); y--) {
-            BlockPos p = new BlockPos(c.getX(), y, c.getZ());
-            if (!world.getFluidState(p).isIn(FluidTags.WATER)
-                    && world.getBlockState(p).isSolidBlock(world, p)) { floor = y; break; }
+        // PERF : départ au haut de la BANDE DE FOND connue (-10), pas au sommet de
+        // la colonne (384) : 448 itérations → ≤ 54. cf. SeaFloorRelief.SCAN_TOP.
+        BlockPos.Mutable pm = new BlockPos.Mutable();
+        for (int y = Math.min(world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, c.getX(), c.getZ()),
+                SeaFloorRelief.SCAN_TOP); y >= world.getBottomY(); y--) {
+            pm.set(c.getX(), y, c.getZ());
+            if (!world.getFluidState(pm).isIn(FluidTags.WATER)
+                    && world.getBlockState(pm).isSolidBlock(world, pm)) { floor = y; break; }
         }
         if (floor == -9999) return;
         BlockPos base = new BlockPos(c.getX(), floor + 1, c.getZ());

@@ -156,8 +156,8 @@ public class HullScreen extends Screen {
                         HarborLayout.TEXT_H, HarborLayout.GREEN);
             }
 
-            // 4 mini-stats sur une ligne (tronquées à la colonne)
-            String stats = "⛵ " + data.sailPct()[i] + "%   📦 " + data.cargoCap()[i]
+            // 3 mini-stats sur une ligne (tronquées à la colonne)
+            String stats = "📦 " + data.cargoCap()[i]
                     + "   📡 " + data.sonar()[i] + "   ⚙ " + data.cannon()[i];
             ctx.drawText(textRenderer, t(clip(stats, ow - 26)), tx, cy + rowH - 13,
                     (done || cur) ? TXT2 : TXT3, false);
@@ -187,9 +187,7 @@ public class HullScreen extends Screen {
 
         int next = cur + 1, ni = next - 1, ci = cur - 1;
         int ix = ax + 14, iy = ay + 30, rowW = aw - 28;
-        // deltas des 4 stats (courant → suivant)
-        iy = deltaRow(ctx, ix, iy, rowW, "⛵ " + tr("harbor.ui.hull.stat.sail"),
-                data.sailPct()[ci] + "%", data.sailPct()[ni] + "%");
+        // deltas des 3 stats (courant → suivant)
         iy = deltaRow(ctx, ix, iy, rowW, "📦 " + tr("harbor.ui.hull.stat.cargo"),
                 String.valueOf(data.cargoCap()[ci]), String.valueOf(data.cargoCap()[ni]));
         iy = deltaRow(ctx, ix, iy, rowW, "📡 " + tr("harbor.ui.hull.stat.sonar"),

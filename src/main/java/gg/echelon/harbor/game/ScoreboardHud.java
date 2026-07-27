@@ -1,53 +1,136 @@
 package gg.echelon.harbor.game;
 
-import gg.echelon.harbor.network.ScoreboardPayload;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardScoreResetS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardScoreUpdateS2CPacket;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.scoreboard.ScoreboardCriterion;
+import net.minecraft.scoreboard.ScoreboardDisplaySlot;
+import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.scoreboard.number.BlankNumberFormat;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.text.TextColor;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.math.MathHelper;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * SCOREBOARD HUD custom (PAS le scoreboard vanilla) — agrège l'état LIVE de
- * chaque joueur et le pousse au client via {@link ScoreboardPayload}.
+ * SCOREBOARD VANILLA (barre latérale native du client, PLUS de panneau SDF
+ * custom) — agrège l'état LIVE de chaque joueur et le pousse en paquets bas
+ * niveau {@code Scoreboard*S2C} DIRECTEMENT à sa connexion
+ * ({@code pl.networkHandler.sendPacket}), jamais via le {@code Scoreboard}
+ * partagé du serveur ({@code MinecraftServer.getScoreboard()}) — ce dernier
+ * diffuserait le même contenu à tout le monde. Chaque joueur reçoit ainsi un
+ * tableau STRICTEMENT personnel.
  *
- * <p>100 % serveur, tick-gaté à 1×/s, et émis UNIQUEMENT sur changement
- * (déduplication par empreinte, cf. {@link #LAST}). Zéro calcul lourd côté
- * client : il ne fait que rendre le panneau. Les données proviennent des
- * vrais systèmes : {@link CoinZ}, {@link Research}, {@link Voyages},
- * {@link Reputation}, {@link SeaRegions} + le nombre de joueurs connectés.</p>
+ * <p>Technique : un unique objectif "fictif" {@link #OBJECTIVE} (jamais
+ * enregistré sur un {@link Scoreboard} réel — {@link #HOST} n'est qu'un
+ * conteneur muet exigé par le constructeur de {@link ScoreboardObjective}),
+ * en {@link ScoreboardDisplaySlot#SIDEBAR}, avec un format de nombre
+ * {@link BlankNumberFormat} pour masquer le score numérique : chaque ligne
+ * n'affiche que son texte riche via le champ {@code display} du paquet
+ * {@link ScoreboardScoreUpdateS2CPacket} (fonctionnalité 1.20.3+, remplace
+ * l'ancien {@code ScoreboardPlayerUpdateS2CPacket}). Les "porteurs de score"
+ * sont des noms fictifs invisibles ({@link #ROW}, codes couleur seuls) dont
+ * le SCORE ne sert qu'à trier l'affichage (plus haut = plus haut score).</p>
+ *
+ * <p>100 % serveur, tick-gaté à 1×/s, ré-émis uniquement quand l'état calculé
+ * change (déduplication par égalité de {@link State}, cf. {@link #LAST}).
+ * Compromis assumé : sur un changement, on RÉENVOIE toutes les lignes actives
+ * (pas de diff ligne-à-ligne) — le nombre de lignes variant (voyage/réputation
+ * optionnels), un diff fin aurait dû suivre le déplacement de contenu d'un
+ * "porteur" à l'autre d'une mise à jour à l'autre ; réenvoyer est simple,
+ * correct, et reste rare (1×/s au plus, et seulement si quelque chose a
+ * changé). Les données proviennent des vrais systèmes : {@link CoinZ},
+ * {@link Research}, {@link Voyages}, {@link Reputation}, {@link SeaRegions} +
+ * le nombre de joueurs connectés.</p>
  */
 public final class ScoreboardHud {
 
-    /** dernière charge utile envoyée par joueur (déduplication). */
-    private static final Map<UUID, ScoreboardPayload> LAST = new HashMap<>();
+    private static final String OBJECTIVE_NAME = "harbor_board";
+    private static final int MAX_LINES = 6;
+
+    /** identités de "porteur de score" fictives — jamais affichées (le champ display du paquet les remplace). */
+    private static final String[] ROW = {"§0", "§1", "§2", "§3", "§4", "§5"};
+
+    /** scoreboard hôte JAMAIS attaché au serveur : sert uniquement à construire {@link #OBJECTIVE}. */
+    private static final Scoreboard HOST = new Scoreboard();
+
+    /** objectif fictif unique, réutilisé pour tous les joueurs (immuable après création). */
+    private static final ScoreboardObjective OBJECTIVE = new ScoreboardObjective(
+            HOST, OBJECTIVE_NAME, ScoreboardCriterion.DUMMY,
+            Text.literal("⚓").formatted(Formatting.GOLD, Formatting.BOLD),
+            ScoreboardCriterion.RenderType.INTEGER, false, BlankNumberFormat.INSTANCE);
+
+    /** dernier état calculé par joueur (déduplication : on ne pousse que sur changement). */
+    private static final Map<UUID, State> LAST = new HashMap<>();
+    /** joueurs ayant déjà reçu l'objectif + son affichage en sidebar (une fois par connexion). */
+    private static final Set<UUID> INIT = new HashSet<>();
 
     private ScoreboardHud() {}
 
     public static void init() {
-        PayloadTypeRegistry.playS2C().register(ScoreboardPayload.ID, ScoreboardPayload.CODEC);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, srv) -> {
+            UUID id = handler.player.getUuid();
+            LAST.remove(id);
+            INIT.remove(id);
+            // pas de paquet de nettoyage : la connexion est déjà fermée, et le
+            // client jette de toute façon tout son scoreboard local en quittant.
+        });
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, srv) ->
-                LAST.remove(handler.player.getUuid()));
-
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("scoreboard", srv -> {
             if (srv.getTicks() % 20 != 0) return;   // 1×/s
             int online = srv.getPlayerManager().getPlayerList().size();
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
-                ScoreboardPayload p = build(pl, online);
-                if (!p.equals(LAST.get(pl.getUuid()))) {
-                    LAST.put(pl.getUuid(), p);
-                    ServerPlayNetworking.send(pl, p);
+                State s = build(pl, online);
+                if (!s.equals(LAST.get(pl.getUuid()))) {
+                    LAST.put(pl.getUuid(), s);
+                    push(pl, s);
                 }
             }
         });
     }
 
-    private static ScoreboardPayload build(ServerPlayerEntity pl, int online) {
+    /** envoie l'objectif (1re fois seulement) + toutes les lignes actives, PAR JOUEUR uniquement. */
+    private static void push(ServerPlayerEntity pl, State s) {
+        UUID id = pl.getUuid();
+        if (INIT.add(id)) {
+            pl.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(
+                    OBJECTIVE, ScoreboardObjectiveUpdateS2CPacket.ADD_MODE));
+            pl.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, OBJECTIVE));
+        }
+
+        MutableText[] lines = buildLines(s);
+        int n = lines.length;
+        for (int i = 0; i < n; i++) {
+            pl.networkHandler.sendPacket(new ScoreboardScoreUpdateS2CPacket(
+                    ROW[i], OBJECTIVE_NAME, n - i, Optional.of(lines[i]), Optional.empty()));
+        }
+        for (int i = n; i < MAX_LINES; i++) {
+            pl.networkHandler.sendPacket(new ScoreboardScoreResetS2CPacket(ROW[i], OBJECTIVE_NAME));
+        }
+    }
+
+    // ══ CALCUL DE L'ÉTAT (logique inchangée) ═══════════════════════════════
+
+    /** état LIVE agrégé d'un joueur — identique aux données de l'ancien ScoreboardPayload. */
+    private record State(long coinz, int pr, int branch,
+                         int voyType, int voyProg, int voyTarget,
+                         int repFaction, int repTier,
+                         int online, int region) {}
+
+    private static State build(ServerPlayerEntity pl, int online) {
         UUID id = pl.getUuid();
 
         long coinz = CoinZ.balance(id);
@@ -58,7 +141,6 @@ public final class ScoreboardHud {
         int voyType = voy == null ? -1 : voy[0];
         int voyProg = voy == null ? 0 : voy[1];
         int voyTarget = voy == null ? 0 : voy[2];
-        int voyRegion = voy == null ? -1 : voy[3];
 
         int repFaction = -1, repTier = 0;
         for (Reputation.Faction f : Reputation.Faction.values()) {
@@ -69,9 +151,7 @@ public final class ScoreboardHud {
 
         int region = SeaRegions.regionId(pl.getX(), pl.getZ());
 
-        return new ScoreboardPayload(coinz, pr, branch,
-                voyType, voyProg, voyTarget, voyRegion,
-                repFaction, repTier, online, region);
+        return new State(coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier, online, region);
     }
 
     /** branche-métier la mieux avancée (plus grand nombre de nœuds débloqués), -1 = aucune. */
@@ -82,5 +162,64 @@ public final class ScoreboardHud {
             if (n > bestN) { bestN = n; best = b; }
         }
         return best;
+    }
+
+    // ══ MISE EN FORME DES LIGNES (texte riche, couleurs vanilla pures) ═════
+
+    private static MutableText[] buildLines(State s) {
+        MutableText[] out = new MutableText[MAX_LINES];
+        int n = 0;
+
+        out[n++] = line("harbor.hud.board.coinz",
+                Text.literal(formatCoinz(s.coinz())).formatted(Formatting.YELLOW));
+
+        MutableText research = Text.literal(String.valueOf(s.pr())).formatted(Formatting.AQUA);
+        if (s.branch() >= 0 && s.branch() < Research.BRANCH_META.length) {
+            research.append(Text.literal("  ").formatted(Formatting.AQUA))
+                    .append(Text.translatable("harbor.research.branch." + Research.BRANCH_META[s.branch()].id())
+                            .formatted(Formatting.AQUA));
+        }
+        out[n++] = line("harbor.hud.board.research", research);
+
+        if (s.voyType() >= 0 && s.voyType() < Voyages.Type.values().length) {
+            MutableText voyage = Text.translatable("harbor.voyage.type."
+                    + Voyages.Type.values()[s.voyType()].name().toLowerCase()).formatted(Formatting.GOLD);
+            if (s.voyTarget() > 1) {
+                voyage.append(Text.literal("  " + s.voyProg() + "/" + s.voyTarget()).formatted(Formatting.GOLD));
+            }
+            out[n++] = line("harbor.hud.board.voyage", voyage);
+        }
+
+        if (s.repFaction() >= 0 && s.repFaction() < Reputation.Faction.values().length) {
+            Reputation.Faction f = Reputation.Faction.values()[s.repFaction()];
+            MutableText rep = Text.translatable(Reputation.nameKey(f)).formatted(Formatting.LIGHT_PURPLE)
+                    .append(Text.literal("  ").formatted(Formatting.LIGHT_PURPLE))
+                    .append(Text.translatable(Reputation.tierKey(s.repTier())).formatted(Formatting.LIGHT_PURPLE));
+            out[n++] = line("harbor.hud.board.reputation", rep);
+        }
+
+        int region = MathHelper.clamp(s.region(), 0, SeaRegions.COUNT - 1);
+        MutableText zone = Text.translatable(SeaRegions.nameKey(region))
+                .styled(st -> st.withColor(TextColor.fromRgb(SeaRegions.COLORS[region] & 0x00FFFFFF)));
+        out[n++] = line("harbor.hud.board.zone", zone);
+
+        out[n++] = line("harbor.hud.board.online",
+                Text.literal(String.valueOf(s.online())).formatted(Formatting.GREEN));
+
+        return n == MAX_LINES ? out : java.util.Arrays.copyOf(out, n);
+    }
+
+    /** "Label: valeur" — label en gris, séparateur discret, valeur déjà colorée. */
+    private static MutableText line(String labelKey, Text value) {
+        return Text.translatable(labelKey).formatted(Formatting.GRAY)
+                .append(Text.literal(": ").formatted(Formatting.DARK_GRAY))
+                .append(value);
+    }
+
+    /** solde CoinZ : symbole + nombre groupé par milliers. */
+    private static String formatCoinz(long n) {
+        StringBuilder sb = new StringBuilder(Long.toString(Math.abs(n)));
+        for (int i = sb.length() - 3; i > 0; i -= 3) sb.insert(i, ' ');
+        return "⛃ " + (n < 0 ? "-" : "") + sb;
     }
 }

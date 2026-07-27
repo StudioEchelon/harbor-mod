@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * ShopApi — pont HTTP entre la boutique web (projet {@code test/harbor-shop}) et
@@ -288,7 +289,7 @@ public final class ShopApi {
                 root.addProperty("host", HOST);
                 root.addProperty("port", PORT);
                 root.addProperty("_note", "Header requis: Authorization: Bearer <token>. Partager ce token avec le site.");
-                Files.writeString(f, root.toString(), StandardCharsets.UTF_8);
+                SafeIO.writeString(f, root.toString());
                 Harbor.LOGGER.info("Harbor — ShopApi : token généré dans {} → {}", f, token);
             } else {
                 Harbor.LOGGER.info("Harbor — ShopApi : token chargé depuis {}", configFile());
@@ -332,7 +333,7 @@ public final class ShopApi {
             try {
                 JsonArray arr = new JsonArray();
                 for (String t : DONE_TX) arr.add(t);
-                Files.writeString(txFile(), arr.toString(), StandardCharsets.UTF_8);
+                SafeIO.writeString(txFile(), arr.toString());
             } catch (Exception e) {
                 Harbor.LOGGER.error("Harbor — ShopApi : sauvegarde txIds impossible", e);
             }

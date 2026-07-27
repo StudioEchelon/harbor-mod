@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * REGISTRE DES VOYAGES — cœur de la Phase 2 « L'expédition dirigée ». Donne une
@@ -138,7 +139,7 @@ public final class Voyages {
         });
 
         // suivi passif : 1 passe/s par joueur (DIVE + FISH + WRECK) + rotation des offres
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("voyages", srv -> {
             if (srv.getTicks() % 20 == 0) {
                 for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) tickPlayer(pl);
             }
@@ -186,8 +187,7 @@ public final class Voyages {
         if (id == null || region < 0 || region >= SeaRegions.COUNT) return;
         Entry e = get(id);
         e.unlocked |= 1 << region;
-        dirty = true;
-        save();
+        dirty = true;   // le gate % 6000 du tick écrit ; le save() immédiat l'annulait
     }
 
     /** remet la progression de voyages à zéro (Grand Départ, {@link Prestige}) :
@@ -196,7 +196,6 @@ public final class Voyages {
         if (id == null) return;
         DATA.put(id, new Entry());
         dirty = true;
-        save();
     }
 
     /** nombre de contrats actifs d'un joueur (scoreboard HUD). */
@@ -253,7 +252,9 @@ public final class Voyages {
                 Species pick = !rare.isEmpty() ? rare.get(rnd.nextInt(rare.size())) : commonFor(region, rnd);
                 c.species = pick != null ? pick.id() : "";
             }
-            case DIVE -> { c.target = 1; c.param = 20 + bias * 8 + c.diff * 12; }
+            // profondeur bornée à 35 : la colonne d'eau utile ne fait plus que
+            // ~40 blocs (fond plat à 343, surface 384) — au-delà, contrat impossible.
+            case DIVE -> { c.target = 1; c.param = Math.min(35, 15 + bias * 4 + c.diff * 5); }
             case FISH -> c.target = 3 + 2 * c.diff;
         }
 
@@ -398,7 +399,9 @@ public final class Voyages {
 
         // DIVE : atteindre une profondeur dans la bonne zone
         if (pl.isSubmergedInWater()) {
-            int depth = (int) (sw.getSeaLevel() - pl.getEyeY());
+            // getSeaLevel() vaut -63 sur les générateurs plats Harbor (bug vanilla) :
+            // profondeur toujours négative → les contrats DIVE ne tombaient jamais.
+            int depth = (int) (Rafts.seaSurfaceY(sw) - pl.getEyeY());
             for (Contract c : snap) {
                 if (c.type == Type.DIVE && c.region == region && depth >= c.param && c.progress < c.target) {
                     bump(pl, c, c.target);
@@ -513,7 +516,7 @@ public final class Voyages {
         }
         root.add("players", players);
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde voyages impossible", ex);
         }

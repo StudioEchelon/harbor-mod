@@ -31,6 +31,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * DOMICILES multi-points (/sethome, /home, /homes, /delhome). Chaque domicile
@@ -219,7 +220,7 @@ public final class Homes {
             root.add(e.getKey().toString(), player);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde domiciles impossible", ex);
         }

@@ -35,6 +35,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Spawn Harbor : ponton fixe du monde océan construit une seule fois
@@ -79,19 +80,24 @@ public final class Spawn {
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); buildIfNeeded(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
-        ServerTickEvents.END_SERVER_TICK.register(Spawn::tick);
+        Perf.tick("spawn", Spawn::tick);
 
-        // nouveaux joueurs → arrivée au ponton du spawn
+        // nouveaux joueurs → arrivée au ponton du spawn.
+        // BUG FIX « fell out of the world » : vanilla fait TOUJOURS apparaître un
+        // nouveau joueur au spawn de l'overworld avant qu'on le téléporte. Le TP
+        // était différé via srv.execute() — si le serveur rame (création du monde,
+        // chargement de la map Haute Mer), le joueur chutait dans le vide de
+        // l'overworld et mourait avant l'exécution de la tâche. On téléporte donc
+        // SYNCHRONEMENT (JOIN est déjà sur le thread serveur), et un filet de
+        // sécurité dans tick() rattrape tout joueur qui tomberait quand même.
         ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) -> {
             ServerPlayerEntity pl = handler.player;
             if (SEEN.contains(pl.getUuid()) || spawnPos == null) return;
             SEEN.add(pl.getUuid());
             save();
-            srv.execute(() -> {
-                sendTo(pl, spawnPos);
-                pl.sendMessage(Text.literal("§b⚓ Bienvenue sur Harbor ! §7Fais §b/raft§7 pour "
-                        + "recevoir ton raft, §b/warp§7 pour voyager."), false);
-            });
+            sendTo(pl, spawnPos);
+            pl.sendMessage(Text.literal("§b⚓ Bienvenue sur Harbor ! §7Fais §b/raft§7 pour "
+                    + "recevoir ton raft, §b/warp§7 pour voyager."), false);
         });
 
         // respawn par défaut au ponton (sauf point d'apparition perso : lit/raft)
@@ -170,6 +176,22 @@ public final class Spawn {
     }
 
     private static void tick(MinecraftServer srv) {
+        // FILET DE SÉCURITÉ « fell out of the world » : aucun joueur n'a rien à
+        // faire dans l'overworld vanilla (tout Harbor vit dans les dimensions
+        // harbor:*). S'il y chute sous le bas du monde (spawn raté, TP encore en
+        // vol, map absente), on le rattrape avant la mort dans le vide.
+        if (srv.getTicks() % 10 == 0) {
+            for (ServerPlayerEntity pl : srv.getOverworld().getPlayers()) {
+                if (pl.getY() >= srv.getOverworld().getBottomY() + 8) continue;
+                ServerWorld hm = hautemer();
+                if (hm != null && spawnPos != null) {
+                    pl.fallDistance = 0;
+                    sendTo(pl, spawnPos);
+                    Harbor.LOGGER.warn("Harbor — {} rattrapé dans le vide de l'overworld (y={}).",
+                            pl.getGameProfile().getName(), (int) pl.getY());
+                }
+            }
+        }
         if (PENDING.isEmpty()) return;
         long time = srv.getOverworld().getTime();
         var it = PENDING.entrySet().iterator();
@@ -294,7 +316,7 @@ public final class Spawn {
         for (UUID id : SEEN) seen.add(id.toString());
         root.add("seen", seen);
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde spawn impossible", e);
         }

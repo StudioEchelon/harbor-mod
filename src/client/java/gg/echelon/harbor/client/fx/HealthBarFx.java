@@ -58,6 +58,11 @@ public final class HealthBarFx {
             double distSq = le.squaredDistanceTo(cp.x, cp.y, cp.z);
             if (distSq > RANGE * RANGE) continue;
             if (le.isInvisible()) continue;
+            // ── pas de doublon avec TargetHud ──
+            // L'entité VISÉE a déjà sa barre, en panneau écran fixe. Ici on ne
+            // s'occupe que des AUTRES : rôles disjoints, une entité = une barre.
+            UUID shown = gg.echelon.harbor.client.TargetHud.shownTarget();
+            if (shown != null && shown.equals(le.getUuid())) continue;
 
             float pct = MathHelper.clamp(le.getHealth() / le.getMaxHealth(), 0f, 1f);
             boolean hurt = pct < 0.999f || le.hurtTime > 0;
@@ -96,9 +101,10 @@ public final class HealthBarFx {
             // (avant : track + fill + ghost + reflet lightning empilés au même z en
             //  translucide = brouillard. Ici : track opaque, fill/ghost DEVANT, tout net.)
             VertexConsumer solid = context.consumers().getBuffer(RenderLayer.getDebugQuads());
-            // track sombre opaque (fond de la jauge)
+            // track = le BRUN DU LISERÉ de la texture officielle (74,27,27) : ce
+            // billboard 3D et le TargetHud 2D texturé lisent comme un seul objet.
             BillboardText.rrect(solid, m, -hw - 0.7f, -h - 0.7f, hw + 0.7f, 0.7f, c,
-                    0.03f, 0.06f, 0.08f, 0.92f * fade, BillboardText.Z_PANEL);
+                    0.290f, 0.106f, 0.106f, 0.92f * fade, BillboardText.Z_PANEL);
             // traînée des dégâts : flash blanc collé à la barre, rouge au-delà (devant le track)
             float shownW = -hw + 2 * hw * Math.max(0.02f, s.shown);
             if (s.ghost > s.shown + 0.005f) {
@@ -109,11 +115,13 @@ public final class HealthBarFx {
                     BillboardText.rrect(solid, m, mid, -h, ghostW, 0, c, 0.82f, 0.20f, 0.16f, 0.9f * fade, -0.15f);
                 }
             }
-            // remplissage vert → ambre → rouge (opaque, devant le track)
+            // remplissage : orange-rouge de la texture officielle (255,97,66) à
+            // pleine vie, puis ambre, puis rouge sombre — la couleur reste une
+            // INFO (niveau de vie) tout en restant dans la famille de hpfull.png.
             float r, g, b;
-            if (s.shown > 0.55f) { r = 0.30f; g = 0.85f; b = 0.48f; }
+            if (s.shown > 0.55f) { r = 1.00f; g = 0.380f; b = 0.259f; }
             else if (s.shown > 0.28f) { r = 0.95f; g = 0.72f; b = 0.22f; }
-            else { r = 0.90f; g = 0.30f; b = 0.24f; }
+            else { r = 0.72f; g = 0.20f; b = 0.16f; }
             BillboardText.rrect(solid, m, -hw, -h, shownW, 0, c, r, g, b, 0.98f * fade, -0.15f);
 
             // nom + ❤ PV (cache 0.5 s — pas de Text rebâti par frame)

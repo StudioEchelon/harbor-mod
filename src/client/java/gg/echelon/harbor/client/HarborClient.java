@@ -26,300 +26,9 @@ public class HarborClient implements ClientModInitializer {
     public static long lastShotNanos = 0;
     private static long lastMantleNanos = 0;
 
-    /**
-     * structures des rafts-entités visibles (sync par RaftDataPayload).
-     *
-     * <p>PERF : à plusieurs milliers de blocs on ne peut plus parcourir des
-     * {@code List<BlockPos>} et faire un {@code push()/pop()} de MatrixStack
-     * par bloc à chaque frame (allocations massives). On précalcule UNE fois
-     * par sync :</p>
-     * <ul>
-     *   <li>{@code vx/vy/vz/vst} : la COQUE — les blocs entièrement entourés
-     *       de cubes opaques sont retirés, ils ne sont jamais visibles de
-     *       l'extérieur (-60 à -80 % sur une structure massive) ;</li>
-     *   <li>{@code idx} : position → indice, pour tuer les {@code indexOf}
-     *       O(n) du raycast d'édition.</li>
-     * </ul>
-     */
-    public record ClientRaft(java.util.List<net.minecraft.util.math.BlockPos> rel,
-                             java.util.List<net.minecraft.block.BlockState> states,
-                             java.util.Map<Long, Integer> deck,
-                             java.util.Set<net.minecraft.util.math.BlockPos> cells,
-                             java.util.Map<net.minecraft.util.math.BlockPos, Integer> idx,
-                             int[] vx, int[] vy, int[] vz,
-                             net.minecraft.block.BlockState[] vst,
-                             int[] hx, int[] hy, int[] hz,
-                             net.minecraft.block.BlockState[] hst,
-                             gg.echelon.harbor.client.render.RaftMesh mesh) {}
-
-    /**
-     * lightmap baké dans les maillages : ciel plein, lumière de bloc nulle.
-     * Un radeau est en pleine mer — et le TEXTURE de lightmap évolue avec
-     * l'heure du jour, donc la nuit assombrit correctement sans re-bake.
-     */
-    private static final int RAFT_LIGHT =
-            net.minecraft.client.render.LightmapTextureManager.pack(0, 15);
-
-    /** un voisin opaque et plein cache totalement la face qu'il touche. */
-    private static boolean occludes(net.minecraft.block.BlockState s) {
-        return s != null && s.isOpaque() && !s.isAir()
-                && !(s.getBlock() instanceof gg.echelon.harbor.block.HelmBlock);
-    }
-
-    /**
-     * construit la vue de rendu cullée + l'index + (re)bake le maillage.
-     * Appelé une fois par sync réseau, JAMAIS par frame.
-     *
-     * @param previous vue précédente du même radeau : son {@link gg.echelon.harbor.client.render.RaftMesh}
-     *                 est réutilisé, ce qui permet au bake de ne refaire que les
-     *                 sections dont le contenu a changé.
-     */
-    private static ClientRaft buildClientRaft(java.util.List<net.minecraft.util.math.BlockPos> rel,
-                                              java.util.List<net.minecraft.block.BlockState> states,
-                                              ClientRaft previous) {
-        ClientRaft base = buildClientRaft(rel, states);
-        var mesh = previous != null && previous.mesh() != null
-                ? previous.mesh() : new gg.echelon.harbor.client.render.RaftMesh();
-        var cellMap = new java.util.HashMap<net.minecraft.util.math.BlockPos, net.minecraft.block.BlockState>();
-        for (int i = 0; i < Math.min(rel.size(), states.size()); i++) cellMap.put(rel.get(i), states.get(i));
-        try {
-            mesh.update(cellMap, RAFT_LIGHT);
-        } catch (Throwable t) {
-            // FALLBACK : si le bake échoue, on garde le rendu immédiat cullé
-            gg.echelon.harbor.Harbor.LOGGER.error("raft: bake du maillage échoué, repli sur le rendu immédiat", t);
-            try { mesh.close(); } catch (Throwable ignored) {}
-            return base;
-        }
-        return new ClientRaft(base.rel(), base.states(), base.deck(), base.cells(), base.idx(),
-                base.vx(), base.vy(), base.vz(), base.vst(),
-                base.hx(), base.hy(), base.hz(), base.hst(), mesh);
-    }
-
-    /** variante sans maillage (fallback immédiat). */
-    private static ClientRaft buildClientRaft(java.util.List<net.minecraft.util.math.BlockPos> rel,
-                                              java.util.List<net.minecraft.block.BlockState> states) {
-        int n = Math.min(rel.size(), states.size());
-        var cells = new java.util.HashMap<net.minecraft.util.math.BlockPos, net.minecraft.block.BlockState>(n * 2);
-        var idx = new java.util.HashMap<net.minecraft.util.math.BlockPos, Integer>(n * 2);
-        var deck = new java.util.HashMap<Long, Integer>();
-        for (int i = 0; i < n; i++) {
-            var r = rel.get(i);
-            cells.put(r, states.get(i));
-            idx.put(r, i);
-            deck.merge(colKey(r.getX(), r.getZ()), r.getY(), Math::max);
-        }
-        int[] vx = new int[n], vy = new int[n], vz = new int[n];
-        var vst = new net.minecraft.block.BlockState[n];
-        int k = 0;
-        var hxL = new java.util.ArrayList<net.minecraft.util.math.BlockPos>();
-        var hstL = new java.util.ArrayList<net.minecraft.block.BlockState>();
-        var probe = new net.minecraft.util.math.BlockPos.Mutable();
-        for (int i = 0; i < n; i++) {
-            var r = rel.get(i);
-            var st = states.get(i);
-            if (st == null || st.isAir()) continue;
-            if (st.getBlock() instanceof gg.echelon.harbor.block.HelmBlock) {
-                hxL.add(r); hstL.add(st);
-                continue;
-            }
-            boolean hidden = true;
-            for (var d : net.minecraft.util.math.Direction.values()) {
-                probe.set(r.getX() + d.getOffsetX(), r.getY() + d.getOffsetY(), r.getZ() + d.getOffsetZ());
-                if (!occludes(cells.get(probe))) { hidden = false; break; }
-            }
-            if (hidden) continue;   // enfoui : invisible depuis l'extérieur
-            vx[k] = r.getX(); vy[k] = r.getY(); vz[k] = r.getZ(); vst[k] = st;
-            k++;
-        }
-        int[] hx = new int[hxL.size()], hy = new int[hxL.size()], hz = new int[hxL.size()];
-        for (int i = 0; i < hxL.size(); i++) {
-            hx[i] = hxL.get(i).getX(); hy[i] = hxL.get(i).getY(); hz[i] = hxL.get(i).getZ();
-        }
-        return new ClientRaft(rel, states, deck, cells.keySet(), idx,
-                java.util.Arrays.copyOf(vx, k), java.util.Arrays.copyOf(vy, k),
-                java.util.Arrays.copyOf(vz, k), java.util.Arrays.copyOf(vst, k),
-                hx, hy, hz, hstL.toArray(new net.minecraft.block.BlockState[0]), null);
-    }
-    public static final java.util.Map<Integer, ClientRaft> CLIENT_RAFTS = new java.util.HashMap<>();
-
-    private static long colKey(int x, int z) { return ((long) x << 32) | (z & 0xFFFFFFFFL); }
-
-    // ── PONT VIRTUEL : marcher sur le raft pendant qu'il navigue ──────
-    private static int walkRaftId = -1;
-    private static net.minecraft.util.math.Vec3d walkLocal = null;
-
-    private static net.minecraft.util.math.Vec3d rot(net.minecraft.util.math.Vec3d v, float yawDeg) {
-        double r = Math.toRadians(yawDeg);
-        double c = Math.cos(r), s2 = Math.sin(r);
-        return new net.minecraft.util.math.Vec3d(v.x * c - v.z * s2, v.y, v.x * s2 + v.z * c);
-    }
-
-    /** colle le joueur au pont : il hérite translation + rotation du raft, marche et saute dessus. */
-    private static void tickDeckWalk(net.minecraft.client.MinecraftClient client) {
-        var p = client.player;
-        if (p == null || p.hasVehicle() || p.getAbilities().flying || p.isSpectator()) {
-            walkRaftId = -1; walkLocal = null;
-            return;
-        }
-        gg.echelon.harbor.entity.RaftEntity raft = null;
-        for (var e : client.world.getEntitiesByClass(gg.echelon.harbor.entity.RaftEntity.class,
-                p.getBoundingBox().expand(40), en -> true)) {
-            raft = e;
-            break;
-        }
-        if (raft == null || !CLIENT_RAFTS.containsKey(raft.getId())) {
-            walkRaftId = -1; walkLocal = null;
-            return;
-        }
-        ClientRaft data = CLIENT_RAFTS.get(raft.getId());
-        // filet de sécurité : si le payload est arrivé avant l'entité, les
-        // cellules de collision n'ont pas été posées — rattrapage ici
-        if (raft.collisionCells().isEmpty() && !data.rel().isEmpty()) {
-            raft.setClientCells(java.util.List.copyOf(data.rel()));
-        }
-        float yaw = raft.getYaw();
-        net.minecraft.util.math.Vec3d raftPos = raft.getPos();
-
-        // héritage du mouvement du raft (translation + rotation) depuis le tick précédent
-        if (walkRaftId == raft.getId() && walkLocal != null) {
-            net.minecraft.util.math.Vec3d target = raftPos.add(rot(walkLocal, yaw));
-            net.minecraft.util.math.Vec3d prevWorld = p.getPos();
-            // le déplacement PROPRE du joueur ce tick est déjà dans sa position ;
-            // on ajoute seulement le delta du raft
-            net.minecraft.util.math.Vec3d prevTarget = walkPrevTarget != null ? walkPrevTarget : target;
-            net.minecraft.util.math.Vec3d delta = target.subtract(prevTarget);
-            if (delta.lengthSquared() < 4) {   // garde-fou téléportation
-                p.setPosition(prevWorld.x + delta.x, prevWorld.y + delta.y, prevWorld.z + delta.z);
-            }
-        }
-
-        // sol virtuel : colonne du pont sous les pieds
-        net.minecraft.util.math.Vec3d local = rot(p.getPos().subtract(raftPos), -yaw);
-        int bx = (int) Math.round(local.x), bz = (int) Math.round(local.z);
-        Integer top = data.deck().get(colKey(bx, bz));
-        boolean attached = false;
-        if (top != null) {
-            double deckY = raftPos.y + top + 1;
-            double feet = p.getY();
-            // fenêtre LARGE : le raft monte/descend la houle (et les chutes
-            // d'eau !) plus vite que la gravité du joueur — l'ancienne fenêtre
-            // étroite (-1.0/+1.6) le ratait et on passait à travers le pont.
-            if (feet > deckY - 3.0 && feet < deckY + 2.0) {
-                attached = true;
-                // collé au pont : dessus proche OU pont qui remonte à travers
-                // nous (snap vers le haut), tant qu'on ne saute pas activement
-                if (feet <= deckY + 0.6 && p.getVelocity().y <= 0.15) {
-                    p.setPosition(p.getX(), deckY, p.getZ());
-                    p.setVelocity(p.getVelocity().x, 0, p.getVelocity().z);
-                    p.setOnGround(true);
-                    p.fallDistance = 0;
-                }
-            }
-        }
-
-        if (attached) {
-            walkRaftId = raft.getId();
-            walkLocal = rot(p.getPos().subtract(raftPos), -yaw);
-            walkPrevTarget = raftPos.add(rot(walkLocal, yaw));
-        } else {
-            walkRaftId = -1; walkLocal = null; walkPrevTarget = null;
-        }
-    }
-
-    private static net.minecraft.util.math.Vec3d walkPrevTarget = null;
-
-    // ── ÉDITION EN MER : raycast des blocs virtuels du raft ──────────
-    public record VHit(gg.echelon.harbor.entity.RaftEntity raft,
-                       net.minecraft.util.math.BlockPos cell,
-                       net.minecraft.util.math.BlockPos prevCell) {}
-
-    public static VHit virtualHit = null;
-    private static long lastEditNanos = 0;
+    /** maillage + texture du gouvernail (bloc décoratif, rendu par son BER). */
     static float[][] HELM_MESH = null;
     static net.minecraft.util.Identifier HELM_TEX = null;
-    /** rotation de roue par raft : [dernier yaw, angle de roue]. */
-    private static final java.util.Map<Integer, float[]> WHEEL_SPIN = new java.util.HashMap<>();
-    /** pente lissée {sx, sz} par raft : inclinaison réelle sur la houle. */
-    private static final java.util.Map<Integer, float[]> RAFT_TILT = new java.util.HashMap<>();
-
-    private static VHit raycastVirtual(net.minecraft.client.MinecraftClient client) {
-        var p = client.player;
-        var cam = client.gameRenderer.getCamera().getPos();
-        var look = p.getRotationVec(1f);
-        for (var raft : client.world.getEntitiesByClass(gg.echelon.harbor.entity.RaftEntity.class,
-                p.getBoundingBox().expand(40), en -> true)) {
-            ClientRaft data = CLIENT_RAFTS.get(raft.getId());
-            if (data == null) continue;
-            float yaw = raft.getYaw();
-            var raftPos = raft.getPos();
-            var oL = rot(cam.subtract(raftPos), -yaw);
-            var dL = rot(look, -yaw);
-            net.minecraft.util.math.BlockPos prev = null;
-            for (double t = 0.3; t < 5.5; t += 0.045) {
-                double px2 = oL.x + dL.x * t, py2 = oL.y + dL.y * t, pz2 = oL.z + dL.z * t;
-                var cell = new net.minecraft.util.math.BlockPos(
-                        (int) Math.round(px2), (int) Math.floor(py2), (int) Math.round(pz2));
-                if (data.cells().contains(cell)) {
-                    return new VHit(raft, cell, prev != null ? prev : cell.up());
-                }
-                prev = cell;
-            }
-        }
-        return null;
-    }
-
-    private static void tickRaftEdit(net.minecraft.client.MinecraftClient client) {
-        virtualHit = null;
-        var p = client.player;
-        if (p == null || client.currentScreen != null || CLIENT_RAFTS.isEmpty()) return;
-        if (p.getMainHandStack().getItem() instanceof gg.echelon.harbor.item.PirateGunItem) return;
-        virtualHit = raycastVirtual(client);
-        if (virtualHit == null) return;
-        long now = System.nanoTime();
-        if (now - lastEditNanos < 250_000_000L) return;
-
-        // gouvernail virtuel : clic droit = prendre la barre
-        int cellIdx = -1;
-        ClientRaft crd = CLIENT_RAFTS.get(virtualHit.raft().getId());
-        if (crd != null) cellIdx = crd.idx().getOrDefault(virtualHit.cell(), -1);   // O(1), plus d'indexOf O(n)
-        boolean isHelm = cellIdx >= 0
-                && crd.states().get(cellIdx).getBlock() instanceof gg.echelon.harbor.block.HelmBlock;
-        if (isHelm && client.options.useKey.isPressed()) {
-            ClientPlayNetworking.send(new gg.echelon.harbor.network.RaftEditPayload(
-                    virtualHit.raft().getId(), virtualHit.cell(), (byte) 2));
-            lastEditNanos = now;
-            return;
-        }
-
-        // conteneurs & planteurs virtuels : clic droit (sans sneak) = interagir
-        // pendant le voyage — le serveur ouvre l'inventaire branché sur le NBT
-        // embarqué du raft. Sneak+clic = poser un bloc contre, comme vanilla.
-        boolean isInteractive = cellIdx >= 0 && !p.isSneaking()
-                && (crd.states().get(cellIdx).getBlock() instanceof net.minecraft.block.ChestBlock
-                    || crd.states().get(cellIdx).getBlock() instanceof net.minecraft.block.BarrelBlock
-                    || crd.states().get(cellIdx).getBlock() instanceof gg.echelon.harbor.block.HarborChestBlock
-                    || crd.states().get(cellIdx).getBlock() instanceof gg.echelon.harbor.block.SeaPlanterBlock);
-        if (isInteractive && client.options.useKey.isPressed()) {
-            ClientPlayNetworking.send(new gg.echelon.harbor.network.RaftEditPayload(
-                    virtualHit.raft().getId(), virtualHit.cell(), (byte) 3));
-            p.swingHand(net.minecraft.util.Hand.MAIN_HAND);
-            lastEditNanos = now;
-            return;
-        }
-
-        if (client.options.attackKey.isPressed()) {
-            ClientPlayNetworking.send(new gg.echelon.harbor.network.RaftEditPayload(
-                    virtualHit.raft().getId(), virtualHit.cell(), (byte) 1));
-            p.swingHand(net.minecraft.util.Hand.MAIN_HAND);
-            lastEditNanos = now;
-        } else if (client.options.useKey.isPressed()
-                && p.getMainHandStack().getItem() instanceof net.minecraft.item.BlockItem) {
-            ClientPlayNetworking.send(new gg.echelon.harbor.network.RaftEditPayload(
-                    virtualHit.raft().getId(), virtualHit.prevCell(), (byte) 0));
-            p.swingHand(net.minecraft.util.Hand.MAIN_HAND);
-            lastEditNanos = now;
-        }
-    }
 
     /** gunfeel Don Shot : dynamique de mouvement appliquée à toute arme tenue en FP. */
     private static void applyGunfeel(net.minecraft.client.util.math.MatrixStack m) {
@@ -560,6 +269,7 @@ public class HarborClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientPerf.init();    // /harborperf — profilage par frame du rendu Harbor
         HarborShaders.init();
         RisoOverlay.init();   // grain riso plein écran sur les écrans Harbor (DA timbre)
         forceGuiScale();
@@ -617,7 +327,7 @@ public class HarborClient implements ClientModInitializer {
         var codexKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.codex",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_H, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-codex", client -> {
             while (codexKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new CodexScreen(false));
             }
@@ -627,7 +337,7 @@ public class HarborClient implements ClientModInitializer {
         var langKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.language",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_L, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-lang", client -> {
             while (langKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(
                         new net.minecraft.client.gui.screen.option.LanguageOptionsScreen(
@@ -639,39 +349,36 @@ public class HarborClient implements ClientModInitializer {
         var roomsKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.voice_rooms",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_Y, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-rooms", client -> {
             while (roomsKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new VoiceRoomsScreen());
             }
         });
-        // ── MÉMOIRE GPU : un maillage baké de radeau occupe de la VRAM.
-        // Sans ça, chaque radeau ancré/déchargé fuit ses VertexBuffers —
-        // critique sur un Mac 8 Go. Gate sur %20 : pas de scan par tick.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.world == null || CLIENT_RAFTS.isEmpty()) return;
-            if ((client.world.getTime() % 20) != 0) return;
-            CLIENT_RAFTS.entrySet().removeIf(en -> {
-                if (client.world.getEntityById(en.getKey()) instanceof gg.echelon.harbor.entity.RaftEntity) return false;
-                if (en.getValue().mesh() != null) en.getValue().mesh().close();
-                WHEEL_SPIN.remove(en.getKey());
-                return true;
-            });
-        });
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> {
-            for (ClientRaft r : CLIENT_RAFTS.values()) if (r.mesh() != null) r.mesh().close();
-            CLIENT_RAFTS.clear();
-            WHEEL_SPIN.clear();
-        });
 
+        HudOptions.load();     // visibilité/échelle/ancre/teinte des HUDs custom (config/harbor-huds.json)
+        HudEditScreen.initCommand();   // /hudedit : éditeur de HUD à la souris
         OceanEventHud.init();
         WorldEventHud.init();  // PHASE 4 : bannière + boussole des événements de monde (Fort/Navire/Kraken)
         VoyageHud.init();      // cap/distance vers la zone du contrat suivi (Phase 2)
         ClanEventHud.init();   // scoreboard des événements de clan (haut droite)
-        ScoreboardHud.init();  // scoreboard HUD custom de l'état joueur (haut droite, touche N)
+        // scoreboard de l'état joueur : DÉSORMAIS un vrai scoreboard vanilla (sidebar),
+        // poussé par paquets bas niveau depuis gg.echelon.harbor.game.ScoreboardHud (serveur)
+        // — plus aucun rendu client à enregistrer ici.
         TabListHud.init();     // liste des joueurs Harbor (touche Tab, remplace le vanilla)
         WailaHud.init();       // panneau d'identification de la cible visée (équivalent WAILA)
         TpRequestHud.init();   // panneau SDF des demandes de TP (/tpa) + raccourcis V/B
         ToastHud.init();       // toasts SDF des confirmations (home, heal, gamemode…) + AFK
+        JoinFeedHud.init();    // fil de connexions join/leave (bas-droite, détourné du chat)
+        AchievementToastHud.init();   // toast « succès débloqué » (item + nom, coin haut-droit)
+        QuestToastHud.init();   // toast « objectif accompli » (Journal de bord, coin haut-gauche)
+        // ── overlays PvP (tous éditables, tous masqués par défaut sauf EffectsHud) ──
+        PvpHuds.init();        // FPS / CPS / ping / coordonnées+profondeur / vitesse
+        ArmorHud.init();       // durabilité armure + main (rouge clignotant sous 10 %)
+        EffectsHud.init();     // effets de potion, tri par durée croissante (visible par défaut)
+        KeystrokesHud.init();  // pavé de touches réellement liées + clics
+        TargetHud.init();      // cible visée : nom + barre de vie texturée (hp/*.png)
+        // balises monde au-dessus des objets flottants (billboard, cf. CrateFx)
+        ClientPerf.world("drift-waypoint", gg.echelon.harbor.client.fx.WaypointFx::render);
         gg.echelon.harbor.client.fx.GraveWaypointFx.init();   // faisceau + marqueur écran des tombes
         gg.echelon.harbor.client.fx.BuildCuiFx.init();   // CUI de l'outil de build (boîte de sélection 3D)
         // GUI de l'outil de build : rafraîchie sur place si ouverte, sinon ouverte (drapeau open)
@@ -687,7 +394,7 @@ public class HarborClient implements ClientModInitializer {
         gg.echelon.harbor.client.fx.SonarFx.init();   // sonar sous-marin (ondes + radar)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.WeatherPayload.ID,
                 (payload, ctx) -> gg.echelon.harbor.client.WeatherFx.handle(payload));
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+        ClientPerf.hud("weather-hud", 
                 (ctx2, tick) -> gg.echelon.harbor.client.WeatherFx.renderHud(ctx2));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client2) -> gg.echelon.harbor.client.WeatherFx.reset());
@@ -696,6 +403,15 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> gg.echelon.harbor.client.NightFx.handle(payload));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client2) -> gg.echelon.harbor.client.NightFx.reset());
+        // FUITES CLIENT : ces trois états n'étaient purgés nulle part et
+        // survivaient d'un serveur à l'autre (cosmétiques de tous les joueurs
+        // croisés, éclairs en vol, événements marins expirés).
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client2) -> {
+                    gg.echelon.harbor.client.ClientCosmetics.reset();
+                    gg.echelon.harbor.client.fx.OceanRenderer.reset();
+                    gg.echelon.harbor.client.fx.LightningFx.reset();
+                });
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.RaftCrewPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof RaftScreen rs) rs.update(payload);
@@ -722,7 +438,7 @@ public class HarborClient implements ClientModInitializer {
         var pttKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.voice_ptt",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_V, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("voice-ptt", client -> {
             Voice.setTalking(client.world != null && pttKey.isPressed());
             if (client.world != null && client.world.getTime() % 40 == 0) Voice.tickCleanup();
         });
@@ -730,14 +446,14 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> Voice.receive(payload));
 
         // overlay vocal : pilules tête de skin + barres de niveau
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+        ClientPerf.hud("voice-overlay", 
                 (ctx, tick) -> VoiceOverlay.render(ctx));
 
         // ── emotes (roue touche G) + bulles de chat au-dessus des têtes ──
         var emoteKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.emotes",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_G, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-emote", client -> {
             while (emoteKey.wasPressed()) {
                 if (client.currentScreen == null) client.setScreen(new EmoteWheelScreen());
             }
@@ -778,7 +494,7 @@ public class HarborClient implements ClientModInitializer {
         var logbookKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.logbook",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_J, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-logbook", client -> {
             while (logbookKey.wasPressed()) {
                 if (client.currentScreen == null && client.getNetworkHandler() != null) {
                     ClientPlayNetworking.send(new gg.echelon.harbor.network.LogbookActionPayload(1));
@@ -791,10 +507,40 @@ public class HarborClient implements ClientModInitializer {
                     else ctx.client().setScreen(new LogbookScreen(payload));
                 }));
 
+        // ── succès : /succes ou /achievements ────────────────────────
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.AchievementsDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof AchievementScreen as) as.update(payload);
+                    else ctx.client().setScreen(new AchievementScreen(payload));
+                }));
+
         // boussole hub → écran de raccourcis (grille de destinations)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.HubOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new HubScreen(payload.unlocked()))));
+
+        // loto (/loto) : état complet → ouvre/rafraîchit l'écran ; numéro tiré → anim
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LotoStatePayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof LotoScreen ls) ls.update(payload);
+                    else ctx.client().setScreen(new LotoScreen(payload));
+                }));
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LotoDrawPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof LotoScreen ls) ls.onDraw(payload);
+                }));
+
+        // boutique du serveur (/shop) : catalogue complet → ouvre l'écran ;
+        // résultat de transaction → solde faisant autorité + retour sonore
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ShopDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof ShopScreen ss) ss.apply(payload);
+                    else ctx.client().setScreen(new ShopScreen(payload));
+                }));
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ShopResultPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof ShopScreen ss) ss.onResult(payload);
+                }));
 
         // wiki / guide in-game (/wiki, /guide, /aide, ou carte « Guide » du hub)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.WikiOpenPayload.ID,
@@ -849,7 +595,7 @@ public class HarborClient implements ClientModInitializer {
         // HUD cargo lourd (Phase 3) : indicateur SDF discret, sync serveur
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CargoHudPayload.ID,
                 (payload, ctx) -> { cargoCount = payload.count(); cargoCap = payload.cap(); });
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+        ClientPerf.hud("cargo-hud", 
                 (ctx, tick) -> renderCargoHud(ctx));
 
         // /vote → écran des sites de vote
@@ -862,6 +608,13 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof KitsScreen ks) ks.update(payload);
                     else ctx.client().setScreen(new KitsScreen(payload));
+                }));
+
+        // /coinz → portefeuille (solde, classement, envoi)
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CoinzUiPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.update(payload);
+                    else ctx.client().setScreen(new CoinzScreen(payload));
                 }));
 
         // /warps → carte marine
@@ -905,7 +658,7 @@ public class HarborClient implements ClientModInitializer {
         var zirconKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
                 new net.minecraft.client.option.KeyBinding("key.harbor.zircon",
                         org.lwjgl.glfw.GLFW.GLFW_KEY_Z, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("kb-zircon", client -> {
             while (zirconKey.wasPressed()) {
                 if (client.player != null) {
                     ClientPlayNetworking.send(gg.echelon.harbor.network.ZirconModePayload.INSTANCE);
@@ -919,7 +672,7 @@ public class HarborClient implements ClientModInitializer {
                     if (payload.thirst() < clientThirst - 0.01f) thirstLossAt = System.currentTimeMillis();
                     clientThirst = payload.thirst();
                 });
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((ctx, tick) -> {
+        ClientPerf.hud("hud-thirst", (ctx, tick) -> {
             var mc = net.minecraft.client.MinecraftClient.getInstance();
             if (mc.player == null || mc.options.hudHidden || mc.player.isCreative()
                     || mc.player.isSpectator()) return;
@@ -1016,7 +769,7 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.OverheadFx.CLAN_MATES =
                                 new java.util.HashSet<>(payload.mates())));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("clan-mates", client -> {
             if (client.world == null || client.world.getTime() % 20 != 0) return;
             var mates = gg.echelon.harbor.client.fx.OverheadFx.CLAN_MATES;
             for (var pl : client.world.getPlayers()) {
@@ -1028,7 +781,7 @@ public class HarborClient implements ClientModInitializer {
         });
 
         // ── le joueur tangue avec les petites vagues ──────────────────
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("swim-tick", client -> {
             var p = client.player;
             if (p == null || client.world == null) return;
             if (!p.isTouchingWater() || p.hasVehicle() || p.getAbilities().flying) return;
@@ -1052,22 +805,15 @@ public class HarborClient implements ClientModInitializer {
                     }
                     ClientPortals.LIST = list;
                 }));
-        // pont virtuel : marcher sur le raft en mouvement
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("discord-rpc", client -> {
             // Discord Rich Presence (toutes les 5 s)
             if (client.world != null && client.player != null
                     && client.world.getTime() % 100 == 0) {
                 var p2 = client.player;
                 String details;
                 String state;
-                boolean sailing = !client.world.getEntitiesByClass(
-                        gg.echelon.harbor.entity.RaftEntity.class,
-                        p2.getBoundingBox().expand(48), e2 -> true).isEmpty();
                 String region = gg.echelon.harbor.game.SeaRegions.name(p2.getX(), p2.getZ());
-                if (sailing) {
-                    details = "⛵ Dérive au gré du vent";
-                    state = region;
-                } else if (p2.getY() < -20) {
+                if (p2.getY() < -20) {
                     details = "☠ Explore un donjon pirate";
                     state = "Quelque part sous la mer…";
                 } else if (p2.isSubmergedInWater()) {
@@ -1082,8 +828,6 @@ public class HarborClient implements ClientModInitializer {
                 DiscordRPC.update("Dans le port", "Menu principal");
             }
             if (client.world != null) {
-                tickDeckWalk(client);
-                tickRaftEdit(client);
                 // S'ACCROCHER : face à un rebord d'1 bloc, on se hisse dessus
                 var mp = client.player;
                 if (mp != null && mp.horizontalCollision
@@ -1124,7 +868,7 @@ public class HarborClient implements ClientModInitializer {
                 new net.minecraft.client.option.KeyBinding("key.harbor.reload",
                         net.minecraft.client.util.InputUtil.Type.KEYSYM,
                         org.lwjgl.glfw.GLFW.GLFW_KEY_R, "key.category.harbor"));
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("gun-hold", client -> {
             if (client.player == null || client.currentScreen != null) return;
             if (!(client.player.getMainHandStack().getItem() instanceof gg.echelon.harbor.item.PirateGunItem gun)) return;
             if (client.options.useKey.isPressed()
@@ -1154,7 +898,11 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new EcheloniumScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MarketDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
-                    if (ctx.client().currentScreen instanceof MarketScreen ms) ms.update(payload);
+                    // l'écran DÉJÀ ouvert gagne : un achat/une publication ne doit
+                    // jamais faire basculer le joueur d'une vue à l'autre.
+                    if (ctx.client().currentScreen instanceof HdvScreen hs) hs.update(payload);
+                    else if (ctx.client().currentScreen instanceof MarketScreen ms) ms.update(payload);
+                    else if (payload.hdv()) ctx.client().setScreen(new HdvScreen(payload));
                     else ctx.client().setScreen(new MarketScreen(payload));
                 }));
         // PHASE 5 : arbre de recherche + bestiaire (ouvre/rafraîchit selon le flag)
@@ -1169,9 +917,9 @@ public class HarborClient implements ClientModInitializer {
                     else if (payload.open()) ctx.client().setScreen(new BestiaryScreen(payload));
                 }));
 
-        WorldRenderEvents.AFTER_ENTITIES.register(PortalRenderer::render);
+        ClientPerf.world("portails", PortalRenderer::render);
         // aperçu de pose SUR L'EAU (bac de culture / filet) : cadre comme sur un bloc
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
+        ClientPerf.world("world-anon", context -> {
             var client = net.minecraft.client.MinecraftClient.getInstance();
             var p = client.player;
             if (p == null) return;
@@ -1179,8 +927,11 @@ public class HarborClient implements ClientModInitializer {
             boolean onTop = held == gg.echelon.harbor.HarborBlocks.SEA_PLANTER_ITEM
                     || held == gg.echelon.harbor.HarborBlocks.FISHING_NET_ITEM;
             if (!onTop && !(held instanceof net.minecraft.item.BlockItem)) return;
-            var hit = p.raycast(5.0, context.tickCounter().getTickDelta(true), true);
-            if (!(hit instanceof net.minecraft.util.hit.BlockHitResult bhr)) return;
+            // PERF : un raycast monde complet À CHAQUE FRAME, dès que le joueur
+            // tient n'importe quel BlockItem. Le raycast vanilla du tick a déjà
+            // produit le même résultat dans crosshairTarget (c'est la règle déjà
+            // suivie par WailaHud : « JAMAIS de raycast maison »).
+            if (!(client.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult bhr)) return;
             var pos = bhr.getBlockPos();
             if (!client.world.getFluidState(pos).isIn(net.minecraft.registry.tag.FluidTags.WATER)) return;
             // bac/filet : au-dessus de la surface ; bloc vanilla : remplace l'eau (ponton)
@@ -1216,10 +967,10 @@ public class HarborClient implements ClientModInitializer {
             matrices.pop();
         });
 
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.HookRopeFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.WaveFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.VoiceBubbleFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.HealthBarFx::render);
+        ClientPerf.world("hook-rope", gg.echelon.harbor.client.fx.HookRopeFx::render);
+        ClientPerf.world("wave-fx", gg.echelon.harbor.client.fx.WaveFx::render);
+        ClientPerf.world("voice-bubble", gg.echelon.harbor.client.fx.VoiceBubbleFx::render);
+        ClientPerf.world("healthbar", gg.echelon.harbor.client.fx.HealthBarFx::render);
 
         // ── COMBAT DE MÊLÉE : feel d'impact reçu du serveur ───────────────
         // hitstop + shake (MeleeFeel) + chiffres flottants (MeleeDamageFx)
@@ -1229,19 +980,19 @@ public class HarborClient implements ClientModInitializer {
                     gg.echelon.harbor.client.fx.MeleeDamageFx.add(
                             payload.victimId(), payload.damage(), payload.crit());
                 }));
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.MeleeDamageFx::render);
+        ClientPerf.world("melee-dmg", gg.echelon.harbor.client.fx.MeleeDamageFx::render);
         // jauge de combo : petit compteur qui pulse près du réticule (rrect SDF)
-        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+        ClientPerf.hud("combo-hud", 
                 (ctx, tick) -> gg.echelon.harbor.client.fx.ComboHud.render(ctx));
         // badge ×N au-dessus des mobs stickés (spawner custom)
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.StackHud::render);
+        ClientPerf.world("stack-hud", gg.echelon.harbor.client.fx.StackHud::render);
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.StackSizePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.StackHud.handle(payload)));
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.OffshoreHud::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.WaterspoutFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.SkyFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.LightningFx::render);
+        ClientPerf.world("offshore-hud", gg.echelon.harbor.client.fx.OffshoreHud::render);
+        ClientPerf.world("waterspout", gg.echelon.harbor.client.fx.WaterspoutFx::render);
+        ClientPerf.world("sky-fx", gg.echelon.harbor.client.fx.SkyFx::render);
+        ClientPerf.world("lightning-fx", gg.echelon.harbor.client.fx.LightningFx::render);
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LightningPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.LightningFx.handle(payload)));
@@ -1249,49 +1000,20 @@ public class HarborClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CrateOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.CrateFx.handle(payload)));
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.CrateFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.OverheadFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.SpeakerFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(gg.echelon.harbor.client.fx.FireFx::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
-            VHit hit = virtualHit;
-            if (hit == null) return;
-            var matrices = context.matrixStack();
-            var cam = context.camera().getPos();
-            matrices.push();
-            matrices.translate(hit.raft().getX() - cam.x, hit.raft().getY() - cam.y, hit.raft().getZ() - cam.z);
-            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(hit.raft().getYaw()));
-            matrices.translate(hit.cell().getX() - 0.5, hit.cell().getY(), hit.cell().getZ() - 0.5);
-            var vc = context.consumers().getBuffer(net.minecraft.client.render.RenderLayer.getLightning());
-            var mat = matrices.peek().getPositionMatrix();
-            float g = 0.004f;
-            // 12 arêtes en petits quads blancs
-            float[][] edges = {
-                {0,0,0, 1,0,0}, {0,0,1, 1,0,1}, {0,1,0, 1,1,0}, {0,1,1, 1,1,1},
-                {0,0,0, 0,0,1}, {1,0,0, 1,0,1}, {0,1,0, 0,1,1}, {1,1,0, 1,1,1},
-                {0,0,0, 0,1,0}, {1,0,0, 1,1,0}, {0,0,1, 0,1,1}, {1,0,1, 1,1,1}};
-            for (float[] e : edges) {
-                for (int k = 0; k < 2; k++) {
-                    float ox = e[3] - e[0] != 0 ? 0 : g, oy = e[4] - e[1] != 0 ? 0 : g, oz = e[5] - e[2] != 0 ? 0 : g;
-                    float s2 = k == 0 ? 1 : -1;
-                    vc.vertex(mat, e[0] - ox * s2, e[1] - oy * s2, e[2] - oz * s2).color(1f, 1f, 1f, 0.9f);
-                    vc.vertex(mat, e[3] - ox * s2, e[4] - oy * s2, e[5] - oz * s2).color(1f, 1f, 1f, 0.9f);
-                    vc.vertex(mat, e[3] + ox * s2, e[4] + oy * s2, e[5] + oz * s2).color(1f, 1f, 1f, 0.9f);
-                    vc.vertex(mat, e[0] + ox * s2, e[1] + oy * s2, e[2] + oz * s2).color(1f, 1f, 1f, 0.9f);
-                }
-            }
-            matrices.pop();
-        });
+        ClientPerf.world("crate-fx", gg.echelon.harbor.client.fx.CrateFx::render);
+        ClientPerf.world("overhead-fx", gg.echelon.harbor.client.fx.OverheadFx::render);
+        ClientPerf.world("speaker-fx", gg.echelon.harbor.client.fx.SpeakerFx::render);
+        ClientPerf.world("fire-fx", gg.echelon.harbor.client.fx.FireFx::render);
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.FireZonePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.FireFx.add(payload.x(), payload.y(), payload.z(), payload.durationTicks())));
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(gg.echelon.harbor.client.fx.OceanRenderer::render);
+        ClientPerf.translucent("OCEAN", gg.echelon.harbor.client.fx.OceanRenderer::render);
         // lumières colorées : scan + auras additives
         gg.echelon.harbor.client.fx.ColoredLightFx.init();
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(gg.echelon.harbor.client.fx.ColoredLightFx::render);
+        ClientPerf.translucent("colored-light", gg.echelon.harbor.client.fx.ColoredLightFx::render);
         // lampe de plongée : détection tenu/immergé + faisceau (fog+lightmap via mixins)
         gg.echelon.harbor.client.fx.DivingLampFx.init();
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(gg.echelon.harbor.client.fx.DivingLampFx::render);
+        ClientPerf.translucent("diving-lamp", gg.echelon.harbor.client.fx.DivingLampFx::render);
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.BossWavePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.WaveFx.add(payload.x(), payload.y(), payload.z(), payload.difficulty())));
@@ -1552,167 +1274,6 @@ public class HarborClient implements ClientModInitializer {
                     }
                 });
 
-        // raft-entité : réception de la structure + rendu blocs qui glisse sur l'eau
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.RaftDataPayload.ID,
-                (payload, ctx) -> ctx.client().execute(() -> {
-                    var states = new java.util.ArrayList<net.minecraft.block.BlockState>(payload.stateIds().size());
-                    for (int id : payload.stateIds()) states.add(net.minecraft.block.Block.getStateFromRawId(id));
-                    // culling + index + BAKE calculés ICI, une seule fois par
-                    // sync réseau — jamais par frame.
-                    CLIENT_RAFTS.put(payload.entityId(), buildClientRaft(
-                            payload.rel(), states, CLIENT_RAFTS.get(payload.entityId())));
-                    // cellules de COLLISION côté client : le moteur de collision
-                    // local (RaftCollisions) doit connaître les blocs du raft
-                    if (ctx.client().world != null
-                            && ctx.client().world.getEntityById(payload.entityId())
-                                    instanceof gg.echelon.harbor.entity.RaftEntity re) {
-                        re.setClientCells(java.util.List.copyOf(payload.rel()));
-                    }
-                }));
-        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
-                gg.echelon.harbor.Harbor.RAFT,
-                ctx -> new net.minecraft.client.render.entity.EntityRenderer<gg.echelon.harbor.entity.RaftEntity>(ctx) {
-                    @Override
-                    public void render(gg.echelon.harbor.entity.RaftEntity e, float yaw, float tickDelta,
-                                       net.minecraft.client.util.math.MatrixStack matrices,
-                                       net.minecraft.client.render.VertexConsumerProvider consumers, int light) {
-                        super.render(e, yaw, tickDelta, matrices, consumers, light);
-                        ClientRaft data = CLIENT_RAFTS.get(e.getId());
-                        if (data == null) return;
-                        matrices.push();
-                        // TANGAGE RÉEL : le raft s'incline selon la VRAIE pente
-                        // de la houle sous lui (même math que la nappe GPU et que
-                        // sa hauteur serveur) — il épouse la vague qu'il grimpe.
-                        var rw = e.getWorld();
-                        double rx = e.getX(), rz = e.getZ(), eps = 3.0;
-                        float sx = (gg.echelon.harbor.game.Waves.height(rw, rx + eps, rz)
-                                - gg.echelon.harbor.game.Waves.height(rw, rx - eps, rz)) / (float) (2 * eps);
-                        float sz = (gg.echelon.harbor.game.Waves.height(rw, rx, rz + eps)
-                                - gg.echelon.harbor.game.Waves.height(rw, rx, rz - eps)) / (float) (2 * eps);
-                        // lissage : l'inertie d'un gros radeau (pas une bouée)
-                        float[] tilt = RAFT_TILT.computeIfAbsent(e.getId(), k -> new float[2]);
-                        tilt[0] += (sx - tilt[0]) * 0.10f;
-                        tilt[1] += (sz - tilt[1]) * 0.10f;
-                        matrices.translate(0, 0.05, 0);
-                        matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotationDegrees(
-                                (float) Math.toDegrees(Math.atan(-tilt[1]))));
-                        matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(
-                                (float) Math.toDegrees(Math.atan(tilt[0]))));
-                        var brm = net.minecraft.client.MinecraftClient.getInstance().getBlockRenderManager();
-                        float[] spin = WHEEL_SPIN.computeIfAbsent(e.getId(), k -> new float[]{e.getYaw(), 0});
-                        float yd = net.minecraft.util.math.MathHelper.clamp(
-                                net.minecraft.util.math.MathHelper.wrapDegrees(e.getYaw() - spin[0]), -10f, 10f);
-                        spin[0] = e.getYaw();
-                        spin[1] += yd * 5f;                       // la roue tourne avec le virage
-                        spin[1] *= 0.995f;                        // et revient lentement au centre
-                        var mesh = data.mesh();
-                        if (mesh != null && !mesh.isEmpty()) {
-                            // ── PASSE 1 : MAILLAGE BAKÉ. Coût par frame CONSTANT,
-                            // indépendant du nombre de blocs : quelques draw calls
-                            // de VertexBuffers déjà remplis. Le déplacement du
-                            // radeau n'est plus qu'une matrice.
-                            //
-                            // On flush le batch immédiat AVANT : jamais deux
-                            // VertexConsumers entrelacés.
-                            if (consumers instanceof net.minecraft.client.render.VertexConsumerProvider.Immediate imm) {
-                                imm.draw();
-                            }
-                            mesh.draw(matrices.peek().getPositionMatrix());
-
-                            // ── PASSE 2 : les blocs non bakables (coffres,
-                            // panneaux… : BlockRenderType.ENTITYBLOCK_ANIMATED),
-                            // rares par nature, en rendu immédiat.
-                            int[] dx = mesh.dynX, dy = mesh.dynY, dz = mesh.dynZ;
-                            var dst = mesh.dynState;
-                            if (dst.length > 0) {
-                                matrices.push();
-                                matrices.translate(-0.5, 0, -0.5);
-                                int qx = 0, qy = 0, qz = 0;
-                                for (int i = 0; i < dst.length; i++) {
-                                    if (dst[i].getBlock() instanceof gg.echelon.harbor.block.HelmBlock) continue;
-                                    matrices.translate(dx[i] - qx, dy[i] - qy, dz[i] - qz);
-                                    qx = dx[i]; qy = dy[i]; qz = dz[i];
-                                    brm.renderBlockAsEntity(dst[i], matrices, consumers, light,
-                                            net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-                                }
-                                matrices.pop();
-                            }
-                        } else {
-                            // ── FALLBACK : maillage pas encore prêt ou bake en
-                            // échec → l'ancien rendu immédiat, cullé au bloc, en
-                            // parcours delta (zéro alloc par frame).
-                            int[] vx = data.vx(), vy = data.vy(), vz = data.vz();
-                            var vst = data.vst();
-                            matrices.push();
-                            matrices.translate(-0.5, 0, -0.5);
-                            int px = 0, py = 0, pz = 0;
-                            for (int i = 0; i < vst.length; i++) {
-                                matrices.translate(vx[i] - px, vy[i] - py, vz[i] - pz);
-                                px = vx[i]; py = vy[i]; pz = vz[i];
-                                brm.renderBlockAsEntity(vst[i], matrices, consumers, light,
-                                        net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-                            }
-                            matrices.pop();
-                        }
-
-                        // ── PASSE 2 : les gouvernails (maillage custom, rotation)
-                        if (HELM_MESH != null) {
-                            int[] hx = data.hx(), hy = data.hy(), hz = data.hz();
-                            var hst = data.hst();
-                            for (int i = 0; i < hst.length; i++) {
-                                matrices.push();
-                                matrices.translate(hx[i], hy[i], hz[i]);
-                                var facing = hst[i].get(net.minecraft.state.property.Properties.HORIZONTAL_FACING);
-                                matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(-facing.asRotation()));
-                                matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(spin[1]));
-                                gg.echelon.harbor.client.render.MeshRenderer.renderRaw(
-                                        matrices, consumers, light, HELM_MESH, HELM_TEX, false);
-                                matrices.pop();
-                            }
-                        }
-
-                        // ── COSMÉTIQUES DE RADEAU (drapeau + teinte), pilotés par
-                        // le propriétaire du radeau. Repère : frame de pont incliné.
-                        java.util.UUID rown = e.owner;
-                        if (rown != null) {
-                            float cy = mesh != null ? 1.2f : 1.2f;
-                            gg.echelon.harbor.game.Cosmetics.Cosmetic flag =
-                                    gg.echelon.harbor.client.ClientCosmetics.equipped(
-                                            rown, gg.echelon.harbor.game.Cosmetics.Slot.RAFT_FLAG);
-                            gg.echelon.harbor.game.Cosmetics.Cosmetic tint =
-                                    gg.echelon.harbor.client.ClientCosmetics.equipped(
-                                            rown, gg.echelon.harbor.game.Cosmetics.Slot.RAFT_TINT);
-                            var vcz = consumers.getBuffer(net.minecraft.client.render.RenderLayer.getLightning());
-                            float ph = (float) (System.nanoTime() / 1e9);
-                            if (flag != null) {
-                                int col = flag.color();
-                                float fr = ((col >> 16) & 0xFF) / 255f, fg = ((col >> 8) & 0xFF) / 255f,
-                                        fb = (col & 0xFF) / 255f;
-                                var mm = matrices.peek().getPositionMatrix();
-                                // mât fin
-                                gg.echelon.harbor.client.HarborRaftCosmeticFx.pole(vcz, mm, 0f, cy, 0f, 1.5f);
-                                // toile ondulante (drapeau)
-                                gg.echelon.harbor.client.HarborRaftCosmeticFx.flag(vcz, mm, 0.03f, cy + 0.9f, 0f,
-                                        fr, fg, fb, ph);
-                            }
-                            if (tint != null) {
-                                int col = tint.color();
-                                float tr = ((col >> 16) & 0xFF) / 255f, tg = ((col >> 8) & 0xFF) / 255f,
-                                        tb = (col & 0xFF) / 255f;
-                                gg.echelon.harbor.client.HarborRaftCosmeticFx.tint(
-                                        consumers.getBuffer(net.minecraft.client.render.RenderLayer.getLightning()),
-                                        matrices.peek().getPositionMatrix(), tr, tg, tb);
-                            }
-                            // particules de sillage colorées (throttle par frame)
-                            gg.echelon.harbor.client.ClientCosmetics.raftParticles(e, rown);
-                        }
-                        matrices.pop();
-                    }
-                    @Override
-                    public net.minecraft.util.Identifier getTexture(gg.echelon.harbor.entity.RaftEntity entity) {
-                        return net.minecraft.util.Identifier.of("minecraft", "textures/block/oak_planks.png");
-                    }
-                });
 
         // bac de culture : la plante vanilla pousse dedans (rendue par stade)
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(

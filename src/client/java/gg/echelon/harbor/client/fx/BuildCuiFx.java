@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.game.BuildTool;
 import gg.echelon.harbor.network.SelectionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -45,7 +46,7 @@ public final class BuildCuiFx {
             pos2 = payload.has2() ? payload.pos2() : null;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((h, c) -> { pos1 = null; pos2 = null; });
-        WorldRenderEvents.AFTER_ENTITIES.register(BuildCuiFx::render);
+        ClientPerf.world("build-cui", BuildCuiFx::render);
     }
 
     private static boolean holdingWand(MinecraftClient mc) {

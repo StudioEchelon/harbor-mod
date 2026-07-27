@@ -370,10 +370,18 @@ public class CodexScreen extends Screen {
         return s[(int) ((Util.getMeasuringTimeMs() / 900) % s.length)];
     }
 
-    /** case creusée sur le dossier bleu. */
+    /**
+     * Case creusée sur le dossier bleu.
+     *
+     * <p>PERF : {@code embossInset} émet <b>8</b> {@code rrect} (donc 8 draw
+     * calls, chacun flushant le batch vanilla) — sa javadoc annonce « 2 quads »,
+     * c'est faux. Sur une carte de craft de 9 cases + la case résultat, ça
+     * faisait ~80 draw calls pour du modelé <b>invisible sur 18 px</b>. Avec 4 à
+     * 6 cartes visibles, cet écran dépassait 450 draw calls par frame. Les deux
+     * liserés (fond creusé + contour) suffisent à cette taille.</p>
+     */
     private void slot(DrawContext ctx, int sx, int sy) {
         HarborShaders.rrect(ctx, sx, sy, CELL, CELL, 4, SLOT_DEEP);
-        HarborShaders.embossInset(ctx, sx, sy, CELL, CELL, 4);
         HarborShaders.outline(ctx, sx, sy, CELL, CELL, 4, 1f, SLOT_EDGE);
     }
 

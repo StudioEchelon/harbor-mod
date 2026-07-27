@@ -30,6 +30,7 @@ import java.util.Map;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * WARPS PUBLICS partagés par tout le serveur. /setwarp et /delwarp sont réservés
@@ -218,7 +219,7 @@ public final class Warps {
             root.add(e.getKey(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde warps impossible", ex);
         }

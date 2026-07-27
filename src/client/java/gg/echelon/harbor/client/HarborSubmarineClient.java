@@ -55,6 +55,6 @@ public final class HarborSubmarineClient {
         // pression : payload → HUD
         ClientPlayNetworking.registerGlobalReceiver(PressurePayload.ID,
                 (payload, ctx) -> SubmarineHud.onPressure(payload.depth(), payload.danger()));
-        HudRenderCallback.EVENT.register((ctx, tick) -> SubmarineHud.render(ctx));
+        ClientPerf.hud("submarine-hud", (ctx, tick) -> SubmarineHud.render(ctx));
     }
 }

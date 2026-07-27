@@ -88,11 +88,26 @@ public final class Weather {
             if (world.getPlayers().isEmpty()) continue;   // monde vide : horloge figée
             // hub de spawn : jour fixe + mer calme permanente, aucun événement météo
             if (world.getRegistryKey().getValue().getPath().equals("hautemer")) continue;
-            State st = STATES.computeIfAbsent(world.getRegistryKey(), k -> {
-                State s = new State();
-                s.ticksLeft = calmDuration(world);
-                return s;
-            });
+            // mondes-radeau privés : beau temps PERMANENT. La pluie vanilla sur un
+            // océan infini spawne ~1 400 éclaboussures en continu autour de la
+            // caméra (mesuré : 72-84 % du temps de frame client) — et le ciel
+            // custom la rend quasi invisible, donc coût pur sans bénéfice visuel.
+            // Les tempêtes restent dans l'océan partagé.
+            if (world.getRegistryKey().getValue().getPath().startsWith("raft/")) {
+                if (world.getTime() % 100 == 0 && (world.isRaining() || world.isThundering())) {
+                    world.setWeather(Integer.MAX_VALUE / 2, 0, false, false);
+                }
+                continue;
+            }
+            // PERF : computeIfAbsent avec une lambda CAPTURANTE allouait un objet
+            // par monde ET par tick (20/s/monde) juste pour un cas qui n'arrive
+            // qu'une fois. get() puis put() sur le miss : zéro allocation en régime.
+            State st = STATES.get(world.getRegistryKey());
+            if (st == null) {
+                st = new State();
+                st.ticksLeft = calmDuration(world);
+                STATES.put(world.getRegistryKey(), st);
+            }
 
             st.ticksLeft--;
             if (st.ticksLeft <= 0) {
@@ -241,7 +256,8 @@ public final class Weather {
     private static void tickEffects(ServerWorld world, State st) {
         switch (st.type) {
             case STORM -> {
-                // vent : rafts & bateaux dérivent dans la direction de la tempête.
+                // vent : les bateaux dérivent dans la direction de la tempête
+                // (le radeau ne bouge plus : structure statique en blocs réels).
                 // PERF : le scan d'entités expand(72) par joueur est cher ; on le
                 // fait 1 tick sur 4 (au lieu de 1 sur 2) avec une impulsion ×2 →
                 // la dérive nette par seconde est IDENTIQUE, moitié moins de scans.
@@ -250,8 +266,7 @@ public final class Weather {
                     for (ServerPlayerEntity pl : world.getPlayers()) {
                         for (Entity e : world.getEntitiesByClass(Entity.class,
                                 pl.getBoundingBox().expand(72),
-                                en -> en instanceof gg.echelon.harbor.entity.RaftEntity
-                                        || en instanceof BoatEntity)) {
+                                en -> en instanceof BoatEntity)) {
                             if (!pushed.add(e.getId())) continue;
                             if (!e.isTouchingWater()) continue;
                             e.addVelocity(st.windX * 0.024, 0, st.windZ * 0.024);

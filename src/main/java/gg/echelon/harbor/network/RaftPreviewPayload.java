@@ -27,7 +27,7 @@ public record RaftPreviewPayload(byte status, int total, List<BlockPos> rel, Lis
     public static final byte NONE = 0;
     /** à quai : les blocs sont posés sur la parcelle. */
     public static final byte DOCKED = 1;
-    /** en mer : voyage en cours (BlockSail) ou raft-entité. */
+    /** en mer : raft-entité en cours de navigation. */
     public static final byte SAILING = 2;
     /** parcelle pas encore chargée — un ticket de chunk vient d'être posé. */
     public static final byte LOADING = 3;

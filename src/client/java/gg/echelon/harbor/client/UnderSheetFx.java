@@ -30,7 +30,7 @@ public final class UnderSheetFx {
         // LA POCHE EST DE L'EAU : physique de NAGE pour le joueur local quand il
         // est entre l'eau vanilla et la nappe de houle — flottabilité, saut =
         // monter, sneak = descendre, jamais de chute. Client-autoritaire → fluide.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("undersheet-tick", client -> {
             var pl = client.player;
             if (pl == null || client.world == null || pl.getAbilities().flying
                     || pl.hasVehicle()) { return; }

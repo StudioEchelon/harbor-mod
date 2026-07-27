@@ -48,7 +48,11 @@ public class SieveBlockEntity extends MachineBlockEntity {
         }
 
         be.progress += 1;
-        be.markDirty();
+        // PERF : markDirty() marque le chunk « à sauvegarder ». L'appeler à
+        // CHAQUE incrément (100 fois d'affilée, par tamis) forçait une
+        // resauvegarde continue du chunk. Un palier tous les 10 % suffit :
+        // au pire on perd < 10 % de progression au déchargement.
+        if (be.progress % 10 == 0 || be.progress >= 100) be.markDirty();
         if (be.progress >= 100) HarborExNihilo.finishSieve(world, pos, be);
     }
 

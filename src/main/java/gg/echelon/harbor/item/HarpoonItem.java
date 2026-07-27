@@ -29,14 +29,23 @@ public class HarpoonItem extends Item {
     private final double range;
     private final int cooldown;
     private final boolean gun;
+    /** portée de RÉCUPÉRATION des flottants (grappin) — distincte du harponnage
+     *  de poisson : le harpon à main ramasse au corps à corps, le harpon-fusil
+     *  va chercher 4× plus loin. */
+    private final double grabRange;
 
-    public HarpoonItem(Settings settings) { this(settings, 9, 15, false); }
+    public HarpoonItem(Settings settings) { this(settings, 9, 15, false, 6.0); }
 
     public HarpoonItem(Settings settings, double range, int cooldown, boolean gun) {
+        this(settings, range, cooldown, gun, gun ? 24.0 : 6.0);
+    }
+
+    public HarpoonItem(Settings settings, double range, int cooldown, boolean gun, double grabRange) {
         super(settings);
         this.range = range;
         this.cooldown = cooldown;
         this.gun = gun;
+        this.grabRange = grabRange;
     }
 
     @Override
@@ -67,10 +76,10 @@ public class HarpoonItem extends Item {
         {
             Vec3d s2 = user.getEyePos();
             Vec3d d2 = user.getRotationVec(1f);
-            Vec3d e2 = s2.add(d2.multiply(range * 2));
+            Vec3d e2 = s2.add(d2.multiply(grabRange));
             gg.echelon.harbor.entity.DriftEntity bestDrift = null;
-            double bd = range * 2;
-            for (Entity en : world.getOtherEntities(user, user.getBoundingBox().stretch(d2.multiply(range * 2)).expand(1.5),
+            double bd = grabRange;
+            for (Entity en : world.getOtherEntities(user, user.getBoundingBox().stretch(d2.multiply(grabRange)).expand(1.5),
                     x2 -> x2 instanceof gg.echelon.harbor.entity.DriftEntity)) {
                 var hit = en.getBoundingBox().expand(0.6).raycast(s2, e2);
                 if (hit.isPresent()) {
@@ -79,7 +88,7 @@ public class HarpoonItem extends Item {
                 }
             }
             if (bestDrift != null) {
-                bestDrift.reelTo(user);
+                bestDrift.hook(user);   // traction continue + ramassage à l'arrivée (FirstCatch inclus)
                 world.playSound(null, user.getBlockPos(), SoundEvents.ITEM_TRIDENT_RETURN,
                         SoundCategory.PLAYERS, 0.9f, 1.1f);
                 user.getItemCooldownManager().set(this, 10);

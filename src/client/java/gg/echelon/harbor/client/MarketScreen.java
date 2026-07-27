@@ -218,17 +218,40 @@ public class MarketScreen extends Screen {
         }
     }
 
+    // PERF : Market.CATALOG est immuable côté client — ce filtrage donnait le même
+    // résultat à chaque frame, en réallouant une liste à chaque fois.
+    private static final java.util.Map<Integer, List<Integer>> CATALOG_CACHE =
+            new java.util.HashMap<>();
+
     private List<Integer> catalogOf(int cat) {
-        List<Integer> out = new ArrayList<>();
-        for (int i = 0; i < Market.CATALOG.size(); i++) {
-            if (Market.CATALOG.get(i).category() == cat) out.add(i);
-        }
-        return out;
+        return CATALOG_CACHE.computeIfAbsent(cat, c -> {
+            List<Integer> out = new ArrayList<>();
+            for (int i = 0; i < Market.CATALOG.size(); i++) {
+                if (Market.CATALOG.get(i).category() == c) out.add(i);
+            }
+            return out;
+        });
     }
 
     // ══ HÔTEL DES VENTES ══════════════════════════════════════════════
+    // PERF : filtered() était appelée à chaque frame (rendu, scroll, clics) et
+    // refaisait à chaque fois le filtrage ET un tri COMPLET de toutes les annonces.
+    // Le pire y était `l.stack().getName().getString()` : résoudre le nom d'un
+    // ItemStack construit un Text et l'aplatit en String — par annonce, par frame.
+    // Le résultat ne dépend pourtant que de (données reçues, recherche, mineOnly,
+    // tri), qui ne changent qu'à une action du joueur ou à un paquet réseau.
+    private List<MarketDataPayload.Listing> _filtCache;
+    private Object _filtData;
+    private String _filtQ;
+    private boolean _filtMine;
+    private int _filtSort = -1;
+
     private List<MarketDataPayload.Listing> filtered() {
         String q = search != null ? search.getText().toLowerCase() : "";
+        if (_filtCache != null && _filtData == data && _filtSort == sort
+                && _filtMine == mineOnly && q.equals(_filtQ)) {
+            return _filtCache;
+        }
         List<MarketDataPayload.Listing> out = new ArrayList<>();
         for (var l : data.listings()) {
             if (mineOnly && !l.mine()) continue;
@@ -239,6 +262,11 @@ public class MarketScreen extends Screen {
         }
         if (sort == 1) out.sort(Comparator.comparingInt(MarketDataPayload.Listing::price));
         else if (sort == 2) out.sort(Comparator.comparingInt(MarketDataPayload.Listing::price).reversed());
+        _filtCache = out;
+        _filtData = data;
+        _filtQ = q;
+        _filtMine = mineOnly;
+        _filtSort = sort;
         return out;
     }
 

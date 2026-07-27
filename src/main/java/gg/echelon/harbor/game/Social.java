@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * SOCIAL & INFOS Essentials : /list (joueurs en ligne groupés par rang),
@@ -186,7 +187,7 @@ public final class Social {
         for (UUID u : MP_OFF) off.add(u.toString());
         root.add("mpOff", off);
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde social impossible", ex);
         }

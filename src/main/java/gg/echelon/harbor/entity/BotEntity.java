@@ -65,7 +65,10 @@ public class BotEntity extends PathAwareEntity {
     @Override
     protected void initGoals() {
         // uniquement du « regard » : ça suffit à paraître vivant sans trahir un bot.
-        this.goalSelector.add(1, new LookAtEntityGoal(this, PlayerEntity.class, 8f, 0.9f));
+        // PERF : le 3e paramètre est la PROBABILITÉ d'exécution du goal, pas une
+        // intensité. À 0,9 le goal lançait une recherche d'entité (box 16³) 90 %
+        // des ticks, par bot. Vanilla utilise 0,02 pour le même rendu visuel.
+        this.goalSelector.add(1, new LookAtEntityGoal(this, PlayerEntity.class, 8f, 0.02f));
         this.goalSelector.add(2, new LookAroundGoal(this));
     }
 

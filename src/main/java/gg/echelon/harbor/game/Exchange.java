@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * BOURSE — le régulateur monétaire de la PHASE 5, au COMPTOIR. Convertit les
@@ -235,7 +236,7 @@ public final class Exchange {
                 o.addProperty("prSell", d.prSell);
                 root.add(e.getKey().toString(), o);
             }
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde bourse impossible", e);
         }

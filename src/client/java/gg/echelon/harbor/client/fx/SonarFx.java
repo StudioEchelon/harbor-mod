@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.client.HarborShaders;
 import gg.echelon.harbor.client.HarborUi;
 import gg.echelon.harbor.entity.SubmarineEntity;
@@ -57,7 +58,7 @@ public final class SonarFx {
         KeyBinding key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.harbor.sonar", GLFW.GLFW_KEY_B, "key.category.harbor"));
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("sonar-tick", client -> {
             if (client.player == null || client.world == null) return;
             boolean under = underwater(client);
             while (key.wasPressed()) {
@@ -70,8 +71,8 @@ public final class SonarFx {
             }
         });
 
-        WorldRenderEvents.AFTER_ENTITIES.register(SonarFx::renderWaves);
-        HudRenderCallback.EVENT.register((ctx, tick) -> renderRadar(ctx));
+        ClientPerf.world("sonar-waves", SonarFx::renderWaves);
+        ClientPerf.hud("sonar-radar", (ctx, tick) -> renderRadar(ctx));
     }
 
     /** sous l'eau : en nage submergée ou aux commandes du sous-marin immergé. */

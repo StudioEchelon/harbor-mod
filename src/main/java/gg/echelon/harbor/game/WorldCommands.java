@@ -39,7 +39,7 @@ public final class WorldCommands {
 
     public static void init() {
         // renvoi périodique de l'heure/météo perso — tick gaté (rien si maps vides)
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("world-cmds", srv -> {
             if ((PTIME.isEmpty() && PWEATHER.isEmpty()) || srv.getTicks() % 40 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 Long t = PTIME.get(pl.getUuid());

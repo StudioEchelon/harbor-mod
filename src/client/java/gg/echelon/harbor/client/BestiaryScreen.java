@@ -205,11 +205,24 @@ public class BestiaryScreen extends Screen {
         return new int[]{got, total};
     }
 
+    /**
+     * PERF : la boucle retirait UN caractère à la fois, en reconstruisant à
+     * chaque itération un {@code Text} + un {@code Style} + une {@code String}
+     * et en remesurant toute la chaîne → O(n²) allocations et mesures, PAR
+     * FRAME, pour chaque libellé tronqué. Recherche dichotomique : même
+     * résultat exact (mêmes métriques, même fonte custom via {@code t()}), en
+     * O(log n) mesures.
+     */
     private String clip(String s, int maxW) {
         if (maxW <= 0) return "";
         if (textRenderer.getWidth(t(s)) <= maxW) return s;
-        while (s.length() > 1 && textRenderer.getWidth(t(s + "…")) > maxW) s = s.substring(0, s.length() - 1);
-        return s + "…";
+        int lo = 1, hi = s.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (textRenderer.getWidth(t(s.substring(0, mid) + "…")) <= maxW) lo = mid;
+            else hi = mid - 1;
+        }
+        return s.substring(0, lo) + "…";
     }
 
     @Override

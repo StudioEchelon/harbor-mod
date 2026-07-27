@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * RÉPUTATION DE FACTION — PHASE 3, l'aboutissement du cargo. Le loot rapporté au
@@ -62,9 +63,19 @@ public final class Reputation {
 
     private Reputation() {}
 
+    /** une modification attend d'être écrite (flush périodique, cf. init()). */
+    private static boolean dirty;
+
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+
+        // PERF : add() réécrivait tout le fichier. Il est appelé DANS des boucles
+        // de récompense (WorldEvents sur tous les participants, Cargo, Voyages) →
+        // N écritures disque synchrones dans un seul tick. On coalesce.
+        Perf.tick("reputation", srv -> {
+            if (dirty && srv.getTicks() % 6000 == 0) { save(); dirty = false; }
+        });
 
         // /reputation fusionne dans l'écran COMPTOIR (onglet Factions, tab 1).
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
@@ -135,7 +146,7 @@ public final class Reputation {
         arr[f.ordinal()] = before + amount;
         int after = arr[f.ordinal()];
         int tierAfter = tierOf(after);
-        save();
+        dirty = true;
 
         MutableText line = Text.literal(ICON[f.ordinal()] + " ").setStyle(Chat.style(COLOR[f.ordinal()]))
                 .append(Text.translatable(nameKey(f)).setStyle(Chat.style(COLOR[f.ordinal()])))
@@ -219,7 +230,7 @@ public final class Reputation {
             root.add(e.getKey().toString(), arr);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde réputation impossible", ex);
         }

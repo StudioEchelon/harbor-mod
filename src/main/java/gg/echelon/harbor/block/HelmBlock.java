@@ -18,9 +18,10 @@ import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.World;
 
 /**
- * Gouvernail : posé sur le raft, clic droit = LARGUER LES AMARRES (le raft
- * part en entité). En mer, c'est le poste de pilotage — la roue tourne
- * vraiment quand on vire (rendu client).
+ * Gouvernail — bloc de DÉCOR depuis le retrait de la navigation. Le radeau est
+ * une structure statique : il n'y a plus de raft-entité à piloter. Le bloc
+ * reste posable/craftable (belle roue rendue par un maillage custom), mais son
+ * clic droit ne fait plus que le rappeler.
  */
 public class HelmBlock extends BlockWithEntity {
 
@@ -59,10 +60,8 @@ public class HelmBlock extends BlockWithEntity {
     @Override
     protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
         if (!world.isClient && player instanceof ServerPlayerEntity spl) {
-            // NAVIGATION ENTITÉ (Sail) : le raft devient une entité qui glisse
-            // en continu — smooth type Create. Les BlockEntities voyagent avec
-            // leur NBT complet (coffres, planteurs) et survivent au relog.
-            gg.echelon.harbor.game.Sail.setSail(spl);
+            spl.sendMessage(net.minecraft.text.Text.literal(
+                    "§7⚓ Le radeau est amarré à demeure — le gouvernail est décoratif."), true);
         }
         return ActionResult.SUCCESS;
     }

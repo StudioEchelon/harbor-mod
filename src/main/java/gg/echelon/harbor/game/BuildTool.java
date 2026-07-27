@@ -108,6 +108,19 @@ public final class BuildTool {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
+    /**
+     * FUITE MÉMOIRE (corrigée) : {@code SESSIONS} n'était jamais purgé. Chaque
+     * session retient jusqu'à {@link #MAX_HISTORY} opérations d'undo ET de redo,
+     * plafonnées en NOMBRE d'opérations mais pas en VOLUME : une seule opération
+     * peut porter {@link #MAX_VOLUME} {@code Snap}, chacun avec un
+     * {@code NbtCompound} (coffres, shulkers). Plusieurs centaines de Mo par
+     * membre du staff, retenus pour toute la vie du serveur.
+     */
+    private static void forget(UUID id) { SESSIONS.remove(id); }
+
+    /** budget global de blocs retenus par l'historique d'une session. */
+    private static final int UNDO_BLOCK_BUDGET = 200_000;
+
     public static Session session(ServerPlayerEntity pl) {
         return SESSIONS.computeIfAbsent(pl.getUuid(), u -> new Session());
     }
@@ -270,6 +283,14 @@ public final class BuildTool {
     private static void pushUndo(Session s, List<Snap> snap) {
         s.undo.push(snap);
         while (s.undo.size() > MAX_HISTORY) s.undo.removeLast();
+        // PERF/RAM : le plafond en NOMBRE d'opérations ne borne pas la mémoire —
+        // une seule opération peut porter MAX_VOLUME (500 000) Snap. On plafonne
+        // aussi en VOLUME cumulé de blocs retenus.
+        int blocks = 0;
+        for (List<Snap> op : s.undo) blocks += op.size();
+        while (blocks > UNDO_BLOCK_BUDGET && s.undo.size() > 1) {
+            blocks -= s.undo.removeLast().size();
+        }
     }
 
     /** repose une liste de snapshots (utilisé par undo/redo) ; renvoie le snapshot inverse. */
@@ -694,6 +715,11 @@ public final class BuildTool {
 
         // file async vidée à chaque fin de tick serveur (budget par tick)
         ServerTickEvents.END_SERVER_TICK.register(srv -> Perf.time("build-ops", BuildTool::tickTasks));
+
+        // la session (sélection + historique undo/redo, potentiellement énorme)
+        // meurt avec le joueur : sans ça, elle vivait jusqu'au redémarrage.
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, srv) -> forget(handler.player.getUuid()));
 
         // clic GAUCHE sur un bloc avec la baguette = pos1, SANS casser le bloc
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {

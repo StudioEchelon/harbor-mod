@@ -23,6 +23,24 @@ public final class DungeonBuilder {
 
     private DungeonBuilder() {}
 
+    /**
+     * PERF — pose sans mise à jour des voisins.
+     *
+     * <p>L'arène fait <b>~13 000 {@code setBlockState}</b> (ellipse RX 17 × RZ 14
+     * × 14 niveaux) posés SYNCHRONEMENT sur un seul tick, à l'entrée du donjon.
+     * Tous utilisaient les flags par défaut ({@code NOTIFY_ALL} = 3) : chaque
+     * pose déclenchait une mise à jour de forme des 6 voisins + les observers +
+     * un recalcul de support — soit ~80 000 updates en cascade sur des blocs qui
+     * sont de toute façon tous réécrits juste après. Freeze franc de plusieurs
+     * centaines de ms à chaque entrée.
+     *
+     * <p>{@code 2 | 16} = prévenir les clients, sans updates de voisins ni drops —
+     * exactement ce que font déjà {@link BuildTool} et les files de worldgen.
+     */
+    private static void set(ServerWorld world, BlockPos pos, net.minecraft.block.BlockState state) {
+        world.setBlockState(pos, state, 2 | 16);
+    }
+
     public static BlockPos buildPirate(ServerWorld world, BlockPos center) {
         return buildPirate(world, center, 0);
     }
@@ -33,7 +51,10 @@ public final class DungeonBuilder {
         int RX = 17, RZ = 14, H = 10;
 
         // ── coquille + creusage : dôme elliptique étanche
+        // Sous-bloc le plus coûteux du mod côté « action joueur » : ~13 000 poses
+        // sur un seul tick. Mesuré à part pour pouvoir le suivre dans /harbor perf.
         BlockPos.Mutable m = new BlockPos.Mutable();
+        Perf.time("donjon-carve", () -> {
         for (int dx = -RX - 1; dx <= RX + 1; dx++) {
             for (int dz = -RZ - 1; dz <= RZ + 1; dz++) {
                 double e = (double) dx * dx / (RX * RX) + (double) dz * dz / (RZ * RZ);
@@ -43,47 +64,48 @@ public final class DungeonBuilder {
                 for (int dy = -2; dy <= H + 1; dy++) {
                     m.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
                     if (dy <= -1) {
-                        world.setBlockState(m, lagoon && dy == -1 ? Blocks.SAND.getDefaultState()
+                        set(world, m, lagoon && dy == -1 ? Blocks.SAND.getDefaultState()
                                 : Blocks.COBBLESTONE.getDefaultState());
                     } else if (dy == 0) {
-                        world.setBlockState(m, lagoon ? Blocks.WATER.getDefaultState()
+                        set(world, m, lagoon ? Blocks.WATER.getDefaultState()
                                 : rnd.nextFloat() < 0.22f ? dt.accent().getDefaultState() : floorMix(rnd));
                     } else if (e > 0.94 || dy >= hh) {
-                        world.setBlockState(m, rnd.nextFloat() < 0.045f
+                        set(world, m, rnd.nextFloat() < 0.045f
                                 ? gg.echelon.harbor.HarborBlocks.ECHELONIUM_ORE.getDefaultState()
                                 : wallMix(rnd));
                     } else {
-                        world.setBlockState(m, Blocks.AIR.getDefaultState());
+                        set(world, m, Blocks.AIR.getDefaultState());
                     }
                 }
             }
         }
+        });
 
         // ── piliers de soutien en chêne noir + lanternes
         int[][] pillars = {{-9, -5}, {-9, 5}, {9, -5}, {9, 5}, {0, 8}};
         for (int[] pp : pillars) {
             for (int dy = 1; dy <= 6; dy++) {
-                world.setBlockState(center.add(pp[0], dy, pp[1]), dt.pillar().getDefaultState());
+                set(world, center.add(pp[0], dy, pp[1]), dt.pillar().getDefaultState());
             }
-            world.setBlockState(center.add(pp[0], 7, pp[1]), Blocks.DARK_OAK_FENCE.getDefaultState());
-            world.setBlockState(center.add(pp[0] + 1, 1, pp[1]),
+            set(world, center.add(pp[0], 7, pp[1]), Blocks.DARK_OAK_FENCE.getDefaultState());
+            set(world, center.add(pp[0] + 1, 1, pp[1]),
                     Blocks.LANTERN.getDefaultState());
         }
 
         // ── ÉPAVE côté est : mât penché, vergue, voile déchirée, coque brisée
         int mx = 9, mz = 0;
         for (int dy = 1; dy <= 8; dy++) {
-            world.setBlockState(center.add(mx, dy, mz), Blocks.STRIPPED_DARK_OAK_LOG.getDefaultState());
+            set(world, center.add(mx, dy, mz), Blocks.STRIPPED_DARK_OAK_LOG.getDefaultState());
         }
         BlockState beamX = Blocks.STRIPPED_DARK_OAK_LOG.getDefaultState().with(PillarBlock.AXIS, Direction.Axis.X);
         for (int dx = mx - 3; dx <= mx + 3; dx++) {
-            world.setBlockState(center.add(dx, 7, mz), beamX);
+            set(world, center.add(dx, 7, mz), beamX);
         }
         for (int dx = mx - 3; dx <= mx + 3; dx++) {         // voile déchirée qui pend
             int drop = 2 + rnd.nextInt(4);
             for (int dy = 6; dy > 6 - drop; dy--) {
                 if (rnd.nextFloat() < 0.85f) {
-                    world.setBlockState(center.add(dx, dy, mz + 1), Blocks.WHITE_WOOL.getDefaultState());
+                    set(world, center.add(dx, dy, mz + 1), Blocks.WHITE_WOOL.getDefaultState());
                 }
             }
         }
@@ -91,18 +113,18 @@ public final class DungeonBuilder {
             int hx = 13 + rnd.nextInt(2);
             int hgt = Math.max(1, 4 - Math.abs(dz) / 2 + rnd.nextInt(2) - 1);
             for (int dy = 1; dy <= hgt; dy++) {
-                world.setBlockState(center.add(hx, dy, dz), rnd.nextFloat() < 0.75f
+                set(world, center.add(hx, dy, dz), rnd.nextFloat() < 0.75f
                         ? Blocks.DARK_OAK_PLANKS.getDefaultState()
                         : Blocks.DARK_OAK_FENCE.getDefaultState());
             }
         }
 
         // ── trésor : petit tas d'or + coffre à butin près de l'épave
-        world.setBlockState(center.add(11, 1, 3), Blocks.GOLD_BLOCK.getDefaultState());
-        world.setBlockState(center.add(12, 1, 4), Blocks.RAW_GOLD_BLOCK.getDefaultState());
-        world.setBlockState(center.add(11, 2, 4), Blocks.GOLD_BLOCK.getDefaultState());
+        set(world, center.add(11, 1, 3), Blocks.GOLD_BLOCK.getDefaultState());
+        set(world, center.add(12, 1, 4), Blocks.RAW_GOLD_BLOCK.getDefaultState());
+        set(world, center.add(11, 2, 4), Blocks.GOLD_BLOCK.getDefaultState());
         BlockPos chestPos = center.add(12, 1, 2);
-        world.setBlockState(chestPos, Blocks.CHEST.getDefaultState()
+        set(world, chestPos, Blocks.CHEST.getDefaultState()
                 .with(Properties.HORIZONTAL_FACING, Direction.WEST));
         if (world.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
             chest.setStack(11, new ItemStack(Items.EMERALD, 4 + rnd.nextInt(6)));
@@ -121,19 +143,19 @@ public final class DungeonBuilder {
                 continue;
             float roll = rnd.nextFloat();
             if (roll < 0.30f) {
-                world.setBlockState(fp, Blocks.BARREL.getDefaultState());
+                set(world, fp, Blocks.BARREL.getDefaultState());
             } else if (roll < 0.45f) {
-                world.setBlockState(fp, Blocks.SKELETON_SKULL.getDefaultState()
+                set(world, fp, Blocks.SKELETON_SKULL.getDefaultState()
                         .with(SkullBlock.ROTATION, rnd.nextInt(16)));
             } else if (roll < 0.62f) {
-                world.setBlockState(fp, Blocks.COBWEB.getDefaultState());
+                set(world, fp, Blocks.COBWEB.getDefaultState());
             } else if (roll < 0.75f) {
-                world.setBlockState(fp, Blocks.MOSS_CARPET.getDefaultState());
+                set(world, fp, Blocks.MOSS_CARPET.getDefaultState());
             } else {
                 // lanterne suspendue au plafond au-dessus de ce point
                 int hh = Math.max(4, (int) (H * (1 - 0.35 * e)));
-                world.setBlockState(center.add(dx, hh - 1, dz), Blocks.CHAIN.getDefaultState());
-                world.setBlockState(center.add(dx, hh - 2, dz), Blocks.SOUL_LANTERN.getDefaultState()
+                set(world, center.add(dx, hh - 1, dz), Blocks.CHAIN.getDefaultState());
+                set(world, center.add(dx, hh - 2, dz), Blocks.SOUL_LANTERN.getDefaultState()
                         .with(Properties.HANGING, true));
             }
         }
@@ -146,16 +168,16 @@ public final class DungeonBuilder {
             BlockPos fp = center.add(dx, 1, dz);
             if (world.getBlockState(fp).isAir()
                     && world.getBlockState(fp.down()).isSolidBlock(world, fp.down())) {
-                world.setBlockState(fp, HarborBlocks.EXPLOSIVE_BARREL.getDefaultState());
+                set(world, fp, HarborBlocks.EXPLOSIVE_BARREL.getDefaultState());
                 placed++;
             }
         }
 
         // point d'apparition : centre ouest, face à l'épave
         BlockPos spawn = center.add(-11, 1, 0);
-        world.setBlockState(spawn.down(), Blocks.DARK_OAK_PLANKS.getDefaultState());
-        world.setBlockState(spawn, Blocks.AIR.getDefaultState());
-        world.setBlockState(spawn.up(), Blocks.AIR.getDefaultState());
+        set(world, spawn.down(), Blocks.DARK_OAK_PLANKS.getDefaultState());
+        set(world, spawn, Blocks.AIR.getDefaultState());
+        set(world, spawn.up(), Blocks.AIR.getDefaultState());
         return spawn;
     }
 

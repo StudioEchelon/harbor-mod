@@ -38,6 +38,59 @@ public class DriftEntity extends Entity {
         return new Vec3d(Math.cos(a), 0, Math.sin(a));
     }
 
+    // ── bordure du monde-radeau : les débris doivent rester ATTEIGNABLES ──
+    // Rafts.applyBorder donne au monde privé une bordure qui DÉMARRE à 50 blocs
+    // (soit ±25 autour du raft) et grandit de 4 blocs/heure de jeu jusqu'à 2000.
+    // Les rayons de spawn historiques (30-50 blocs en amont + ±16 latéral côté
+    // SeaEvents, 30-60 blocs côté OceanEvents) tombaient donc DEHORS pour tout
+    // joueur débutant : le débris naissait hors de portée, dérivait et
+    // despawnait sans que le joueur puisse jamais le toucher.
+    // Ces deux helpers ramènent la zone de spawn — et la dérive — à l'intérieur
+    // de la zone réellement accessible. La logique de bordure elle-même n'est
+    // PAS touchée : c'est le spawn qui s'adapte, et il grandit tout seul avec la
+    // bordure puisqu'il la relit à chaque tirage.
+
+    /** marge de sécurité pour ne pas coller au mur de la bordure. */
+    private static final double BORDER_MARGIN = 3.0;
+
+    /**
+     * Demi-étendue réellement atteignable par le joueur dans ce monde, ou -1
+     * quand la bordure n'est pas contraignante — océan partagé {@code harbor:ocean}
+     * et overworld gardent la bordure vanilla (~6e7), aucun clamp ne s'y applique.
+     */
+    public static double reachableHalf(World world) {
+        var b = world.getWorldBorder();
+        double size = Math.min(b.getSize(), b.getSizeLerpTarget());
+        if (size > 4096) return -1;                       // > BORDER_MAX (2000) : pas une bordure de raft
+        return Math.max(10.0, size / 2.0 - BORDER_MARGIN);
+    }
+
+    /**
+     * Ramène un point de spawn (x, z) dans la zone atteignable autour du raft,
+     * en gardant au moins {@code minDist} blocs entre le débris et le joueur
+     * (sinon il surgirait sur le pont). Rend {@code null} si les deux contraintes
+     * sont inconciliables — l'appelant abandonne ce tirage.
+     */
+    public static Vec3d clampToReach(World world, double px, double pz,
+                                     double x, double z, double minDist) {
+        double half = reachableHalf(world);
+        if (half < 0) return new Vec3d(x, 0, z);          // pas de bordure serrée : rien à faire
+        var b = world.getWorldBorder();
+        double cx = b.getCenterX(), cz = b.getCenterZ();
+        double nx = MathHelper.clamp(x, cx - half, cx + half);
+        double nz = MathHelper.clamp(z, cz - half, cz + half);
+        double dx = nx - px, dz = nz - pz;
+        double d = Math.sqrt(dx * dx + dz * dz);
+        if (d < minDist) {                                 // trop près : on repousse puis on re-clampe
+            if (d < 1.0e-3) { dx = 1; dz = 0; d = 1; }
+            nx = MathHelper.clamp(px + dx / d * minDist, cx - half, cx + half);
+            nz = MathHelper.clamp(pz + dz / d * minDist, cz - half, cz + half);
+            dx = nx - px; dz = nz - pz;
+            if (dx * dx + dz * dz < minDist * minDist * 0.36) return null;
+        }
+        return new Vec3d(nx, 0, nz);
+    }
+
     public DriftEntity(EntityType<?> type, World world) {
         super(type, world);
     }
@@ -55,21 +108,49 @@ public class DriftEntity extends Entity {
         super.tick();
         if (getWorld().isClient) return;
 
-        // flotte à la surface
-        int surf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING, getBlockPos().getX(), getBlockPos().getZ());
+        // flotte à la surface.
+        // PERF : getTopY() est un accès heightmap/chunk, ici à 20 Hz sur jusqu'à
+        // 9 débris PAR JOUEUR. Un débris dérive à 0,045 b/tick : rafraîchir la
+        // surface 1 tick sur 10 est strictement invisible.
+        if (this.age % 10 == 0 || cachedSurf == Integer.MIN_VALUE) {
+            cachedSurf = getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING,
+                    getBlockPos().getX(), getBlockPos().getZ());
+        }
+        int surf = cachedSurf;
         double targetY = surf - 0.35 + gg.echelon.harbor.game.Waves.height(getWorld(), getX(), getZ()) * 0.6;
         double vy = MathHelper.clamp((targetY - getY()) * 0.12, -0.08, 0.08);
 
-        // dérive avec le courant + flux relatif d'un raft en voyage (illusion de vitesse)
-        if (reelTicks > 0) {
-            tickReel();                    // tiré au crochet : la corde prime sur le courant
-            if (isRemoved()) return;
-        } else {
-            Vec3d cur = current(getWorld()).multiply(0.045);
-            Vec3d flow = gg.echelon.harbor.game.BlockSail.relativeFlow((ServerWorld) getWorld(), getPos());
-            setVelocity(cur.x + flow.x, vy, cur.z + flow.z);
+        // tonneau de poudre amorcé par le harpon : mèche courte puis boum à distance
+        if (hookFuse > 0 && --hookFuse == 0) { explode(); return; }
+
+        // dérive avec le courant — sauf si le harpon est planté dedans :
+        // HookProjectileEntity pilote alors la position (traction le long de la corde).
+        if (!harpoonPulled) {
+            if (reelTicks > 0) {
+                tickReel();                // tiré au crochet : la corde prime sur le courant
+                if (isRemoved()) return;
+            } else {
+                Vec3d cur = current(getWorld()).multiply(0.045);
+                setVelocity(cur.x, vy, cur.z);
+            }
+            move(MovementType.SELF, getVelocity());
+
+            // RECIRCULATION : dans un monde-radeau la zone accessible fait ±25
+            // blocs au départ ; sans ça le courant emmène tout débris hors de
+            // portée en ~30 s et le joueur le regarde partir derrière le mur.
+            // Sorti de la zone → il rentre par le bord AMONT (symétrique par
+            // rapport au centre de la bordure) et retraverse. Aucun débris n'est
+            // « bloqué » contre la barrière, aucun n'est perdu dehors.
+            double half = reachableHalf(getWorld());
+            if (half > 0) {
+                var b = getWorld().getWorldBorder();
+                double cx = b.getCenterX(), cz = b.getCenterZ();
+                if (Math.abs(getX() - cx) > half || Math.abs(getZ() - cz) > half) {
+                    setPosition(cx - (getX() - cx) * 0.92, getY(), cz - (getZ() - cz) * 0.92);
+                    cachedSurf = Integer.MIN_VALUE;   // nouvelle colonne : surface à relire
+                }
+            }
         }
-        move(MovementType.SELF, getVelocity());
 
         // bouée d'echelonium : lueur cyan visible de loin
         if (variant() == 9 && !isGlowing()) setGlowing(true);
@@ -149,53 +230,55 @@ public class DriftEntity extends Entity {
         java.util.List<ItemStack> out = new java.util.ArrayList<>();
         switch (variant) {
             case 1 -> {   // baril : poudre + baril de poudre posable + parfois rhum + carte
-                out.add(new ItemStack(Items.GUNPOWDER, 2 + rnd.nextInt(3)));
-                if (rnd.nextFloat() < 0.35f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.EXPLOSIVE_BARREL_ITEM, 1));
-                if (rnd.nextFloat() < 0.30f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.RUM_BOTTLE, 1));
-                if (rnd.nextFloat() < 0.12f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.TREASURE_MAP, 1));
+                out.add(new ItemStack(Items.GUNPOWDER, 4 + rnd.nextInt(4)));
+                if (rnd.nextFloat() < 0.45f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.EXPLOSIVE_BARREL_ITEM, 1));
+                if (rnd.nextFloat() < 0.40f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.RUM_BOTTLE, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.20f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.TREASURE_MAP, 1));
+                if (rnd.nextFloat() < 0.10f) out.add(new ItemStack(Items.IRON_INGOT, 1 + rnd.nextInt(2)));
             }
             case 2 -> {   // algues : bouffe + ficelle
-                out.add(new ItemStack(Items.KELP, 2 + rnd.nextInt(4)));
-                out.add(new ItemStack(Items.STRING, 1 + rnd.nextInt(2)));
-                if (rnd.nextFloat() < 0.4f) out.add(new ItemStack(Items.COD, 1));
+                out.add(new ItemStack(Items.KELP, 4 + rnd.nextInt(5)));
+                out.add(new ItemStack(Items.STRING, 2 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.55f) out.add(new ItemStack(Items.COD, 1 + rnd.nextInt(2)));
             }
             case 3 -> {   // bûche : LE bois de la mer
-                out.add(new ItemStack(Items.OAK_LOG, 2 + rnd.nextInt(3)));
-                if (rnd.nextFloat() < 0.30f) out.add(new ItemStack(Items.STICK, 2 + rnd.nextInt(3)));
-                if (rnd.nextFloat() < 0.10f) out.add(new ItemStack(Items.OAK_SAPLING, 1));
+                out.add(new ItemStack(Items.OAK_LOG, 4 + rnd.nextInt(4)));
+                if (rnd.nextFloat() < 0.45f) out.add(new ItemStack(Items.STICK, 3 + rnd.nextInt(4)));
+                if (rnd.nextFloat() < 0.20f) out.add(new ItemStack(Items.OAK_SAPLING, 1));
             }
             case 4 -> {   // bouteille à message : le message est envoyé dans collect()
-                if (rnd.nextFloat() < 0.5f) out.add(new ItemStack(Items.PAPER, 1 + rnd.nextInt(2)));
-                if (rnd.nextFloat() < 0.15f) out.add(new ItemStack(Items.EMERALD, 1));
+                if (rnd.nextFloat() < 0.70f) out.add(new ItemStack(Items.PAPER, 2 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.30f) out.add(new ItemStack(Items.EMERALD, 1 + rnd.nextInt(2)));
                 // livre émeraude vierge (rare) : clic droit pour révéler l'enchant
-                if (rnd.nextFloat() < 0.06f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.EMERALD_BOOK, 1));
+                if (rnd.nextFloat() < 0.10f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.EMERALD_BOOK, 1));
             }
             case 5 -> {   // filet abandonné : pêche gratuite
-                out.add(new ItemStack(rnd.nextBoolean() ? Items.COD : Items.SALMON, 2 + rnd.nextInt(3)));
-                out.add(new ItemStack(Items.STRING, 1 + rnd.nextInt(3)));
-                // le livre enchanté rare (8%) est ajouté dans collect() — il faut le registre du monde
+                out.add(new ItemStack(rnd.nextBoolean() ? Items.COD : Items.SALMON, 4 + rnd.nextInt(4)));
+                out.add(new ItemStack(Items.STRING, 2 + rnd.nextInt(4)));
+                // le livre enchanté rare (15%) est ajouté dans collect() — il faut le registre du monde
             }
             case 6 -> {   // tonneau de poudre désamorcé (sneak) : la poudre
-                out.add(new ItemStack(Items.GUNPOWDER, 2 + rnd.nextInt(3)));
+                out.add(new ItemStack(Items.GUNPOWDER, 5 + rnd.nextInt(4)));
             }
             case 7 -> {   // carcasse de poisson géant : viande + os
-                out.add(new ItemStack(rnd.nextBoolean() ? Items.COD : Items.SALMON, 4 + rnd.nextInt(3)));
-                out.add(new ItemStack(Items.BONE, 2 + rnd.nextInt(2)));
+                out.add(new ItemStack(rnd.nextBoolean() ? Items.COD : Items.SALMON, 6 + rnd.nextInt(4)));
+                out.add(new ItemStack(Items.BONE, 3 + rnd.nextInt(3)));
             }
             case 8 -> {   // glacière dérivante : bouffe premium
                 switch (rnd.nextInt(2)) {
-                    case 0 -> out.add(new ItemStack(Items.GOLDEN_CARROT, 2 + rnd.nextInt(2)));
-                    default -> out.add(new ItemStack(Items.COOKED_BEEF, 2 + rnd.nextInt(2)));
+                    case 0 -> out.add(new ItemStack(Items.GOLDEN_CARROT, 3 + rnd.nextInt(3)));
+                    default -> out.add(new ItemStack(Items.COOKED_BEEF, 4 + rnd.nextInt(3)));
                 }
-                if (rnd.nextFloat() < 0.05f) out.add(new ItemStack(Items.CAKE, 1));
+                if (rnd.nextFloat() < 0.12f) out.add(new ItemStack(Items.CAKE, 1));
+                if (rnd.nextFloat() < 0.08f) out.add(new ItemStack(Items.GOLDEN_APPLE, 1));
             }
             case 9 -> {   // bouée d'echelonium : jackpot… avec dents
-                out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM, 1 + rnd.nextInt(2)));
+                out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM, 2 + rnd.nextInt(3)));
             }
             default -> {  // caisse : planches + ferraille
-                out.add(new ItemStack(Items.OAK_PLANKS, 4 + rnd.nextInt(5)));
-                out.add(new ItemStack(Items.IRON_NUGGET, 2 + rnd.nextInt(3)));
-                if (rnd.nextFloat() < 0.15f) out.add(new ItemStack(Items.EMERALD, 1));
+                out.add(new ItemStack(Items.OAK_PLANKS, 6 + rnd.nextInt(6)));
+                out.add(new ItemStack(Items.IRON_NUGGET, 3 + rnd.nextInt(4)));
+                if (rnd.nextFloat() < 0.25f) out.add(new ItemStack(Items.EMERALD, 1));
             }
         }
         return out;
@@ -250,8 +333,8 @@ public class DriftEntity extends Entity {
             pl.sendMessage(net.minecraft.text.Text.literal(msg), false);
         }
 
-        // filet abandonné : 8% un livre enchanté niveau bas
-        if (variant() == 5 && rnd.nextFloat() < 0.08f) {
+        // filet abandonné : 15% un livre enchanté niveau bas
+        if (variant() == 5 && rnd.nextFloat() < 0.15f) {
             var reg = getWorld().getRegistryManager().get(net.minecraft.registry.RegistryKeys.ENCHANTMENT);
             var key = switch (rnd.nextInt(4)) {
                 case 0 -> net.minecraft.enchantment.Enchantments.UNBREAKING;
@@ -260,7 +343,7 @@ public class DriftEntity extends Entity {
                 default -> net.minecraft.enchantment.Enchantments.EFFICIENCY;
             };
             give(pl, net.minecraft.item.EnchantedBookItem.forEnchantment(
-                    new net.minecraft.enchantment.EnchantmentLevelEntry(reg.entryOf(key), 1)));
+                    new net.minecraft.enchantment.EnchantmentLevelEntry(reg.entryOf(key), 1 + rnd.nextInt(2))));
         }
 
         // bouée d'echelonium : la ramasser réveille les dents
@@ -270,6 +353,8 @@ public class DriftEntity extends Entity {
         }
 
         for (ItemStack s : loot(variant(), rnd)) give(pl, s);
+        gg.echelon.harbor.game.FirstCatch.onCollect(pl);   // onboarding « premier butin »
+        gg.echelon.harbor.game.Achievements.onDriftCollected(pl, variant());
         ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SPLASH,
                 getX(), getY() + 0.3, getZ(), 14, 0.4, 0.2, 0.4, 0.1);
         getWorld().playSound(null, getBlockPos(), SoundEvents.ENTITY_ITEM_PICKUP,
@@ -281,6 +366,24 @@ public class DriftEntity extends Entity {
 
     private static void give(PlayerEntity pl, ItemStack stack) {
         if (!pl.giveItemStack(stack)) pl.dropItem(stack, false);
+    }
+
+    // ── harpon planté (HookProjectileEntity) ──────────────────────────
+    private boolean harpoonPulled;
+    private int hookFuse;   // tonneau de poudre : mèche allumée par le crochet
+
+    /** vrai pendant la traction : le crochet pilote la position, la dérive se tait. */
+    public void setHarpoonPulled(boolean pulled) { this.harpoonPulled = pulled; }
+
+    /** arrivée de la traction : même récompense que la récolte à la main. */
+    public void harpoonCollect(PlayerEntity pl) { collect(pl); }
+
+    /** tonneau de poudre accroché : mèche ~0,5 s puis boum à distance (déminage sportif). */
+    public void igniteByHook() {
+        if (hookFuse > 0) return;
+        hookFuse = 10;
+        getWorld().playSound(null, getBlockPos(), SoundEvents.ENTITY_TNT_PRIMED,
+                SoundCategory.HOSTILE, 1f, 1.2f);
     }
 
     /** tiré par le harpon : file vers le joueur. */
@@ -300,12 +403,24 @@ public class DriftEntity extends Entity {
     }
 
     /** appelé depuis tick() serveur : la corde tire tant qu'elle est tendue. */
+    /** PERF : altitude de surface rafraîchie 1 tick sur 10 (cf. tick()). */
+    private int cachedSurf = Integer.MIN_VALUE;
+
     private void tickReel() {
-        if (reelTicks <= 0 || reeler == null || !reeler.isAlive() || reeler.isRemoved()) return;
+        // BUG : si le pêcheur meurt ou se déconnecte pendant le halage, on
+        // sortait SANS décrémenter reelTicks → le débris restait à jamais dans la
+        // branche « reelTicks > 0 », plus aucune vélocité calculée : figé en mer.
+        if (reeler == null || !reeler.isAlive() || reeler.isRemoved()) {
+            reelTicks = 0;
+            reeler = null;
+            return;
+        }
+        if (reelTicks <= 0) return;
         reelTicks--;
         Vec3d to = reeler.getPos().subtract(getPos());
         if (to.length() < 1.6) {
-            collect(reeler);
+            if (variant() == 6) explode();   // tirer un tonneau de poudre jusqu'à soi : mauvaise idée
+            else collect(reeler);
             return;
         }
         setVelocity(to.normalize().multiply(0.55).add(0, 0.02, 0));

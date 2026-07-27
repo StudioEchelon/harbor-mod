@@ -1,5 +1,6 @@
 package gg.echelon.harbor;
 
+import gg.echelon.harbor.game.Perf;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.component.DataComponentTypes;
@@ -92,7 +93,7 @@ public final class HarborArmor {
         });
 
         // ── bonus de set : check 1×/s côté serveur ────────────────────
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("armure", srv -> {
             if (srv.getTicks() % 20 != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 String set = fullSet(pl);

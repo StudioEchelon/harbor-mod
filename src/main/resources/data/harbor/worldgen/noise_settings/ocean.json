@@ -14,8 +14,8 @@
     }
   },
   "noise": {
-    "min_y": -64,
-    "height": 512,
+    "min_y": 320,
+    "height": 128,
     "size_horizontal": 2,
     "size_vertical": 4
   },
@@ -34,8 +34,8 @@
       "type": "minecraft:add",
       "argument1": {
         "type": "minecraft:y_clamped_gradient",
-        "from_y": -64,
-        "to_y": 128,
+        "from_y": 320,
+        "to_y": 352,
         "from_value": 1.4,
         "to_value": -1.4
       },
@@ -72,8 +72,8 @@
           "type": "minecraft:add",
           "argument1": {
             "type": "minecraft:y_clamped_gradient",
-            "from_y": -64,
-            "to_y": 128,
+            "from_y": 320,
+            "to_y": 352,
             "from_value": 1.4,
             "to_value": -1.4
           },
@@ -117,10 +117,10 @@
           "type": "minecraft:vertical_gradient",
           "random_name": "minecraft:bedrock_floor",
           "true_at_and_below": {
-            "absolute": -60
+            "absolute": 321
           },
           "false_at_and_above": {
-            "absolute": -55
+            "absolute": 326
           }
         },
         "then_run": {

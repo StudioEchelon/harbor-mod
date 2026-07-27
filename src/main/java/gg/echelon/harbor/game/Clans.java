@@ -35,6 +35,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * CLANS — équipages de Harbor.
@@ -75,8 +76,15 @@ public final class Clans {
     private static final long INVITE_TTL_MS = 5 * 60_000L;
     private static final int MAX_HISTORY = 5;
     private static MinecraftServer server;
+    /** une modification attend d'être écrite (flush périodique dans le tick). */
+    private static boolean dirty;
+    /** signature de la dernière liste de coéquipiers envoyée (dédup réseau). */
+    private static final Map<UUID, Integer> LAST_MATES = new HashMap<>();
 
     private Clans() {}
+
+    /** un joueur qui part ne doit rien retenir : dédup réseau purgée. */
+    public static void forget(UUID player) { LAST_MATES.remove(player); }
 
     public static Clan of(UUID player) {
         String c = BY_PLAYER.get(player);
@@ -86,7 +94,9 @@ public final class Clans {
     public static void addPoints(Clan c, int pts) {
         if (c == null) return;
         c.points += pts;
-        save();
+        // PERF : appelé dans les boucles de récompense (ClanEvents, WorldEvents)
+        // → une réécriture complète du fichier par participant, dans un tick.
+        dirty = true;
     }
 
     /** crédite la contribution personnelle d'un membre (appelé par ClanEvents). */
@@ -118,7 +128,13 @@ public final class Clans {
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> { stampAllOnline(); save(); });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
             LAST_SEEN.put(handler.getPlayer().getUuid(), System.currentTimeMillis() / 1000L);
-            save();
+            forget(handler.getPlayer().getUuid());
+            // PERF : réécrire TOUT harbor_clans.json juste pour un horodatage, à
+            // chaque déconnexion. Sur un restart ou une coupure réseau, les
+            // déconnexions arrivent en rafale → une écriture disque par joueur,
+            // sur le thread serveur. SERVER_STOPPING fait déjà stampAllOnline()
+            // + save(), donc rien n'est perdu ; on marque simplement dirty.
+            dirty = true;
         });
 
         // ── réseau de l'écran de clan ─────────────────────────────────
@@ -131,7 +147,10 @@ public final class Clans {
         PayloadTypeRegistry.playS2C().register(
                 gg.echelon.harbor.network.ClanMatesPayload.ID,
                 gg.echelon.harbor.network.ClanMatesPayload.CODEC);
-        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("clans", srv -> {
+            // flush différé des écritures disque (cf. DISCONNECT / addPoints)
+            if (dirty && srv.getOverworld().getTime() % 6000 == 0) { save(); dirty = false; }
+
             if (srv.getOverworld().getTime() % 60 != 0) return;
             for (var pl : srv.getPlayerManager().getPlayerList()) {
                 Clan c = of(pl.getUuid());
@@ -141,6 +160,14 @@ public final class Clans {
                         if (!id.equals(pl.getUuid())) mates.add(id);
                     }
                 }
+                // PERF : la composition d'un clan ne change QUASIMENT JAMAIS, mais
+                // la liste était reconstruite et réémise à chaque joueur toutes les
+                // 3 s (y compris une liste vide aux joueurs sans clan). Dédup par
+                // signature — même patron que TabList.signature().
+                int sig = mates.hashCode();
+                Integer prev = LAST_MATES.get(pl.getUuid());
+                if (prev != null && prev == sig) continue;
+                LAST_MATES.put(pl.getUuid(), sig);
                 ServerPlayNetworking.send(pl, new gg.echelon.harbor.network.ClanMatesPayload(mates));
             }
         });
@@ -484,7 +511,7 @@ public final class Clans {
             root.add("clans", arr);
             root.add("lastSeen", seen);
             root.add("history", hist);
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde clans impossible", e);
         }

@@ -35,9 +35,14 @@ public class CollectorBlockEntity extends MachineBlockEntity {
         Vec3d center = Vec3d.ofCenter(pos);
         for (DriftEntity e : world.getEntitiesByClass(DriftEntity.class,
                 new Box(pos).expand(7), x -> true)) {
-            double d = e.getPos().distanceTo(center);
-            if (d < 1.6) {
-                if (outputFilled() >= size()) return;   // plein : viens vider
+            // PERF : squaredDistanceTo évite un Math.sqrt par débris et par passe.
+            double d2 = e.squaredDistanceTo(center);
+            if (d2 < 1.6 * 1.6) {
+                // BUG : « return » coupait aussi l'ASPIRATION des autres débris
+                // quand le filet était plein — les débris restaient plantés au
+                // large au lieu d'être attirés. « continue » ne coupe que la
+                // collecte, qui est bien la seule chose bloquée par le plein.
+                if (outputFilled() >= size()) continue;   // plein : viens vider
                 for (ItemStack s : DriftEntity.loot(e.variant(), world.random)) insertOutput(s);
                 markDirty();
                 e.discard();

@@ -28,19 +28,23 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * COSMÉTIQUES Harbor — catalogue, déblocage (achat CoinZ), équipement et
  * synchronisation multijoueur. Rien de fonctionnel, PURE apparence :
- * chapeaux par-dessus l'armure, capes, effets de radeau (particules, drapeau,
- * teinte).
+ * chapeaux par-dessus l'armure et capes.
+ *
+ * <p>Les effets de radeau (particule / drapeau / teinte) ont été RETIRÉS avec
+ * l'entité du radeau : plus de renderer, donc plus rien à vendre. Les ids
+ * correspondants encore présents dans une sauvegarde sont ignorés au
+ * chargement (voir {@link #load()}).
  *
  * <p>Architecture (gabarits {@link Emotes} + {@link CoinZ} + {@link Homes}) :
  * <ul>
  *   <li>{@link #CATALOG} — statique, LU AUSSI PAR LE CLIENT (même classpath),
  *       donc les payloads ne transportent QUE l'état (débloqués/équipés/solde).</li>
- *   <li>Un cosmétique occupe un {@link Slot} : un seul actif par slot, mais un
- *       radeau cumule particule + drapeau + teinte (3 slots distincts).</li>
+ *   <li>Un cosmétique occupe un {@link Slot} : un seul actif par slot.</li>
  *   <li>{@link CosmeticEquipPayload} diffusé à tous → rendu visible par autrui,
  *       poussé au join, et l'état de tous poussé à un nouveau connecté.</li>
  *   <li>Persistance JSON par UUID dans {@code harbor_cosmetics.json}.</li>
@@ -51,13 +55,13 @@ public final class Cosmetics {
     // ── modèle de données ──────────────────────────────────────────────
 
     /** onglet d'affichage dans l'écran. */
-    public enum Category { PLAYER, ARMOR, RAFT, ITEM }
+    public enum Category { PLAYER, ARMOR, ITEM }
 
     /** nature du rendu (pilote la branche de dessin côté client). */
-    public enum Type { MODEL, PARTICLE, FLAG, TINT, TEXTURE }
+    public enum Type { MODEL, TEXTURE }
 
     /** emplacement logique : un seul cosmétique actif par slot. */
-    public enum Slot { HAT, CAPE, RAFT_PARTICLE, RAFT_FLAG, RAFT_TINT }
+    public enum Slot { HAT, CAPE }
 
     public static final int SLOT_COUNT = Slot.values().length;
 
@@ -100,13 +104,6 @@ public final class Cosmetics {
         add("cape_royal", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF3550C8, 2400, 1, "harbor:cape/cape_royal.png"); // premium
         add("cape_echelon", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF312E81, 1800, 0, "harbor:cape/cape_echelon.png"); // couleurs Echelon
 
-        // ── RADEAU : effets (cumulables — un slot chacun)
-        add("wake_gold", Category.RAFT, Type.PARTICLE, Slot.RAFT_PARTICLE, 0xFFF2C838, 800, 0);
-        add("wake_spark", Category.RAFT, Type.PARTICLE, Slot.RAFT_PARTICLE, 0xFF63E6FF, 600, 0);
-        add("flag_pirate", Category.RAFT, Type.FLAG, Slot.RAFT_FLAG, 0xFF1A1A1A, 1000, 0);
-        add("flag_echelon", Category.RAFT, Type.FLAG, Slot.RAFT_FLAG, 0xFF2B5BE2, 1500, 0);
-        add("tint_azure", Category.RAFT, Type.TINT, Slot.RAFT_TINT, 0xFF3AA0E6, 400, 0);
-        add("tint_coral", Category.RAFT, Type.TINT, Slot.RAFT_TINT, 0xFFF25C4A, 400, 0);
     }
 
     public static Cosmetic byId(String id) { return id == null ? null : BY_ID.get(id); }
@@ -126,6 +123,12 @@ public final class Cosmetics {
 
     private static State state(UUID id) {
         return STATES.computeIfAbsent(id, k -> new State());
+    }
+
+    /** nombre de cosmétiques débloqués — accès externe (Achievements). */
+    public static int unlockedCount(UUID id) {
+        State st = STATES.get(id);
+        return st == null ? 0 : st.unlocked.size();
     }
 
     // ── init / réseau ──────────────────────────────────────────────────
@@ -268,7 +271,7 @@ public final class Cosmetics {
             root.add(e.getKey().toString(), o);
         }
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde cosmétiques impossible", e);
         }
@@ -285,25 +288,42 @@ public final class Cosmetics {
             Path f = file();
             if (!Files.exists(f)) return;
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+            int dropped = 0;
             for (var e : root.entrySet()) {
-                State st = new State();
-                JsonObject o = e.getValue().getAsJsonObject();
-                if (o.has("unlocked")) for (var el : o.getAsJsonArray("unlocked")) {
-                    String id = el.getAsString();
-                    if (BY_ID.containsKey(id)) st.unlocked.add(id);   // ignore les ids retirés du catalogue
-                }
-                if (o.has("equipped")) {
-                    JsonObject eq = o.getAsJsonObject("equipped");
-                    for (Slot s : Slot.values()) {
-                        if (eq.has(s.name())) {
-                            String id = eq.get(s.name()).getAsString();
-                            if (BY_ID.containsKey(id)) st.equipped[s.ordinal()] = id;
+                // une entrée corrompue ne doit pas faire tomber les autres profils.
+                try {
+                    State st = new State();
+                    JsonObject o = e.getValue().getAsJsonObject();
+                    if (o.has("unlocked")) for (var el : o.getAsJsonArray("unlocked")) {
+                        String id = el.getAsString();
+                        // ids retirés du catalogue (ex. cosmétiques de radeau) : ignorés.
+                        if (BY_ID.containsKey(id)) st.unlocked.add(id);
+                        else dropped++;
+                    }
+                    if (o.has("equipped")) {
+                        JsonObject eq = o.getAsJsonObject("equipped");
+                        // on itère sur les slots ENCORE déclarés : un slot disparu
+                        // (RAFT_PARTICLE/RAFT_FLAG/RAFT_TINT) n'est jamais relu.
+                        for (Slot s : Slot.values()) {
+                            if (eq.has(s.name())) {
+                                String id = eq.get(s.name()).getAsString();
+                                if (BY_ID.containsKey(id)) st.equipped[s.ordinal()] = id;
+                                else dropped++;
+                            }
                         }
                     }
+                    STATES.put(UUID.fromString(e.getKey()), st);
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — cosmétiques : entrée illisible ignorée ({}) : {}",
+                            e.getKey(), bad.toString());
                 }
-                STATES.put(UUID.fromString(e.getKey()), st);
             }
             Harbor.LOGGER.info("Harbor — cosmétiques : {} profil(s) chargé(s).", STATES.size());
+            if (dropped > 0) {
+                Harbor.LOGGER.warn("Harbor — cosmétiques : {} référence(s) à un cosmétique retiré du "
+                        + "catalogue ignorée(s) (le fichier de sauvegarde n'est pas modifié tant qu'aucune "
+                        + "écriture n'a lieu).", dropped);
+            }
         } catch (Exception e) {
             Harbor.LOGGER.error("Chargement cosmétiques impossible", e);
         }

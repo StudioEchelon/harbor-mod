@@ -165,7 +165,7 @@ public final class Bots {
             }
         });
 
-        ServerTickEvents.END_SERVER_TICK.register(Bots::tick);
+        Perf.tick("bots", Bots::tick);
 
         registerCommand();
     }
@@ -466,10 +466,10 @@ public final class Bots {
         if (low.contains("comment") && (low.contains("voil") || low.contains("navig") || low.contains("bateau")
                 || low.contains("radeau"))) {
             return new String[]{
-                    "faut construire une voile puis clic droit sur la barre",
-                    "clic droit sur le gouvernail et t'avances",
-                    "tu poses une voile sur ton radeau, ça capte le vent",
-                    "hisse la voile et tiens la barre, c'est parti"};
+                    "le radeau bouge plus, il est amarré à demeure",
+                    "pour croiser du monde c'est /expedition, tu pars en barque",
+                    "ton radeau c'est ta base, tu l'agrandis avec des blocs",
+                    "/raft pour rentrer chez toi, /raft inviter pour un pote"};
         }
         if (low.contains("c'est quoi") && (low.contains("serveur") || low.contains("le jeu") || low.contains("harbor"))
                 || low.contains("cest quoi le serveur")) {

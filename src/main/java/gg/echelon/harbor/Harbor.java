@@ -105,13 +105,6 @@ public class Harbor implements ModInitializer {
                     net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.MineEntity::new,
                             net.minecraft.entity.SpawnGroup.MISC).dimensions(1.0f, 1.0f).build());
 
-    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.RaftEntity> RAFT =
-            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
-                    net.minecraft.util.Identifier.of("harbor", "raft"),
-                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.RaftEntity::new,
-                            net.minecraft.entity.SpawnGroup.MISC).dimensions(1.5f, 1.0f)
-                            .maxTrackingRange(12).build());
-
     public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.CaptainEntity> CAPTAIN =
             net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
                     net.minecraft.util.Identifier.of("harbor", "captain"),
@@ -125,14 +118,6 @@ public class Harbor implements ModInitializer {
                     net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.BotEntity::new,
                             net.minecraft.entity.SpawnGroup.MISC).dimensions(0.6f, 1.8f)
                             .maxTrackingRange(48).build());
-
-    /** re-synchronise la structure d'un raft à tous ceux qui le voient. */
-    public static void broadcastRaft(gg.echelon.harbor.entity.RaftEntity raft) {
-        var payload = gg.echelon.harbor.network.RaftDataPayload.of(raft);
-        for (var pl : net.fabricmc.fabric.api.networking.v1.PlayerLookup.tracking(raft)) {
-            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(pl, payload);
-        }
-    }
 
     @Override
     public void onInitialize() {
@@ -190,10 +175,9 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Rafts.init();
         gg.echelon.harbor.game.RaftPreview.init();   // aperçu 3D vivant de /raft
         gg.echelon.harbor.game.FireZones.init();
-        gg.echelon.harbor.game.Sail.init();
-        gg.echelon.harbor.game.BlockSail.init();
         gg.echelon.harbor.game.Coconuts.init();     // noix de coco dans les palmes
         gg.echelon.harbor.game.Islands.init();
+        gg.echelon.harbor.game.RaftIslands.init();   // îles + villages flottants des mondes-radeau
         gg.echelon.harbor.game.OceanStructures.init();
         gg.echelon.harbor.game.Perf.init();
         gg.echelon.harbor.game.Clans.init();
@@ -229,67 +213,14 @@ public class Harbor implements ModInitializer {
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
                 gg.echelon.harbor.network.MarketActionPayload.ID, (payload, context) ->
                         context.server().execute(() ->
-                                gg.echelon.harbor.game.Market.action(context.player(), payload.op(), payload.a())));
-        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.RaftDataPayload.ID,
-                gg.echelon.harbor.network.RaftDataPayload.CODEC);
+                                gg.echelon.harbor.game.Market.action(context.player(), payload.op(),
+                                        payload.a(), payload.b())));
         PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.SortPayload.ID,
                 gg.echelon.harbor.network.SortPayload.CODEC);
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
                 gg.echelon.harbor.network.SortPayload.ID, (payload, context) ->
                         context.server().execute(() ->
                                 gg.echelon.harbor.game.InventorySorter.handle(context.player(), payload.target())));
-        PayloadTypeRegistry.playC2S().register(gg.echelon.harbor.network.RaftEditPayload.ID,
-                gg.echelon.harbor.network.RaftEditPayload.CODEC);
-        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
-                gg.echelon.harbor.network.RaftEditPayload.ID, (payload, context) ->
-                        context.server().execute(() -> {
-                            var pl = context.player();
-                            var e = pl.getServerWorld().getEntityById(payload.entityId());
-                            if (!(e instanceof gg.echelon.harbor.entity.RaftEntity raft)) return;
-                            if (raft.squaredDistanceTo(pl) > 80 * 80) return;
-                            if (payload.action() == 2) {
-                                // prendre la barre du gouvernail virtuel
-                                if (!pl.hasVehicle()) pl.startRiding(raft);
-                                return;
-                            }
-                            if (payload.action() == 3) {
-                                // interagir : coffre/planteur virtuel (NBT embarqué)
-                                raft.interactVirtual(pl, payload.local());
-                                return;
-                            }
-                            if (payload.action() == 0) {
-                                // POSE : il faut un bloc en main
-                                var stack = pl.getMainHandStack();
-                                if (!(stack.getItem() instanceof net.minecraft.item.BlockItem bi)) return;
-                                if (raft.placeVirtual(payload.local(), bi.getBlock().getDefaultState())) {
-                                    if (!pl.getAbilities().creativeMode) stack.decrement(1);
-                                    pl.getServerWorld().playSound(null, pl.getBlockPos(),
-                                            net.minecraft.sound.SoundEvents.BLOCK_WOOD_PLACE,
-                                            net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1f);
-                                    broadcastRaft(raft);
-                                }
-                            } else {
-                                var st = raft.breakVirtual(payload.local());
-                                if (st != null) {
-                                    if (!pl.getAbilities().creativeMode) {
-                                        pl.getServerWorld().spawnEntity(new net.minecraft.entity.ItemEntity(
-                                                pl.getServerWorld(), raft.getX(), raft.getY() + 1.5, raft.getZ(),
-                                                new net.minecraft.item.ItemStack(st.getBlock())));
-                                    }
-                                    pl.getServerWorld().playSound(null, pl.getBlockPos(),
-                                            net.minecraft.sound.SoundEvents.BLOCK_WOOD_BREAK,
-                                            net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1f);
-                                    broadcastRaft(raft);
-                                }
-                            }
-                        }));
-        // structure du raft envoyée à chaque joueur qui commence à voir l'entité
-        net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents.START_TRACKING.register((entity, player) -> {
-            if (entity instanceof gg.echelon.harbor.entity.RaftEntity raft) {
-                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player,
-                        gg.echelon.harbor.network.RaftDataPayload.of(raft));
-            }
-        });
         gg.echelon.harbor.game.StackMobs.init();   // empilement de mobs de spawner custom (perf)
         HarborBlocks.init();
         HarborExNihilo.init();      // tamis/marteaux/creusets/compost (Ex Nihilo marin)
@@ -360,6 +291,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Moderation.init();  // outils d'équipage (/annonce, /gel, /discret)
         gg.echelon.harbor.game.AutoMod.init();     // auto-modération du chat (branchée sur Moderation)
         gg.echelon.harbor.game.Notices.init();     // relais des toasts SDF « moddés »
+        gg.echelon.harbor.game.FirstCatch.init();  // onboarding : caisse « premier butin » à ~18 s du join
+        gg.echelon.harbor.game.Achievements.init(); // arbre de 100 succès (8 branches)
         gg.echelon.harbor.game.Homes.init();       // domiciles multi-points (/sethome, /home…)
         gg.echelon.harbor.game.Teleports.init();   // /tpa cross-dimension + /back, /rtp, /tp op
         gg.echelon.harbor.game.Essentials.init();  // /afk, /near, /playtime, /seen + utilitaires op
@@ -389,8 +322,10 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Bestiary.init();       // bestiaire des espèces + récompenses de complétion + /bestiaire
         gg.echelon.harbor.game.Leaderboards.init();   // classements agrégés + /classements
         gg.echelon.harbor.game.Exchange.init();       // bourse CoinZ↔émeraude↔PR (plafonds/jour) + /bourse
-        gg.echelon.harbor.game.ScoreboardHud.init();  // scoreboard HUD custom (état live joueur) — après CoinZ/Research/Voyages/Reputation
+        gg.echelon.harbor.game.ScoreboardHud.init();  // scoreboard vanilla (sidebar, par joueur) — après CoinZ/Research/Voyages/Reputation
         gg.echelon.harbor.game.MiscCommands.init();  // /suicide, /ping, /top, /jump, /ext, /wb, /ec, /anvil…
+        gg.echelon.harbor.game.Loto.init();          // /loto : bingo français (tickets CoinZ, tirage ~2 s) — après CoinZ
+        gg.echelon.harbor.game.Shop.init();          // /shop : boutique du serveur à prix fixes (CoinZ) — après CoinZ/HarborBlocks
         LOGGER.info("Harbor — cap sur l'horizon. ⚓");
     }
 }

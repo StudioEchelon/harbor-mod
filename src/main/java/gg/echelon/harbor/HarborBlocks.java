@@ -122,7 +122,9 @@ public final class HarborBlocks {
 
         HARPOON_GUN = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "harpoon_gun"),
-                new gg.echelon.harbor.item.HarpoonItem(new Item.Settings().maxCount(1), 26, 30, true));
+                // grabRange 24 = 4× celle du harpon à main (6) : le fusil va
+                // chercher les flottants au large, le harpon ramasse à ses pieds.
+                new gg.echelon.harbor.item.HarpoonItem(new Item.Settings().maxCount(1), 26, 30, true, 24.0));
 
         RAFT_HOOK = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "raft_hook"),

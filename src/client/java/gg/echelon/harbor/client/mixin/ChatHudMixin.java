@@ -55,7 +55,10 @@ public abstract class ChatHudMixin {
         if (isChatFocused() && !visibleMessages.isEmpty()) {
             int lines = Math.min(getVisibleLineCount(), visibleMessages.size());
             float bh = lines * getLineHeight() * scale + 8;
-            HarborShaders.rrect(ctx, 2, bottom - bh, w, bh, 8, 0xC80B141C, 0, 0, 0.07f);
+            // fond du panneau : navy DA, ou la teinte choisie dans l'éditeur de HUD
+            int bg = gg.echelon.harbor.client.HudOptions.tint_chat == -1
+                    ? 0x0B141C : gg.echelon.harbor.client.HudOptions.tint_chat;
+            HarborShaders.rrect(ctx, 2, bottom - bh, w, bh, 8, 0xC8000000 | bg, 0, 0, 0.07f);
             HarborShaders.outline(ctx, 2, bottom - bh, w, bh, 8, 1.1f, 0x24FFFFFF);
         }
 
@@ -212,6 +215,19 @@ public abstract class ChatHudMixin {
                                       net.minecraft.client.gui.hud.MessageIndicator indicator,
                                       CallbackInfo ci) {
         if (!gg.echelon.harbor.client.ClientChat.onMessage(message)) ci.cancel();
+    }
+
+    /** FIL DE CONNEXIONS : les join/leave système partent en bas-droite
+     *  (JoinFeedHud) au lieu du chat — sauf si le fil est désactivé dans les
+     *  réglages (comportement vanilla restauré). Détection par clé de
+     *  traduction, jamais par regex sur la chaîne affichée. */
+    @Inject(method = "addMessage(Lnet/minecraft/text/Text;Lnet/minecraft/network/message/MessageSignatureData;Lnet/minecraft/client/gui/hud/MessageIndicator;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void harbor$joinFeed(net.minecraft.text.Text message,
+                                 net.minecraft.network.message.MessageSignatureData signature,
+                                 net.minecraft.client.gui.hud.MessageIndicator indicator,
+                                 CallbackInfo ci) {
+        if (gg.echelon.harbor.client.JoinFeedHud.intercept(message)) ci.cancel();
     }
 
     /** clics/survol : la souris doit être ramenée dans le repère du chat décalé. */

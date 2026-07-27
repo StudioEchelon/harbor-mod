@@ -26,6 +26,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * Votes : /vote ouvre l'écran client (liste des sites), le compteur par
@@ -114,7 +115,7 @@ public final class Votes {
         JsonObject root = new JsonObject();
         for (var e : VOTES.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
         try {
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde votes impossible", e);
         }

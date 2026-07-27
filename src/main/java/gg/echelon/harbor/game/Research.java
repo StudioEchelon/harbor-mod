@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * ARBRE DE RECHERCHE — cœur de la PHASE 5 « Endgame &amp; Prestige ». Donne le
@@ -56,8 +57,7 @@ import static net.minecraft.server.command.CommandManager.literal;
  * <ul>
  *   <li>{@link #extraSafeDepth} → {@link Pressure} (plonger plus profond = accès
  *       aux ABYSSES → chaîne endgame vers le zircon) ;</li>
- *   <li>{@link #cargoBonus} / {@link #sailMult} → {@link HullTiers} (paliers de
- *       coque) ;</li>
+ *   <li>{@link #cargoBonus} → {@link HullTiers} (paliers de coque) ;</li>
  *   <li>{@link #sellBonus} → {@link Cargo}/{@link Market} (ventes) ;</li>
  *   <li>ZONE_CARD → {@link Voyages#grantZone} (cartes de zone Phase 2) ;</li>
  *   <li>effets passifs de métier (Hâte/Chance/Force) appliqués au tick.</li>
@@ -74,7 +74,7 @@ public final class Research {
     /** effet d'un nœud. La valeur {@code value} a un sens propre à chaque perk. */
     public enum Perk {
         NONE, MINE_HASTE, WOOD_HASTE, FISH_LUCK, HUNT_STRENGTH, SCAV_LUCK,
-        SAFE_DEPTH, CARGO_CAP, SAIL_SPEED, SELL_BONUS, ZONE_CARD,
+        SAFE_DEPTH, CARGO_CAP, SELL_BONUS, ZONE_CARD,
         AUTO_FEED, PLORT_COLLECT, VIVIER_TIER, PRODUCTION, ZIRCON_FORGE
     }
 
@@ -113,11 +113,10 @@ public final class Research {
                     new Node("mineur_4", MINEUR, 140, 3000, 0, 0, W, 1, Perk.CARGO_CAP, 1),
                     new Node("mineur_5", MINEUR, 300, 0, 6, 8, W, 2, Perk.ZIRCON_FORGE, 1),
             },
-            // ── BÛCHERON : hâte bois, production ranch, voile, cargo ──
+            // ── BÛCHERON : hâte bois, production ranch, cargo ──
             {
                     new Node("bucheron_1", BUCHERON, 20, 0, 0, 0, NO_REP, 0, Perk.WOOD_HASTE, 1),
                     new Node("bucheron_2", BUCHERON, 40, 0, 0, 0, NO_REP, 0, Perk.PRODUCTION, 15),
-                    new Node("bucheron_3", BUCHERON, 90, 1500, 0, 0, NO_REP, 0, Perk.SAIL_SPEED, 8),
                     new Node("bucheron_4", BUCHERON, 150, 0, 3, 0, NO_REP, 0, Perk.AUTO_FEED, 1),
                     new Node("bucheron_5", BUCHERON, 260, 4000, 0, 0, W, 1, Perk.CARGO_CAP, 1),
             },
@@ -137,13 +136,12 @@ public final class Research {
                     new Node("chasseur_4", CHASSEUR, 150, 2500, 0, 0, NO_REP, 0, Perk.SELL_BONUS, 8),
                     new Node("chasseur_5", CHASSEUR, 260, 0, 4, 0, B, 2, Perk.CARGO_CAP, 1),
             },
-            // ── NAUFRAGEUR : cartes de zone (relie Voyages) + capstone mer ──
+            // ── NAUFRAGEUR : cartes de zone (relie Voyages) ──
             {
                     new Node("naufrageur_1", NAUFRAGEUR, 30, 0, 0, 0, NO_REP, 0, Perk.ZONE_CARD, SeaRegions.JADE),
                     new Node("naufrageur_2", NAUFRAGEUR, 60, 1000, 0, 0, NO_REP, 0, Perk.ZONE_CARD, SeaRegions.BRUME),
                     new Node("naufrageur_3", NAUFRAGEUR, 120, 0, 2, 0, NO_REP, 0, Perk.ZONE_CARD, SeaRegions.GLACES),
                     new Node("naufrageur_4", NAUFRAGEUR, 220, 0, 4, 0, W, 2, Perk.ZONE_CARD, SeaRegions.ABYSSES),
-                    new Node("naufrageur_5", NAUFRAGEUR, 320, 0, 6, 6, W, 2, Perk.SAIL_SPEED, 12),
             },
     };
 
@@ -204,7 +202,7 @@ public final class Research {
         });
 
         // tick : PÊCHE (delta de stat) + effets passifs de métier + save
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("recherche", srv -> {
             if (srv.getTicks() % 20 == 0) {
                 for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) tickPlayer(pl);
             }
@@ -372,8 +370,6 @@ public final class Research {
     public static int extraSafeDepth(UUID id) { return sumPerk(id, Perk.SAFE_DEPTH); }
     /** +cargos transportables (HullTiers). */
     public static int cargoBonus(UUID id) { return sumPerk(id, Perk.CARGO_CAP); }
-    /** multiplicateur de voile (HullTiers). */
-    public static double sailMult(UUID id) { return 1.0 + sumPerk(id, Perk.SAIL_SPEED) / 100.0; }
     /** multiplicateur de vente (Cargo/Market). */
     public static float sellBonus(UUID id) { return 1f + sumPerk(id, Perk.SELL_BONUS) / 100f; }
     /** multiplicateur de production de plort (ranch). */
@@ -458,8 +454,7 @@ public final class Research {
     /** remet à zéro PR + nœuds d'un joueur (appelé par {@link Prestige}). */
     public static void resetProgress(UUID id) {
         DATA.remove(id);
-        dirty = true;
-        save();
+        dirty = true;   // le gate % 6000 du tick écrit ; le save() immédiat l'annulait
     }
 
     // ══ RÉSEAU ════════════════════════════════════════════════════════════════
@@ -496,7 +491,7 @@ public final class Research {
                 players.add(en.getKey().toString(), o);
             }
             root.add("players", players);
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde recherche impossible", ex);
         }
@@ -510,16 +505,30 @@ public final class Research {
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
             if (!root.has("players")) return;
             for (var en : root.getAsJsonObject("players").entrySet()) {
-                JsonObject o = en.getValue().getAsJsonObject();
-                Entry e = new Entry();
-                e.pr = o.has("pr") ? o.get("pr").getAsInt() : 0;
-                if (o.has("u")) {
-                    JsonArray u = o.getAsJsonArray("u");
-                    for (int i = 0; i < Math.min(u.size(), BRANCH_COUNT); i++) {
-                        e.unlocked[i] = Math.min(u.get(i).getAsInt(), BRANCHES[i].length);
+                // une entrée corrompue ou pointant sur des nœuds retirés ne doit
+                // JAMAIS faire tomber le chargement des autres joueurs.
+                try {
+                    JsonObject o = en.getValue().getAsJsonObject();
+                    Entry e = new Entry();
+                    e.pr = o.has("pr") ? o.get("pr").getAsInt() : 0;
+                    if (o.has("u")) {
+                        JsonArray u = o.getAsJsonArray("u");
+                        for (int i = 0; i < Math.min(u.size(), BRANCH_COUNT); i++) {
+                            int saved = u.get(i).getAsInt();
+                            int kept = Math.max(0, Math.min(saved, BRANCHES[i].length));
+                            if (kept != saved) {
+                                Harbor.LOGGER.warn("Harbor — recherche : {} avait {} nœud(s) en branche {}, "
+                                                + "la table n'en compte plus que {} (nœud retiré du catalogue) → ramené à {}.",
+                                        en.getKey(), saved, BRANCH_META[i].id(), BRANCHES[i].length, kept);
+                            }
+                            e.unlocked[i] = kept;
+                        }
                     }
+                    DATA.put(UUID.fromString(en.getKey()), e);
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — recherche : entrée illisible ignorée ({}) : {}",
+                            en.getKey(), bad.toString());
                 }
-                DATA.put(UUID.fromString(en.getKey()), e);
             }
             Harbor.LOGGER.info("Harbor — recherche : {} joueur(s).", DATA.size());
         } catch (Exception ex) {

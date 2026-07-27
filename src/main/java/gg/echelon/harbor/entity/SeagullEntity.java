@@ -33,6 +33,8 @@ public class SeagullEntity extends PathAwareEntity {
     private double orbit = Math.random() * Math.PI * 2;
     /** point d'ancrage de l'orbite + altitude de croisière. */
     private double anchorX, anchorZ, cruiseY;
+    /** l'ancre d'orbite a été fixée (cf. tick() — ne PAS déduire de anchorX==0). */
+    private boolean anchorSet;
     /** prochain essai de pique (30-60 s). */
     private int raidCooldown = 600 + random.nextInt(600);
     private int raids = 0;
@@ -75,10 +77,19 @@ public class SeagullEntity extends PathAwareEntity {
         super.tick();
         if (getWorld().isClient) return;
 
-        if (anchorX == 0 && anchorZ == 0) {
+        // BUG : le test « anchorX == 0 && anchorZ == 0 » servait de « pas encore
+        // initialisé », mais il est VRAI en permanence pour une mouette dont
+        // l'orbite passe par x=0/z=0 (la zone de spawn !) → l'ancre et l'altitude
+        // de croisière étaient réinitialisées à chaque tick, orbite figée.
+        if (!anchorSet) {
+            anchorSet = true;
             anchorX = getX(); anchorZ = getZ();
             cruiseY = getY();
         }
+
+        // durée de vie globale : une mouette coincée dans un état autre que
+        // ST_ORBIT n'avait AUCUNE condition de sortie (cf. despawn ligne ~116).
+        if (this.age > 6000) startLeaving();
 
         stateTimer++;
         Vec3d desired = Vec3d.ZERO;
@@ -189,9 +200,13 @@ public class SeagullEntity extends PathAwareEntity {
     private BlockPos findCrop() {
         var world = getWorld();
         BlockPos base = getBlockPos();
+        // PERF : la plage verticale allait de -40 à +4, soit 45 getBlockState par
+        // tirage × 12 tirages = 540 accès monde PAR APPEL, relancé toutes les
+        // 20 ticks tant qu'aucune culture n'est trouvée (donc en permanence en
+        // pleine mer). Une ferme de raft est juste sous la mouette : -12 suffit.
         for (int tries = 0; tries < 12; tries++) {
             int dx = random.nextInt(49) - 24, dz = random.nextInt(49) - 24;
-            for (int dy = -40; dy <= 4; dy += 1) {
+            for (int dy = -12; dy <= 4; dy += 1) {
                 BlockPos p = base.add(dx, dy, dz);
                 if (!world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4)) break;
                 if (world.getBlockState(p).getBlock() instanceof CropBlock) return p;

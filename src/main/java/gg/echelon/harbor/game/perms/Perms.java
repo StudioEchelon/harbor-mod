@@ -1,5 +1,6 @@
 package gg.echelon.harbor.game.perms;
 
+import gg.echelon.harbor.game.Perf;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -35,6 +36,7 @@ import java.util.function.Predicate;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * SYSTÈME DE PERMISSIONS Harbor — un équivalent LuckPerms serveur pur.
@@ -63,6 +65,8 @@ public final class Perms {
     private static final Map<UUID, PermUser> USERS = new LinkedHashMap<>();
     private static MinecraftServer server;
     private static boolean dirty;
+    /** PERF : un Gson reconstruit à chaque save() = fabriques d'adaptateurs + réflexion. */
+    private static final com.google.gson.Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private Perms() {}
 
@@ -82,12 +86,15 @@ public final class Perms {
             PermUser u = USERS.get(handler.player.getUuid());
             if (u != null) { u.name = handler.player.getGameProfile().getName(); if (u.pruneExpired(System.currentTimeMillis())) dirty = true; }
         });
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("perms", srv -> {
             if (srv.getTicks() % 600 != 0 || USERS.isEmpty()) return;   // ~30 s
             long now = System.currentTimeMillis();
             boolean changed = false;
             for (PermUser u : USERS.values()) if (!u.tempGroups.isEmpty() || !u.tempNodes.isEmpty()) changed |= u.pruneExpired(now);
-            if (changed) { dirty = true; save(); }
+            // le flag `dirty` (posé aussi ligne ~290 et au JOIN) sert enfin à
+            // quelque chose : ce tick est le SEUL point d'écriture périodique.
+            if (changed) dirty = true;
+            if (dirty) save();   // save() remet dirty à false
         });
 
         registerCommands();
@@ -527,8 +534,7 @@ public final class Perms {
         }
         root.add("users", uArr);
         try {
-            Files.writeString(file(), new GsonBuilder().setPrettyPrinting().create().toJson(root),
-                    StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), GSON.toJson(root));
             dirty = false;
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde permissions impossible", e);

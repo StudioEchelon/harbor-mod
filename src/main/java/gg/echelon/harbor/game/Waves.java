@@ -111,10 +111,9 @@ public final class Waves {
     // blocs (dénivelé total ~50) selon la zone, de façon STATIQUE. Le
     // TERRACING transforme le relief lisse en ÉTAGES : de grandes plaines
     // d'eau à différents niveaux, reliées par des PENTES RAIDES — des chutes
-    // d'eau océaniques que le raft descend en glissade (il est invincible en
-    // chute, cf. RaftEntity). Près des îles, le damp rivage ramène l'eau au
+    // d'eau océaniques. Près des îles, le damp rivage ramène l'eau au
     // niveau vanilla : les côtes restent normales.
-    public static final float HILLS_MAX = 28f;
+    public static final float HILLS_MAX = 12f;
 
     /** Relief ≥ 0 : la mer est PLATE au niveau normal presque partout (~2/3 de
      *  l'océan), et PARFOIS une zone se SOULÈVE — pente d'eau qui grimpe vers
@@ -139,10 +138,19 @@ public final class Waves {
     public static float height(World world, double x, double z) {
         float e = energy(world);
         float h = swell(x, z, seaTime(world), e) + lift(e);
-        // pas de relief marin au hub : la Haute Mer reste une plaine calme
-        if (!world.getRegistryKey().getValue().getPath().equals("hautemer")) {
+        if (hasHills(world)) {
             h += hills(x, z);
         }
         return h;
+    }
+
+    /** Le relief marin est DÉSACTIVÉ au hub (la Haute Mer reste une plaine
+     *  calme) et sur les mondes-radeau privés : le pont du joueur est posé
+     *  quelques blocs au-dessus de l'eau, alors qu'un plateau grimpe jusqu'à
+     *  {@link #HILLS_MAX} — la nappe recouvrirait le raft. Source unique de
+     *  vérité : le rendu GPU (HillsMul) lit cette même méthode. */
+    public static boolean hasHills(World world) {
+        String dim = world.getRegistryKey().getValue().getPath();
+        return !dim.equals("hautemer") && !dim.startsWith("raft/");
     }
 }

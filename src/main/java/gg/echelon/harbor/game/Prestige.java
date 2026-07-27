@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * GRAND DÉPART — le PRESTIGE de la PHASE 5, la vraie raison de « recommencer en
@@ -82,8 +83,6 @@ public final class Prestige {
 
     /** +cargos de départ (empilé dans {@link HullTiers#cargoCapacity}). */
     public static int cargoBonus(UUID id) { return stars(id); }
-    /** +3 % de voile par étoile (empilé dans {@link HullTiers#sailFactor}). */
-    public static double sailMult(UUID id) { return 1.0 + 0.03 * stars(id); }
     /** +5 % de production de ranch par étoile. */
     public static double productionMult(UUID id) { return 1.0 + 0.05 * stars(id); }
     /** +4 % de vente par étoile (empilé dans les ventes). */
@@ -202,7 +201,6 @@ public final class Prestige {
         if (s > 0) {
             pl.sendMessage(Text.translatable("harbor.prestige.bonus",
                     cargoBonus(pl.getUuid()),
-                    String.format("%.0f", (sailMult(pl.getUuid()) - 1) * 100),
                     String.format("%.0f", (productionMult(pl.getUuid()) - 1) * 100),
                     String.format("%.0f", (sellBonus(pl.getUuid()) - 1) * 100)).setStyle(Chat.style(0x9BE8A7)), false);
         }
@@ -223,7 +221,7 @@ public final class Prestige {
         try {
             JsonObject root = new JsonObject();
             for (var e : STARS.entrySet()) if (e.getValue() > 0) root.addProperty(e.getKey().toString(), e.getValue());
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde prestige impossible", e);
         }

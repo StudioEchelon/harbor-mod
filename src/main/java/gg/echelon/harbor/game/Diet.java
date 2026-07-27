@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.UUID;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * LE RÉGIME DU MARIN (3ᵉ jauge de survie, sœur de la Soif et de la Pression).
@@ -174,7 +175,7 @@ public final class Diet {
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
                 (handler, srv) -> RECENT.remove(handler.getPlayer().getUuid()));
 
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("diete", srv -> {
             long time = srv.getOverworld().getTime();
             if (time % 100 != 0) return;   // 1× / 5 s
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
@@ -216,7 +217,7 @@ public final class Diet {
         try {
             JsonObject root = new JsonObject();
             for (var e : VITAMINS.entrySet()) root.addProperty(e.getKey().toString(), e.getValue());
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde régime impossible", e);
         }

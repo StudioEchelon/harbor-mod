@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client.fx;
 
+import gg.echelon.harbor.client.ClientPerf;
 import gg.echelon.harbor.HarborRaftItems;
 import gg.echelon.harbor.entity.SubmarineEntity;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -51,7 +52,7 @@ public final class DivingLampFx {
     public static boolean active() { return glow > 0.02f; }
 
     public static void init() {
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("lamp-tick", client -> {
             float target = wants(client) ? 1f : 0f;
             glow += (target - glow) * SMOOTH;
             if (glow < 0.003f) glow = 0f;

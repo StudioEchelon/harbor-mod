@@ -33,7 +33,7 @@ public class CosmeticsScreen extends Screen {
     private static final int EMPTY_TEXT = 0xFFDCE6FF;    // message « aucun cosmétique »
 
     private CosmeticsDataPayload data;
-    private int tab = 0;   // 0 PLAYER · 1 ARMOR · 2 RAFT · 3 ITEM
+    private int tab = 0;   // 0 PLAYER · 1 ARMOR · 2 ITEM
     private long openedAt;
     private boolean captured;
 
@@ -87,7 +87,6 @@ public class CosmeticsScreen extends Screen {
         String[] tabs = {
                 tr("harbor.ui.cosmetics.tab.player"),
                 tr("harbor.ui.cosmetics.tab.armor"),
-                tr("harbor.ui.cosmetics.tab.raft"),
                 tr("harbor.ui.cosmetics.tab.item"),
         };
         int hoveredTab = HarborUi.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY, CYAN, CYAN_DARK);
@@ -195,8 +194,7 @@ public class CosmeticsScreen extends Screen {
     private static List<Cosmetics.Cosmetic> catalogFor(int tab) {
         Cosmetics.Category cat = switch (tab) {
             case 1 -> Cosmetics.Category.ARMOR;
-            case 2 -> Cosmetics.Category.RAFT;
-            case 3 -> Cosmetics.Category.ITEM;
+            case 2 -> Cosmetics.Category.ITEM;
             default -> Cosmetics.Category.PLAYER;
         };
         List<Cosmetics.Cosmetic> out = new ArrayList<>();

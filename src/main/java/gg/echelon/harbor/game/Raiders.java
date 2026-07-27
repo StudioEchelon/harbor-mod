@@ -27,7 +27,7 @@ public final class Raiders {
     private Raiders() {}
 
     public static void init() {
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("raiders", srv -> {
             if (++clock % PERIOD != 0) return;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 tryRaid(pl);

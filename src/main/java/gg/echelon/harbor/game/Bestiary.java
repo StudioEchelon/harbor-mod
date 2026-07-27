@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * BESTIAIRE — la CAROTTE long terme de la PHASE 5. Chaque {@link Species}
@@ -107,7 +108,8 @@ public final class Bestiary {
         return new int[]{got, total};
     }
 
-    private static boolean regionComplete(UUID id, int region) {
+    /** vrai si toutes les espèces d'une région sont découvertes — accès externe (Achievements). */
+    public static boolean regionComplete(UUID id, int region) {
         int[] p = regionProgress(id, region);
         return p[1] > 0 && p[0] >= p[1];
     }
@@ -168,7 +170,7 @@ public final class Bestiary {
                 o.addProperty("claimed", CLAIMED.getOrDefault(e.getKey(), 0));
                 root.add(e.getKey().toString(), o);
             }
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception e) {
             Harbor.LOGGER.error("Sauvegarde bestiaire impossible", e);
         }

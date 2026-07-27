@@ -11,6 +11,8 @@
     "CameraMixin",
     "ChatScreenMixin",
     "GameMenuScreenMixin",
+    "ConnectScreenMixin",
+    "ScoreboardSidebarMixin",
     "HandledScreenAccessor",
     "InventoryScreenMixin",
     "FontSmoothingMixin",
@@ -38,7 +40,8 @@
     "GunFovMixin",
     "GunCrosshairMixin",
     "GunCameraMixin",
-    "MeleeCameraMixin"
+    "MeleeCameraMixin",
+    "MouseClickMixin"
   ],
   "injectors": {
     "defaultRequire": 1

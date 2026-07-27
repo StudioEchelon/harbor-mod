@@ -124,7 +124,7 @@ public final class WailaHud {
                     data = payload;
                     dataAt = Util.getMeasuringTimeMs();
                 }));
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("waila-hud", (ctx, tick) -> render(ctx));
     }
 
     // ── rendu ─────────────────────────────────────────────────────────

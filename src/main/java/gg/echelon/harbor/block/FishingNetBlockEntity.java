@@ -57,8 +57,11 @@ public class FishingNetBlockEntity extends MachineBlockEntity {
     }
 
     public static void tick(World world, BlockPos pos, BlockState state, FishingNetBlockEntity be) {
-        if (world.isClient || be.catchCount() >= 4) return;
+        // PERF : catchCount() parcourt les slots de sortie ; il était évalué AVANT
+        // le gate « % 20 », donc 19 ticks sur 20 pour rien, sur chaque filet.
+        if (world.isClient) return;
         if (world.getTime() % 20 != 0) return;
+        if (be.catchCount() >= 4) return;
         if (!world.getFluidState(pos.down()).isIn(FluidTags.WATER)) return;
         // ~1 prise / 60-90 s par filet
         if (world.random.nextFloat() > 1f / 75f) return;

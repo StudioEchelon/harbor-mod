@@ -12,6 +12,7 @@
     { "name": "SeaLift", "type": "float", "count": 1, "values": [0.4] },
     { "name": "RaftFlat", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
     { "name": "HillsMul", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "FadeR", "type": "float", "count": 1, "values": [192.0] },
     { "name": "SeaEnergy", "type": "float", "count": 1, "values": [0.3] },
     { "name": "SkyLight", "type": "float", "count": 1, "values": [1.0] },
     { "name": "FogStart", "type": "float", "count": 1, "values": [0.0] },

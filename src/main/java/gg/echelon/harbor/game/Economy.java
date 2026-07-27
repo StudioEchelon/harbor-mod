@@ -73,8 +73,18 @@ public final class Economy {
         return 1;
     }
 
-    private static int pay(ServerPlayerEntity from, String name, int amount) {
+    /**
+     * transfert de CoinZ entre deux soldes. Rendu PUBLIC pour que le
+     * portefeuille {@code /coinz} (écran + payload) réutilise EXACTEMENT cette
+     * logique — vérifications et messages compris — au lieu de la dupliquer.
+     * Renvoie 1 si le transfert a eu lieu, 0 sinon.
+     */
+    public static int pay(ServerPlayerEntity from, String name, int amount) {
         if (from == null) return 0;
+        if (amount <= 0) {   // garde-fou : /pay borne déjà à >= 1, un payload non
+            from.sendMessage(Text.literal("§cMontant invalide."), false);
+            return 0;        // (portefeuille /coinz) pourrait ne pas le faire.
+        }
         UUID to = CoinZ.resolve(name);
         if (to == null || to.equals(from.getUuid())) {
             from.sendMessage(Text.literal("§cDestinataire introuvable."), false);

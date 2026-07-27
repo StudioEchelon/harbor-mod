@@ -9,6 +9,7 @@
 in vec4 vColor;
 in vec3 vWorld;
 in float vDamp;
+in float vFade;
 
 uniform vec4 WavePhases;
 uniform vec4 SeaAmps;
@@ -92,6 +93,9 @@ void main() {
 
     float alpha = clamp(0.60 + 0.28 * fres + 0.30 * foam + spec * 0.4, 0.0, 0.94);
     alpha *= 0.35 + 0.65 * clamp(vDamp * 1.6, 0.0, 1.0);   // fondu au rivage/au bord
+    // extinction TOTALE hors du rayon de fondu (l'ancien cull CPU des cellules
+    // lointaines — sinon les coins du mesh carré resteraient visibles à 35 %)
+    alpha *= clamp(vFade * 8.0, 0.0, 1.0);
 
     // VUE PAR-DESSOUS : quand la caméra est sous la nappe (poche d'air sous une
     // zone d'eau surélevée, chute du raft…), la surface devient un simple voile

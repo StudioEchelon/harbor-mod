@@ -48,7 +48,7 @@ public final class TpRequestHud {
                             line, Math.max(1, payload.seconds()), payload.kind(), System.currentTimeMillis());
                 }));
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        ClientPerf.tick("tp-tick", client -> {
             State s = ACTIVE;
             // hors panneau : on VIDE la file de touches pour ne pas les déclencher plus tard
             if (s == null || client.player == null) {
@@ -65,10 +65,11 @@ public final class TpRequestHud {
             }
         });
 
-        HudRenderCallback.EVENT.register((ctx, tick) -> render(ctx));
+        ClientPerf.hud("tp-hud", (ctx, tick) -> render(ctx));
     }
 
     private static void render(DrawContext ctx) {
+        if (!HudOptions.tpRequest.visible) return;
         State s = ACTIVE;
         if (s == null) return;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -76,6 +77,14 @@ public final class TpRequestHud {
 
         float secs = s.totalSeconds() - (System.currentTimeMillis() - s.receivedMs()) / 1000f;
         if (secs <= 0f) { ACTIVE = null; return; }
+
+        // ── échelle réglable, ancrée en bas-centre (coin du panneau) ──
+        int sw0 = ctx.getScaledWindowWidth(), sh0 = ctx.getScaledWindowHeight();
+        float scale = HudOptions.tpRequest.scale;
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(sw0 / 2f, sh0, 0);
+        ctx.getMatrices().scale(scale, scale, 1f);
+        ctx.getMatrices().translate(-sw0 / 2f, -sh0, 0);
 
         var tr = mc.textRenderer;
         Text hint = Text.translatable("hud.harbor.tpa.hint").setStyle(HarborUi.FONT);
@@ -117,5 +126,7 @@ public final class TpRequestHud {
         ctx.drawText(tr, hint, x + w - 10 - tr.getWidth(hint), y + 20, 0xFF8FD8FF, false);
         ctx.drawText(tr, HarborUi.t((int) Math.ceil(secs) + "s"), x + w - 10 - tr.getWidth(HarborUi.t((int) Math.ceil(secs) + "s")),
                 y + 9, 0xFFB9C6CE, false);
+
+        ctx.getMatrices().pop();
     }
 }

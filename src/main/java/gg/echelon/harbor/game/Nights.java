@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static net.minecraft.server.command.CommandManager.literal;
+import gg.echelon.harbor.util.SafeIO;
 
 /**
  * NUITS VARIABLES : à chaque tombée de nuit, le serveur tire un « grade » de
@@ -200,7 +201,11 @@ public final class Nights {
             if (!world.isChunkLoaded(p.getX() >> 4, p.getZ() >> 4)) continue;
 
             // pêche nocturne : Chance visible (les loots lisent fishingMultiplier)
-            if (world.getTime() % 100 == 0) {
+            // BUG : ambience() n'est appelée que tous les 20 ticks SERVEUR, alors que
+            // world.getTime() est l'horloge DU MONDE (offset arbitraire pour les
+            // dimensions Fantasy créées en cours de partie) → « % 100 == 0 » pouvait
+            // ne JAMAIS tomber juste. Fenêtre de 20 ticks = exactement 1 fois sur 5.
+            if (world.getTime() % 100 < 20) {
                 pl.addStatusEffect(new StatusEffectInstance(
                         StatusEffects.LUCK, 160, ink ? 1 : 0, true, false, true));
             }
@@ -218,7 +223,8 @@ public final class Nights {
             }
 
             // NUIT D'ENCRE : bancs de poissons-lanternes qui remontent (rare, cappé)
-            if (ink && world.getTime() % 200 == 0 && world.random.nextFloat() < 0.30f) {
+            // idem : fenêtre de 20 ticks (ambience tourne 1×/s), pas une égalité exacte
+            if (ink && world.getTime() % 200 < 20 && world.random.nextFloat() < 0.30f) {
                 surfaceLanternSchool(world, pl, seaY);
             }
         }
@@ -264,7 +270,7 @@ public final class Nights {
                 o.addProperty("active", e.getValue().active);
                 root.add(e.getKey().getValue().toString(), o);
             }
-            Files.writeString(file(), root.toString(), StandardCharsets.UTF_8);
+            SafeIO.writeString(file(), root.toString());
         } catch (Exception ignored) { }
     }
 

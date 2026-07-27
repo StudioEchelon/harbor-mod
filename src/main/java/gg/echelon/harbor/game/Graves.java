@@ -3,6 +3,7 @@ package gg.echelon.harbor.game;
 import gg.echelon.harbor.Harbor;
 import gg.echelon.harbor.entity.GraveEntity;
 import gg.echelon.harbor.network.GraveMarkerPayload;
+import gg.echelon.harbor.util.SafeIO;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -100,6 +101,8 @@ public final class Graves {
 
     private static final List<Grave> GRAVES = new ArrayList<>();
     private static MinecraftServer server;
+    /** la liste des tombes a changé depuis le dernier envoi de waypoints (dédup réseau). */
+    private static boolean batchChanged;
 
     private Graves() {}
 
@@ -128,9 +131,11 @@ public final class Graves {
         });
 
         // ── entretien : expiration des barils posés + resync des waypoints ──
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("tombes", srv -> {
             if (GRAVES.isEmpty() || srv.getTicks() % 40 != 0) return;
             long now = System.currentTimeMillis();
+            batching = true;
+            batchDirty = false;
             for (Grave g : new ArrayList<>(GRAVES)) {
                 if (g.floating) continue;   // les tombes flottantes s'auto-gèrent (cf. GraveEntity)
                 ServerWorld w = worldOf(g);
@@ -144,10 +149,22 @@ public final class Graves {
                     dropLoot(w, g); removeAndResend(g);
                 }
             }
+            batching = false;
+            if (batchDirty) { save(); batchDirty = false; }
+
             // les waypoints suivent la dérive des tombes flottantes ET des épaves
-            // de cargo publiques (visibles par tous les marins proches)
+            // de cargo publiques (visibles par tous les marins proches).
+            // PERF : les tombes POSÉES ne bougent pas — inutile de resynchroniser
+            // 2×/s. On ne réémet que si au moins une tombe dérive (flottante) ou
+            // si la liste a changé depuis le dernier envoi.
             boolean hasPublic = false;
-            for (Grave g : GRAVES) if (g.pub) { hasPublic = true; break; }
+            boolean hasFloating = false;
+            for (Grave g : GRAVES) {
+                if (g.pub) hasPublic = true;
+                if (g.floating) hasFloating = true;
+            }
+            if (!hasFloating && !batchChanged && srv.getTicks() % 200 != 0) return;
+            batchChanged = false;
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 if (hasPublic || countFor(pl.getUuid()) > 0) sendMarkers(pl);
             }
@@ -251,7 +268,7 @@ public final class Graves {
             }
         }
 
-        GRAVES.add(g);
+        GRAVES.add(g); batchChanged = true;
         save();
 
         world.playSound(null, BlockPos.ofFloored(g.x, g.y, g.z),
@@ -290,7 +307,7 @@ public final class Graves {
             world.spawnEntity(e);
             g.entityId = e.getId();
         }
-        GRAVES.add(g);
+        GRAVES.add(g); batchChanged = true;
         save();
 
         world.playSound(null, BlockPos.ofFloored(x, sy, z),
@@ -328,7 +345,7 @@ public final class Graves {
         }
         // (l'entité flottante s'auto-détruit dès qu'elle voit que sa tombe a disparu)
 
-        GRAVES.remove(g);
+        GRAVES.remove(g); batchChanged = true;
         save();
         sendMarkers(pl);
         pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP,
@@ -383,9 +400,19 @@ public final class Graves {
         if (g.xp > 0) ExperienceOrbEntity.spawn(w, new Vec3d(g.x, g.y + 0.3, g.z), g.xp);
     }
 
+    /** vrai pendant la passe d'entretien : les save() sont coalescés en un seul. */
+    private static boolean batching;
+    /** au moins un removeAndResend() a eu lieu pendant la passe courante. */
+    private static boolean batchDirty;
+
     private static void removeAndResend(Grave g) {
-        GRAVES.remove(g);
-        save();
+        GRAVES.remove(g); batchChanged = true;
+        // PERF : save() ré-encode TOUS les ItemStacks de TOUTES les tombes puis
+        // gzip le tout — le save() le plus cher du mod. Appelé en boucle depuis le
+        // tick d'entretien, il faisait K écritures pour K tombes expirées dans le
+        // même tick. En mode batch, on écrit UNE fois en fin de passe.
+        if (batching) batchDirty = true;
+        else save();
         if (server != null) {
             ServerPlayerEntity owner = server.getPlayerManager().getPlayer(g.owner);
             if (owner != null) sendMarkers(owner);
@@ -437,7 +464,7 @@ public final class Graves {
         NbtCompound root = new NbtCompound();
         root.put("graves", list);
         try {
-            NbtIo.writeCompressed(root, file());
+            SafeIO.write(file(), out -> NbtIo.writeCompressed(root, out));
         } catch (Exception ex) {
             Harbor.LOGGER.error("Sauvegarde des tombes impossible", ex);
         }
@@ -469,7 +496,7 @@ public final class Graves {
                 for (int j = 0; j < items.size(); j++) {
                     ItemStack.fromNbt(lookup, items.getCompound(j)).ifPresent(g.items::add);
                 }
-                GRAVES.add(g);
+                GRAVES.add(g); batchChanged = true;
             }
         } catch (Exception ex) {
             Harbor.LOGGER.error("Chargement des tombes impossible", ex);

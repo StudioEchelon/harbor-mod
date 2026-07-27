@@ -85,7 +85,7 @@ public final class Islands {
             if (Math.abs(center.getX()) < 96 && Math.abs(center.getZ()) < 96) return;
             if (QUEUE.size() < QUEUE_CAP) QUEUE.add(new Pending(world, center));
         });
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("iles", srv -> {
             // ne démarre une nouvelle île que si le constructeur budgété respire
             if (!QUEUE.isEmpty() && BUILDING.size() < MAX_BUILDING) {
                 Pending p = QUEUE.poll();
@@ -370,7 +370,12 @@ public final class Islands {
         if (surf == -9999) return;
         Random rnd = Random.create(c.asLong());
         BlockPos[] chest = new BlockPos[1];
-        Map<BlockPos, BlockState> p = plan(world, c, surf, rnd, chest);
+        // ~4 000-10 000 entrées de LinkedHashMap construites sur UN tick : c'est le
+        // sous-bloc le plus lourd du système « iles », mesuré à part.
+        @SuppressWarnings("unchecked")
+        Map<BlockPos, BlockState>[] box = new Map[1];
+        Perf.time("iles-plan", () -> box[0] = plan(world, c, surf, rnd, chest));
+        Map<BlockPos, BlockState> p = box[0];
         Build b = new Build();
         b.world = world;
         b.blocks = new ArrayList<>(p.entrySet());   // ordre du plan (bas→haut par colonne)

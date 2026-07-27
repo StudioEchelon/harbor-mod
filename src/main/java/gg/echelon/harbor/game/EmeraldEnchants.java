@@ -47,17 +47,19 @@ public final class EmeraldEnchants {
     public static final RegistryKey<Enchantment> POIGNE_KRAKEN = key("poigne_kraken");
     public static final RegistryKey<Enchantment> ECLAT_CORALLIEN = key("eclat_corallien");
     public static final RegistryKey<Enchantment> CHAROGNARD = key("charognard");
-    public static final RegistryKey<Enchantment> VENT_ARRIERE = key("vent_arriere");
+    // « Vent arrière » (vent_arriere) RETIRÉ : son seul effet était d'accélérer
+    // le raft-entité, supprimé avec tout le système de navigation. Un enchant
+    // sans effet est pire qu'absent — définition data-driven et libellés retirés.
     public static final RegistryKey<Enchantment> PEAU_MEDUSE = key("peau_meduse");
     public static final RegistryKey<Enchantment> SANG_FROID = key("sang_froid");
     public static final RegistryKey<Enchantment> SIRENE = key("sirene");
     public static final RegistryKey<Enchantment> TRESORIER = key("tresorier");
     public static final RegistryKey<Enchantment> SECOND_SOUFFLE = key("second_souffle");
 
-    /** les 15, pour le tirage aléatoire du livre. */
+    /** les 14, pour le tirage aléatoire du livre. */
     public static final List<RegistryKey<Enchantment>> ALL = List.of(
             PIED_MARIN, SOUFFLE_ABYSSE, HARPON, NAGE_REQUIN, MAIN_PECHEUR,
-            ECUME, POIGNE_KRAKEN, ECLAT_CORALLIEN, CHAROGNARD, VENT_ARRIERE,
+            ECUME, POIGNE_KRAKEN, ECLAT_CORALLIEN, CHAROGNARD,
             PEAU_MEDUSE, SANG_FROID, SIRENE, TRESORIER, SECOND_SOUFFLE);
 
     /** objets mis de côté à la mort (Poigne du kraken), rendus au respawn. */
@@ -98,11 +100,6 @@ public final class EmeraldEnchants {
         return equipLevel(pl, SANG_FROID) * 20;   // +20 m par niveau
     }
 
-    /** Vent arrière : multiplicateur de vitesse du raft si le pilote le porte. */
-    public static double tailwindFactor(ServerPlayerEntity pilot) {
-        return pilot != null && equipLevel(pilot, VENT_ARRIERE) > 0 ? 1.35 : 1.0;
-    }
-
     /** Trésorier : multiplicateur de vente au marché. */
     public static float treasurerBonus(ServerPlayerEntity pl) {
         return 1f + 0.10f * equipLevel(pl, TRESORIER);
@@ -111,7 +108,7 @@ public final class EmeraldEnchants {
     // ── init ──────────────────────────────────────────────────────────
 
     public static void init() {
-        ServerTickEvents.END_SERVER_TICK.register(srv -> {
+        Perf.tick("ench-emeraude", srv -> {
             for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
                 tickPlayer(pl);
             }
@@ -218,11 +215,14 @@ public final class EmeraldEnchants {
         if (!(pl.getWorld() instanceof ServerWorld world) || pl.isSpectator()) return;
         long t = world.getTime();
 
-        // Écume : marche brièvement sur l'eau en sprint (chaque tick, léger)
-        if (pl.isSprinting() && !pl.isSubmergedInWater() && equipLevel(pl, ECUME) > 0) {
+        // Écume : marche brièvement sur l'eau en sprint (chaque tick, léger).
+        // PERF : tests de fluide (lecture de bloc, quasi gratuits) AVANT
+        // equipLevel (résolution registre + scan des 6 slots d'équipement).
+        if (pl.isSprinting() && !pl.isSubmergedInWater()) {
             var feet = pl.getBlockPos();
             if (world.getFluidState(feet).isIn(net.minecraft.registry.tag.FluidTags.WATER)
-                    && world.getFluidState(feet.up()).isEmpty()) {
+                    && world.getFluidState(feet.up()).isEmpty()
+                    && equipLevel(pl, ECUME) > 0) {
                 Vec3d v = pl.getVelocity();
                 pl.setVelocity(v.x, Math.max(v.y, 0.08), v.z);
                 pl.fallDistance = 0;

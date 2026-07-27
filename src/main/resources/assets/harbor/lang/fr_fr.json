@@ -1993,5 +1993,20 @@
   "block.harbor.growth_totem": "Totem de croissance",
   "block.harbor.scarecrow": "Épouvantail",
   "entity.harbor.crow": "Corbeau",
-  "entity.harbor.tractor": "Tracteur"
+  "entity.harbor.tractor": "Tracteur",
+  "entity.harbor.corsair_drowned": "Noyé corsaire",
+  "entity.harbor.crew_skeleton": "Squelette d'équipage",
+  "entity.harbor.cannoneer_skeleton": "Squelette canonnier",
+  "entity.harbor.reef_witch": "Sorcière des récifs",
+  "entity.harbor.ice_walker": "Marcheur de glace",
+  "entity.harbor.allied_skeleton": "Squelette allié",
+  "entity.harbor.skeleton_king": "Roi Squelette",
+  "entity.harbor.zombie_king": "Roi Zombie",
+  "entity.harbor.drowned_admiral": "Amiral Noyé",
+  "entity.harbor.undead_cannonball": "Boulet de canonnier",
+  "item.harbor.necromancer_lantern": "Lanterne de nécromancien",
+  "item.harbor.ritual_bone": "Os rituel maudit",
+  "item.harbor.skeleton_king_crown": "Couronne du Roi Squelette",
+  "item.harbor.zombie_king_crown": "Couronne du Roi Zombie",
+  "item.harbor.admiral_tricorne": "Bicorne de l'Amiral"
 }

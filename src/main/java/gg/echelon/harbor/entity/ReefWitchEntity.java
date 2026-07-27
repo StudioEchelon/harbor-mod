@@ -58,6 +58,9 @@ public class ReefWitchEntity extends HostileEntity {
     public ReefWitchEntity(EntityType<? extends HostileEntity> type, World world) {
         super(type, world);
         this.experiencePoints = 14;
+        // cf. SeaArcherEntity : navigation amphibie + contrôle de nage assorti,
+        // sinon elle path dans l'eau et coule au lieu de fuir.
+        this.moveControl = new net.minecraft.entity.ai.control.AquaticMoveControl(this, 85, 10, 0.12f, 0.6f, true);
         this.setPathfindingPenalty(net.minecraft.entity.ai.pathing.PathNodeType.WATER, 0.0f);
     }
 

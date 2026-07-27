@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["GBG", "BLB", "GSG"],
+ "key": {
+  "G": {"item": "minecraft:gold_ingot"},
+  "B": {"item": "minecraft:bone_block"},
+  "L": {"item": "minecraft:soul_lantern"},
+  "S": {"item": "minecraft:soul_sand"}
+ },
+ "result": {"id": "harbor:necromancer_lantern"}
+}

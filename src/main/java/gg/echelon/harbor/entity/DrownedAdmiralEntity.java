@@ -48,6 +48,10 @@ public class DrownedAdmiralEntity extends UndeadBossEntity {
     public DrownedAdmiralEntity(EntityType<? extends HostileEntity> type, World world) {
         super(type, world);
         this.experiencePoints = 160;
+        // cf. SeaArcherEntity : la navigation amphibie EXIGE un contrôle de nage
+        // assorti, sans quoi l'amiral coule au fond dès qu'il quitte la surface.
+        this.moveControl = new net.minecraft.entity.ai.control.AquaticMoveControl(this, 85, 10, 0.14f, 0.7f, true);
+        this.setPathfindingPenalty(net.minecraft.entity.ai.pathing.PathNodeType.WATER, 0.0f);
         if (!world.isClient) {
             ItemStack trident = new ItemStack(Items.TRIDENT);
             trident.set(net.minecraft.component.DataComponentTypes.CUSTOM_NAME,

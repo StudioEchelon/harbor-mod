@@ -34,6 +34,8 @@ public class SawmillRenderer implements BlockEntityRenderer<SawmillBlockEntity> 
     private static final float AXIS_Y = 0.72f;
     private static final int TEETH = 12;
 
+    /** la jante de la lame dépasse d'un poil au-dessus du cube du bloc. */
+    @Override public boolean rendersOutsideBoundingBox(SawmillBlockEntity be) { return true; }
     @Override public int getRenderDistance() { return 48; }
 
     @Override

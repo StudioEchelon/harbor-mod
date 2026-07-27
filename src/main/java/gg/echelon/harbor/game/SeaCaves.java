@@ -227,36 +227,35 @@ public final class SeaCaves {
             px = ex; pz = ez; py = ny;
             // une salle un segment sur deux (la dernière est toujours une salle)
             if (s % 2 == 1 || s == segments - 1) {
-                chambers.add(new int[]{(int) Math.round(px), py, (int) Math.round(pz), 3 + rnd.nextInt(2)});
+                chambers.add(new int[]{(int) Math.round(px), py, (int) Math.round(pz), 3 + rnd.nextInt(2), 0});
             }
         }
 
         // ── 2. salles + POCHES D'AIR ────────────────────────────────────
-        // Une poche d'air = une salle dont la voûte monte AU-DESSUS de la nappe
-        // (WATER_TOP) : l'eau posée est une source, elle ne remonte jamais, donc
-        // l'air y reste piégé. Interdite près de la cheminée d'entrée (sinon
-        // l'eau de la cheminée communiquerait latéralement avec la poche).
+        // Une poche d'air = une salle prolongée par une cheminée dont la voûte
+        // monte AU-DESSUS de la nappe (WATER_TOP). L'eau posée est une SOURCE :
+        // elle ne remonte jamais, l'air reste donc piégé sous la roche. Interdite
+        // près du puits d'entrée (l'eau du puits communiquerait latéralement).
         int pockets = 0;
         for (int[] ch : chambers) {
             boolean pocket = pockets < 2
                     && Math.hypot(ch[0] - c.getX(), ch[2] - c.getZ()) > 12
                     && rnd.nextFloat() < 0.75f;
-            if (pocket) {
-                pockets++;
-                dome(carved, ch[0], ch[2], ch[1], ch[3]);
-            } else {
-                blob(carved, ch[0], ch[1], ch[2], ch[3]);
-            }
-            ch[3] = pocket ? -ch[3] : ch[3];        // rayon négatif = poche d'air (marqueur)
+            if (pocket) { pockets++; ch[4] = 1; dome(carved, c, ch[0], ch[1], ch[2], ch[3]); }
+            else blob(carved, c, ch[0], ch[1], ch[2], ch[3]);
         }
-        // garantie : au moins UNE poche d'air par réseau (sinon la dernière salle)
+        // GARANTIE : tout réseau possède au moins une poche d'air (sans elle, la
+        // plongée reste une course d'apnée sans répit — et le coffre au sec
+        // n'existerait pas). On déporte la dernière salle assez loin du puits.
         if (pockets == 0 && !chambers.isEmpty()) {
             int[] ch = chambers.get(chambers.size() - 1);
-            int cx = c.getX() + (Math.abs(ch[0] - c.getX()) < 13 ? 13 : 0);
-            ch[0] = Math.abs(ch[0] - c.getX()) < 13 ? cx : ch[0];
-            dome(carved, ch[0], ch[2], ch[1], Math.abs(ch[3]));
-            tube(carved, c, ch[0], ch[1], ch[2], px, py, pz, 1.6);
-            ch[3] = -Math.abs(ch[3]);
+            double a = rnd.nextFloat() * Math.PI * 2;
+            ch[0] = c.getX() + (int) Math.round(Math.cos(a) * 15);
+            ch[2] = c.getZ() + (int) Math.round(Math.sin(a) * 15);
+            ch[1] = clamp(ch[1], DIG_FLOOR + 2, WATER_TOP - 1);
+            ch[4] = 1;
+            tube(carved, c, px, py, pz, ch[0], ch[1], ch[2], 1.7);
+            dome(carved, c, ch[0], ch[1], ch[2], ch[3]);
         }
 
         // ── 3. matérialisation : eau sous la nappe, air au-dessus ───────
@@ -291,8 +290,8 @@ public final class SeaCaves {
 
         // ── 5. géodes d'améthyste + butin dans les salles ───────────────
         for (int[] ch : chambers) {
-            boolean pocket = ch[3] < 0;
-            int r = Math.abs(ch[3]);
+            boolean pocket = ch[4] == 1;
+            int r = ch[3];
             geode(out, carved, rnd, ch[0], ch[1], ch[2], r);
             if (pocket) {
                 // îlot de pierre au ras de l'eau + coffre AU SEC dans la poche
@@ -374,24 +373,28 @@ public final class SeaCaves {
     }
 
     /** salle NOYÉE (sphère aplatie), entièrement sous la nappe. */
-    private static void blob(Set<Long> carved, int x, int y, int z, int r) {
-        sphere(carved, null, x, y, z, r, WATER_TOP);
+    private static void blob(Set<Long> carved, BlockPos c, int x, int y, int z, int r) {
+        sphere(carved, c, x, y, z, r, WATER_TOP);
     }
 
     /**
-     * POCHE D'AIR : la salle est creusée jusqu'à {@link #AIR_TOP}, sa voûte
-     * rétrécissant à chaque niveau — les cellules au-dessus de {@link #WATER_TOP}
-     * deviendront de l'air, latéralement enfermées dans la roche intacte.
+     * POCHE D'AIR : salle noyée + cheminée verticale + coupole qui se referme
+     * de {@link #WATER_TOP} à {@link #AIR_TOP}. Au-dessus, y=338 reste de la
+     * pierre intacte : c'est le TOIT de la poche (on ne creuse jamais le
+     * gravier, il tomberait). Latéralement, la coupole est enfermée dans la
+     * roche vierge — l'air ne peut donc pas fuir et l'eau ne peut pas entrer.
      */
-    private static void dome(Set<Long> carved, int x, int z, int y, int r) {
-        int base = Math.max(DIG_FLOOR, WATER_TOP - r);
-        for (int yy = base; yy <= AIR_TOP; yy++) {
-            // rayon plein jusqu'à la nappe, puis coupole qui se referme
-            double rr = yy <= WATER_TOP ? r : r - (yy - WATER_TOP) * 0.8;
-            if (rr < 1) continue;
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
+    private static void dome(Set<Long> carved, BlockPos c, int x, int y, int z, int r) {
+        sphere(carved, c, x, y, z, r, WATER_TOP);                       // salle noyée
+        tube(carved, c, x, y, z, x, WATER_TOP, z, 1.7);                 // cheminée d'accès
+        for (int yy = WATER_TOP; yy <= AIR_TOP; yy++) {
+            double rr = yy == WATER_TOP ? r : r - (yy - WATER_TOP) * 0.9;
+            if (rr < 1.0) rr = 1.0;
+            int ri = (int) Math.ceil(rr);
+            for (int dx = -ri; dx <= ri; dx++) {
+                for (int dz = -ri; dz <= ri; dz++) {
                     if (dx * dx + dz * dz > rr * rr) continue;
+                    if (Math.abs(x + dx - c.getX()) > MAX_R || Math.abs(z + dz - c.getZ()) > MAX_R) continue;
                     carved.add(BlockPos.asLong(x + dx, yy, z + dz));
                 }
             }

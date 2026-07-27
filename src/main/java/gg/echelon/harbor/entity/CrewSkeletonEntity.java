@@ -33,6 +33,9 @@ public class CrewSkeletonEntity extends SkeletonEntity {
     public CrewSkeletonEntity(EntityType<? extends SkeletonEntity> type, World world) {
         super(type, world);
         this.experiencePoints = 7;
+        // même attelage que SeaArcherEntity : navigation amphibie SANS contrôle
+        // de nage assorti = un mob qui path dans l'eau puis coule au fond.
+        this.moveControl = new net.minecraft.entity.ai.control.AquaticMoveControl(this, 85, 10, 0.12f, 0.6f, true);
         this.setPathfindingPenalty(net.minecraft.entity.ai.pathing.PathNodeType.WATER, 0.0f);
         if (!world.isClient) {
             ItemStack bow = new ItemStack(Items.BOW);

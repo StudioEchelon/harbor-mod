@@ -319,6 +319,7 @@ public class HarborClient implements ClientModInitializer {
                             else if (payload.open()) context.client().setScreen(new BattlePassScreen(payload));
                         }));
         gg.echelon.harbor.client.render.HarborArmorRender.init();   // silhouettes 3D des sets d'armure
+        gg.echelon.harbor.client.render.HarborUndeadRenderers.init();   // morts-vivants marins + 3 mini-boss
         HarborChestsClient.init();   // écran des coffres progressifs
         HarborMachinesClient.init();  // écran générique des machines (grill, tamis, creuset…)
         HarborRanchClient.init();     // BER du vivier (créatures qui nagent, sans entité) — Phase 1 ranch

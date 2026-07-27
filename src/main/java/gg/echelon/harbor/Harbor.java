@@ -269,6 +269,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Coconuts.init();     // noix de coco dans les palmes
         gg.echelon.harbor.game.Islands.init();
         gg.echelon.harbor.game.RaftIslands.init();   // îles + villages flottants des mondes-radeau
+        gg.echelon.harbor.game.SeaCaves.init();      // grottes aquatiques creusées dans le plancher océanique
+        gg.echelon.harbor.game.OrePebbles.init();    // cailloux à minerais semés sur l'eau (pierre du early-game)
         gg.echelon.harbor.game.OceanStructures.init();
         gg.echelon.harbor.game.Perf.init();
         gg.echelon.harbor.game.Clans.init();

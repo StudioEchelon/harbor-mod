@@ -1994,5 +1994,20 @@
   "block.harbor.growth_totem": "Growth Totem",
   "block.harbor.scarecrow": "Scarecrow",
   "entity.harbor.crow": "Crow",
-  "entity.harbor.tractor": "Tractor"
+  "entity.harbor.tractor": "Tractor",
+  "entity.harbor.corsair_drowned": "Corsair Drowned",
+  "entity.harbor.crew_skeleton": "Crew Skeleton",
+  "entity.harbor.cannoneer_skeleton": "Cannoneer Skeleton",
+  "entity.harbor.reef_witch": "Reef Witch",
+  "entity.harbor.ice_walker": "Ice Walker",
+  "entity.harbor.allied_skeleton": "Allied Skeleton",
+  "entity.harbor.skeleton_king": "Skeleton King",
+  "entity.harbor.zombie_king": "Zombie King",
+  "entity.harbor.drowned_admiral": "Drowned Admiral",
+  "entity.harbor.undead_cannonball": "Cannoneer Ball",
+  "item.harbor.necromancer_lantern": "Necromancer's Lantern",
+  "item.harbor.ritual_bone": "Cursed Ritual Bone",
+  "item.harbor.skeleton_king_crown": "Skeleton King's Crown",
+  "item.harbor.zombie_king_crown": "Zombie King's Crown",
+  "item.harbor.admiral_tricorne": "Admiral's Bicorne"
 }

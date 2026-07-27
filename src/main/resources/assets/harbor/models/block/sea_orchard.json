@@ -1,6 +1,6 @@
-{"textures": {"particle": "minecraft:block/oak_planks",
-              "side": "minecraft:block/oak_planks", "soil": "minecraft:block/rooted_dirt",
-              "log": "minecraft:block/oak_log", "leaf": "minecraft:block/azalea_leaves"},
+{"textures": {"particle": "harbor:block/sea_orchard_side",
+              "side": "harbor:block/sea_orchard_side", "soil": "harbor:block/sea_orchard_soil",
+              "log": "harbor:block/sea_orchard_log", "leaf": "harbor:block/sea_orchard_leaf"},
  "elements": [
   {"from": [0, 0, 0], "to": [16, 6, 16],
    "faces": {"north": {"texture": "#side"}, "south": {"texture": "#side"}, "east": {"texture": "#side"},

@@ -753,6 +753,11 @@ public class HarborClient implements ClientModInitializer {
                 gg.echelon.harbor.Harbor.COCONUT_PROJECTILE,
                 ctx -> new net.minecraft.client.render.entity.FlyingItemEntityRenderer<>(ctx));
 
+        // trait élémentaire zircon (arc/bâton) : icône item en vol — PLACEHOLDER, pas de beam dédié
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.ZIRCON_BOLT,
+                ctx -> new net.minecraft.client.render.entity.FlyingItemEntityRenderer<>(ctx));
+
         // crochet lancé : rendu item qui TOURNOIE en vol (rotation X continue),
         // puis se stabilise une fois planté / au retour
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(

@@ -1,6 +1,6 @@
-{"textures": {"particle": "minecraft:block/spruce_planks",
-              "side": "minecraft:block/spruce_planks", "sand": "minecraft:block/sand",
-              "cane": "minecraft:block/bamboo_stalk"},
+{"textures": {"particle": "harbor:block/sea_cane_bed_side",
+              "side": "harbor:block/sea_cane_bed_side", "sand": "harbor:block/sea_cane_bed_sand",
+              "cane": "harbor:block/sea_cane_bed_cane"},
  "elements": [
   {"from": [0, 0, 0], "to": [16, 6, 16],
    "faces": {"north": {"texture": "#side"}, "south": {"texture": "#side"}, "east": {"texture": "#side"},

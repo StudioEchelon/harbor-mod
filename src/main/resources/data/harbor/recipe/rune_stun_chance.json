@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "misc",
+ "ingredients": [
+  {"item": "harbor:zircon_ingot"},
+  {"item": "harbor:zircon_ingot"},
+  {"item": "harbor:zircon_ingot"},
+  {"item": "harbor:rhodonite"},
+  {"item": "harbor:plort_abyss_pearl"}
+ ],
+ "result": {"id": "harbor:rune_stun_chance", "count": 1}
+}

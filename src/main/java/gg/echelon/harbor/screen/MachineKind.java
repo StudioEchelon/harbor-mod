@@ -69,7 +69,29 @@ public enum MachineKind {
      *  l'ordinal, ne JAMAIS réordonner. */
     VIVIER("vivier", 1, 4,
             s -> gg.echelon.harbor.game.Species.isAnyFeed(s.getItem()),
-            new String[]{"minecraft:kelp", "harbor:dried_seaweed", "harbor:raw_lanternfish"});
+            new String[]{"minecraft:kelp", "harbor:dried_seaweed", "harbor:raw_lanternfish"}),
+
+    /** ALAMBIC — slot 0 : bouteille d'eau, slot 1 : ingrédient, slot 2 :
+     *  CARBURANT (poudre de blaze) ; sortie : potion Harbor. Appended À LA
+     *  FIN comme VIVIER : ne JAMAIS réordonner. */
+    ALEMBIC("alembic", 3, 1,
+            s -> isWaterBottle(s) || gg.echelon.harbor.block.AlembicBlockEntity.isIngredient(s)
+                    || s.isOf(Items.BLAZE_POWDER),
+            new String[]{"minecraft:potion", "harbor:echelonium", "minecraft:blaze_powder"}),
+
+    /** TABLE DE RUNES — slot 0 = équipement, slot 1 = rune. Appended À LA FIN
+     *  (même remarque que VIVIER/ALEMBIC : ne jamais réordonner). */
+    RUNE_TABLE("rune_table", 2, 0,
+            s -> gg.echelon.harbor.game.Runes.isRuneable(s)
+                    || s.getItem() instanceof gg.echelon.harbor.item.RuneItem,
+            new String[]{});
+
+    /** une bouteille d'EAU (pas n'importe quelle potion) : seule base de brassage. */
+    public static boolean isWaterBottle(ItemStack s) {
+        if (!s.isOf(Items.POTION)) return false;
+        var pc = s.get(net.minecraft.component.DataComponentTypes.POTION_CONTENTS);
+        return pc != null && pc.matches(net.minecraft.potion.Potions.WATER);
+    }
 
     public static final PacketCodec<RegistryByteBuf, MachineKind> PACKET_CODEC =
             PacketCodecs.VAR_INT.xmap(i -> values()[i], MachineKind::ordinal).cast();
@@ -109,13 +131,20 @@ public enum MachineKind {
             boolean bucket = stack.isOf(Items.BUCKET);
             return index == 1 ? bucket : accepts(stack) && !bucket;
         }
+        if (this == ALEMBIC) {
+            if (index == 0) return isWaterBottle(stack);
+            if (index == 1) return gg.echelon.harbor.block.AlembicBlockEntity.isIngredient(stack);
+            return stack.isOf(Items.BLAZE_POWDER);   // slot 2 : carburant
+        }
         if (index == fuelSlot()) return isFuel(stack);
         return accepts(stack);
     }
 
     /** index du slot carburant (façon Raft : planches sous la machine), -1 sinon. */
     public int fuelSlot() {
-        return this == GRILL || this == PURIFIER ? 1 : -1;
+        if (this == GRILL || this == PURIFIER) return 1;
+        if (this == ALEMBIC) return 2;
+        return -1;
     }
 
     /** carburant « Raft » : planches (1 unité) ou charbon (×4). */

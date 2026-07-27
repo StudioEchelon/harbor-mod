@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "pattern": ["ASA", "SES", "SSS"],
+ "key": {
+  "A": {"item": "minecraft:amethyst_shard"},
+  "S": {"item": "minecraft:smooth_stone"},
+  "E": {"item": "harbor:echelonium"}
+ },
+ "result": {"id": "harbor:rune_table", "count": 1}
+}

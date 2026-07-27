@@ -71,7 +71,9 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
                 if (item != net.minecraft.item.Items.AIR) hints.add(new ItemStack(item));
             }
             help = Text.translatable(kind.helpKey()).setStyle(HarborUi.FONT);
-            if (kind.fuelSlot() >= 0) {
+            if (kind == MachineKind.ALEMBIC) {
+                fuelHints.add(new ItemStack(net.minecraft.item.Items.BLAZE_POWDER));
+            } else if (kind.fuelSlot() >= 0) {
                 fuelHints.add(new ItemStack(net.minecraft.item.Items.OAK_PLANKS));
                 fuelHints.add(new ItemStack(net.minecraft.item.Items.COAL));
             }

@@ -181,6 +181,15 @@ public class Harbor implements ModInitializer {
                             net.minecraft.entity.SpawnGroup.MISC).dimensions(0.25f, 0.25f)
                             .maxTrackingRange(4).trackingTickInterval(10).build());
 
+    /** trait élémentaire zircon (arc + bâton) : feu/glace/magie, thème lu par NBT à l'impact. */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.ZirconBoltEntity> ZIRCON_BOLT =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "zircon_bolt"),
+                    net.minecraft.entity.EntityType.Builder.<gg.echelon.harbor.entity.ZirconBoltEntity>create(
+                            gg.echelon.harbor.entity.ZirconBoltEntity::new,
+                            net.minecraft.entity.SpawnGroup.MISC).dimensions(0.25f, 0.25f)
+                            .maxTrackingRange(8).trackingTickInterval(5).build());
+
     public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.MineEntity> MINE =
             net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
                     net.minecraft.util.Identifier.of("harbor", "mine"),
@@ -321,8 +330,12 @@ public class Harbor implements ModInitializer {
         // ── LA FOURNÉE : armes en zircon (combat vanilla 1.9), fusil à filet,
         //    jeton de laboratoire, écloserie — AVANT Crates (jeton dans la table)
         gg.echelon.harbor.game.ZirconWeapons.init();   // épée / longue / dague / katana zircon
+        gg.echelon.harbor.game.ZirconElement.init();    // bascule de thème feu/glace/magie (sneak+clic)
+        gg.echelon.harbor.game.ZirconGear.init();       // outils/hache/arc/bâton zircon thémés
+        gg.echelon.harbor.game.ZirconAura.init();       // aura d'armure zircon selon le thème porté
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+        HarborAlembic.init();                            // potions Harbor + alambic en sphène
         HarborAquaFarms.init();                         // verger flottant + bac à canne + parc à algues
         HarborCrane.init();                             // grue de récupération (débris passifs)
 
@@ -335,6 +348,7 @@ public class Harbor implements ModInitializer {
         HarborSpikes.init();   // spikes minerais (dégâts croissants)
         HarborHub.init();      // boussole hub verrouillée slot 9 → écran de raccourcis
         HarborMachines.init();  // écran générique des machines à clic droit (grill, tamis, creuset…)
+        gg.echelon.harbor.HarborRunes.init();   // table de runes + 20 runes (après HarborMachines : réutilise le screen handler générique)
         gg.echelon.harbor.game.Market.init();   // après les items (catalogue)
         gg.echelon.harbor.game.Crates.init();   // crates à clé (roulette)
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(

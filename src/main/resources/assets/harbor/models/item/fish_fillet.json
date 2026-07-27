@@ -1,6 +1,6 @@
 {
  "parent": "minecraft:item/generated",
  "textures": {
-  "layer0": "minecraft:item/cooked_cod"
+  "layer0": "harbor:item/fish_fillet"
  }
 }

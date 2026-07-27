@@ -1,0 +1,10 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "misc",
+ "ingredients": [
+  {"item": "harbor:zircon_ingot"},
+  {"item": "harbor:zircon_ingot"},
+  {"item": "harbor:sphene"}
+ ],
+ "result": {"id": "harbor:rune_regen", "count": 2}
+}

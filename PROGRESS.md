@@ -41,3 +41,27 @@ Validation visuelle en jeu par le patron (client lancé) : métiers, BP, armemen
 - Reste : `game/SeaEvents.java` (hors périmètre) ne connaît pas les 2 nouveaux requins pour son propre cap
   (spawnShark ~L430, tick ambiant ~L404-417) — cap asymétrique à raccorder plus tard. Pas d'item "dent de
   requin taureau" ni d'entrées Shop créées (Shop.java hors périmètre).
+
+---
+
+## CHANTIER PARALLÈLE : potions Harbor + alambic en sphène — terminé côté code
+- NEUF : `game/HarborStatusEffects.java` (4 effets : sea_legs, deep_eye, shark_blood, dead_calm),
+  `game/HarborPotions.java` (7 Potion : 3 paliers renforcés + 4 nouveaux effets),
+  `block/AlembicBlock.java` + `AlembicBlockEntity.java` (machine MachineBlockEntity, ×4 plus rapide
+  que le chaudron vanilla, fuel = poudre de blaze, recettes EXCLUSIVES — jamais publiées au
+  brewing registry vanilla), `HarborAlembic.java` (registre bloc/item/BE + init effets/potions).
+- Modifs minimales fichiers partagés : `Harbor.java` (1 ligne `HarborAlembic.init()`),
+  `screen/MachineKind.java` (entrée ALEMBIC + `isWaterBottle()`, ajoutée APRÈS l'entrée RUNE_TABLE
+  d'un autre agent parallèle — pas de conflit), `client/HarborMachineScreen.java` (ghost fuel =
+  blaze powder pour ALEMBIC), lang fr/en (clés machine+effets+potions).
+- JSON neufs : blockstate/model bloc+item/loot table/recette crafting pour `harbor:alembic`.
+- **Substitution assumée** : "spinelle" du brief n'existe pas dans le repo (5 gemmes réelles :
+  larimar/rhodonite/malachite/amber/sphene) → alambic crafté et un ingrédient de potion utilisent
+  `harbor:sphene` à la place.
+- Build : mes fichiers compilent SANS erreur (vérifié : aucune ligne d'erreur ne cite Alembic/
+  HarborPotions/HarborStatusEffects/MachineKind/HarborMachineScreen). Le build global échoue
+  actuellement à cause d'un AUTRE chantier parallèle en cours (Runes.java / ZirconAura /
+  ZirconBoltEntity / ZirconStaffItem — hors de mon périmètre, ne pas corriger).
+- **Rendu visuel NON validé en jeu** (règle projet).
+- À tester en jeu une fois le build débloqué : craft alambic, brassage des 7 potions, effets
+  Pieds Marins/Œil de la Profondeur/Sang de Requin/Calme Plat, hopper in/out sur l'alambic.

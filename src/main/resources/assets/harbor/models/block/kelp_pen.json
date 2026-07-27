@@ -1,6 +1,6 @@
-{"textures": {"particle": "minecraft:block/spruce_log",
-              "log": "minecraft:block/spruce_log", "top": "minecraft:block/spruce_log_top",
-              "water": "minecraft:block/prismarine", "kelp": "minecraft:block/kelp_plant"},
+{"textures": {"particle": "harbor:block/kelp_pen_log",
+              "log": "harbor:block/kelp_pen_log", "top": "harbor:block/kelp_pen_top",
+              "water": "harbor:block/kelp_pen_water", "kelp": "harbor:block/kelp_pen_kelp"},
  "elements": [
   {"from": [0, 0, 0], "to": [16, 4, 16],
    "faces": {"north": {"texture": "#log"}, "south": {"texture": "#log"}, "east": {"texture": "#log"},

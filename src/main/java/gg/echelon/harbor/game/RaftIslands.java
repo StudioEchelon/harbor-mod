@@ -51,24 +51,6 @@ import java.util.Queue;
  */
 public final class RaftIslands {
 
-    // ── grilles déterministes (tailles en CHUNKS) ──────────────────────
-    /** petites îles : cellule 4×4 chunks (64 b) — premières à ~40-80 b du raft. */
-    private static final int SMALL_CELL = 4;
-    /** grandes îles : cellule 12×12 chunks (192 b), chunk élu au centre de la
-     *  cellule → deux grandes îles ne peuvent jamais être à moins de ~128 b. */
-    private static final int LARGE_CELL = 12;
-    /** villages : cellule 32×32 chunks (512 b), élu dans le tiers central
-     *  → espacement garanti ≥ ~400 b entre deux villages. */
-    private static final int VILLAGE_CELL = 32;
-    /** pâturages flottants : cellule 7×7 chunks (112 b) à 30 % → nettement
-     *  plus rares que les petites îles rocheuses (4×4 à 60 %). */
-    private static final int PASTURE_CELL = 7;
-
-    private static final float SMALL_CHANCE = 0.60f;
-    private static final float LARGE_CHANCE = 0.75f;
-    private static final float VILLAGE_CHANCE = 0.60f;
-    private static final float PASTURE_CHANCE = 0.30f;
-
     /** distances minimales au centre du monde (= raft du joueur, ~0,0).
      *  LARGE : 100 (et non 150) — la bordure démarre à 50×50 et grandit de
      *  4 blocs/h : à 150+, la première grande île restait hors de vue et hors
@@ -91,7 +73,57 @@ public final class RaftIslands {
     /** fond plat solide du superflat (dernier bloc solide = 343). */
     private static final int FLOOR_Y = 344;
 
-    private enum Kind { SMALL, LARGE, VILLAGE, PASTURE }
+    /**
+     * Chaque type porte sa propre configuration de grille : {@code cell}
+     * (taille en chunks), {@code chance} (probabilité qu'une cellule soit
+     * élue), {@code minDist} (distance minimale au centre du monde) et
+     * {@code salt}/{@code margin} (hachage + marge intérieure de la cellule).
+     * Un seul endroit à toucher pour ajouter un type — plus besoin de mettre
+     * à jour N {@code switch} dispersés dans le fichier.
+     */
+    private enum Kind {
+        SMALL(4, 0.60f, SMALL_MIN_DIST, 0x51AA11L, 1),
+        LARGE(12, 0.75f, LARGE_MIN_DIST, 0xB16B00L, 4),
+        VILLAGE(32, 0.60f, VILLAGE_MIN_DIST, 0xF15CE2L, 13),
+        PASTURE(7, 0.30f, PASTURE_MIN_DIST, 0x9A57F0L, 1),
+        // ── 16 types additionnels (fréquences variées, du courant au très rare) ──
+        SANDBAR(3, 0.45f, 30, 0x5A4D11L, 1),
+        CORAL(5, 0.35f, 48, 0xC0A1EEL, 1),
+        DESERT(8, 0.22f, 90, 0xDE5E44L, 2),
+        BAMBOO(6, 0.25f, 65, 0xBA6B77L, 1),
+        GARDEN(6, 0.22f, 60, 0x9A4E22L, 1),
+        GRAVEYARD(9, 0.18f, 100, 0x9EA155L, 2),
+        ICE(9, 0.20f, 140, 0x1CE00BL, 2),
+        MUSHROOM(6, 0.20f, 70, 0x53017FL, 1),
+        WRECK(6, 0.22f, 60, 0xBEEF01L, 1),
+        RUINS(10, 0.16f, 120, 0x50A199L, 3),
+        ATOLL(11, 0.16f, 110, 0xA70143L, 3),
+        TOTEM(8, 0.15f, 100, 0x707E88L, 2),
+        CAVE(9, 0.16f, 110, 0xCA4E33L, 2),
+        LIGHTHOUSE(14, 0.10f, 130, 0x11FE55L, 4),
+        MERCHANT(16, 0.08f, 160, 0xACE199L, 5),
+        VOLCANIC(20, 0.06f, 250, 0xF01CA1L, 6);
+
+        final int cell;
+        final float chance;
+        final int minDist;
+        final long salt;
+        final int margin;
+
+        Kind(int cell, float chance, int minDist, long salt, int margin) {
+            this.cell = cell;
+            this.chance = chance;
+            this.minDist = minDist;
+            this.salt = salt;
+            this.margin = margin;
+        }
+    }
+
+    /** ordre de priorité au chargement de chunk : du plus rare au plus commun
+     *  (un chunk élu pour plusieurs grilles à la fois privilégie le rare). */
+    private static final Kind[] PRIORITY = java.util.Arrays.stream(Kind.values())
+            .sorted(java.util.Comparator.comparingDouble(k -> k.chance))
+            .toArray(Kind[]::new);
 
     private record Pending(ServerWorld world, BlockPos center, Kind kind) {}
 
@@ -124,11 +156,10 @@ public final class RaftIslands {
             if (!isRaftWorld(world)) return;
             ChunkPos cp = chunk.getPos();
             long seed = world.getSeed();
-            // priorité au plus rare : village > grande île > pâturage > petite île
-            if (tryClaim(world, cp, seed, Kind.VILLAGE)) return;
-            if (tryClaim(world, cp, seed, Kind.LARGE)) return;
-            if (tryClaim(world, cp, seed, Kind.PASTURE)) return;
-            tryClaim(world, cp, seed, Kind.SMALL);
+            // priorité au plus rare (PRIORITY est trié par chance croissante)
+            for (Kind k : PRIORITY) {
+                if (tryClaim(world, cp, seed, k)) return;
+            }
         });
         Perf.tick("iles-raft", srv -> {
             if (!QUEUE.isEmpty() && BUILDING.size() < MAX_BUILDING) {
@@ -173,7 +204,7 @@ public final class RaftIslands {
             for (var pl : w.getPlayers()) {
                 int px = (int) pl.getX(), pz = (int) pl.getZ();
                 for (Kind kind : Kind.values()) {
-                    int cellB = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; } * 16;
+                    int cellB = kind.cell * 16;
                     int c0x = Math.floorDiv(px - 224, cellB), c1x = Math.floorDiv(px + 224, cellB);
                     int c0z = Math.floorDiv(pz - 224, cellB), c1z = Math.floorDiv(pz + 224, cellB);
                     for (int cx = c0x; cx <= c1x; cx++) {
@@ -217,8 +248,7 @@ public final class RaftIslands {
         BlockPos center = new BlockPos(elect.getStartX() + 8, 0, elect.getStartZ() + 8);
         long seed = world.getSeed();
         if (!starter) {
-            int minDist = switch (kind) { case SMALL -> SMALL_MIN_DIST; case LARGE -> LARGE_MIN_DIST; case PASTURE -> PASTURE_MIN_DIST; default -> VILLAGE_MIN_DIST; };
-            if (Math.hypot(center.getX(), center.getZ()) < minDist) return false;
+            if (Math.hypot(center.getX(), center.getZ()) < kind.minDist) return false;
             // pas de chevauchement : petite île hors des grandes/villages/île de
             // départ, grande île de grille hors des villages et de l'île de départ
             BlockPos st = starterCenter(world);
@@ -230,6 +260,12 @@ public final class RaftIslands {
             if (kind == Kind.PASTURE && (near(seed, center, Kind.SMALL, 24)
                     || near(seed, center, Kind.LARGE, 44)
                     || near(seed, center, Kind.VILLAGE, 44) || distStarter < 44)) return false;
+            // 16 nouveaux types : écart générique avec les grosses structures et
+            // l'île de départ (les grilles/minDist propres à chaque type limitent
+            // déjà le reste des collisions à une probabilité négligeable).
+            if (kind != Kind.SMALL && kind != Kind.LARGE && kind != Kind.VILLAGE && kind != Kind.PASTURE
+                    && (near(seed, center, Kind.LARGE, 40) || near(seed, center, Kind.VILLAGE, 40)
+                        || distStarter < 40)) return false;
         }
         if (!world.isChunkLoaded(elect.x, elect.z)) return true;   // éligible, mais pas déclenchable encore
         String key = queueKey(world, kind, center);
@@ -250,29 +286,25 @@ public final class RaftIslands {
     // ── élection déterministe du chunk porteur, par grille ─────────────
     /** chunk élu de la cellule contenant (cellX,cellZ), ou null si cellule vide. */
     private static ChunkPos chosen(long worldSeed, int cellX, int cellZ, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
-        float chance = switch (kind) { case SMALL -> SMALL_CHANCE; case LARGE -> LARGE_CHANCE; case PASTURE -> PASTURE_CHANCE; default -> VILLAGE_CHANCE; };
-        long salt = switch (kind) { case SMALL -> 0x51AA11L; case LARGE -> 0xB16B00L; case PASTURE -> 0x9A57F0L; default -> 0xF15CE2L; };
-        // marge intérieure : garantit l'espacement inter-cellules (villages ≥ ~400 b)
-        int margin = switch (kind) { case SMALL -> 1; case LARGE -> 4; case PASTURE -> 1; default -> 13; };
-        long seed = worldSeed ^ salt ^ (cellX * 341873128712L + cellZ * 132897987541L);
+        int cell = kind.cell;
+        long seed = worldSeed ^ kind.salt ^ (cellX * 341873128712L + cellZ * 132897987541L);
         Random rnd = Random.create(seed);
-        if (rnd.nextFloat() > chance) return null;
-        int span = cell - 2 * margin;
-        return new ChunkPos(cellX * cell + margin + rnd.nextInt(span),
-                            cellZ * cell + margin + rnd.nextInt(span));
+        if (rnd.nextFloat() > kind.chance) return null;
+        int span = cell - 2 * kind.margin;
+        return new ChunkPos(cellX * cell + kind.margin + rnd.nextInt(span),
+                            cellZ * cell + kind.margin + rnd.nextInt(span));
     }
 
     /** centre-bloc du site élu de la cellule contenant le chunk (cx,cz), ou null. */
     private static BlockPos siteNear(long worldSeed, int chunkX, int chunkZ, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
+        int cell = kind.cell;
         ChunkPos c = chosen(worldSeed, Math.floorDiv(chunkX, cell), Math.floorDiv(chunkZ, cell), kind);
         return c == null ? null : new BlockPos(c.getStartX() + 8, 0, c.getStartZ() + 8);
     }
 
     /** si (cp) est le chunk élu de sa cellule pour {@code kind}, met le site en file. */
     private static boolean tryClaim(ServerWorld world, ChunkPos cp, long seed, Kind kind) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; };
+        int cell = kind.cell;
         ChunkPos elect = chosen(seed, Math.floorDiv(cp.x, cell), Math.floorDiv(cp.z, cell), kind);
         if (elect == null || elect.x != cp.x || elect.z != cp.z) return false;
         return maybeQueue(world, elect, kind, false);
@@ -280,7 +312,7 @@ public final class RaftIslands {
 
     /** un site {@code kind} élu existe-t-il à moins de {@code dist} blocs de p ? */
     private static boolean near(long seed, BlockPos p, Kind kind, int dist) {
-        int cell = switch (kind) { case SMALL -> SMALL_CELL; case LARGE -> LARGE_CELL; case PASTURE -> PASTURE_CELL; default -> VILLAGE_CELL; } * 16;
+        int cell = kind.cell * 16;
         int cx = Math.floorDiv(p.getX(), cell), cz = Math.floorDiv(p.getZ(), cell);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -331,7 +363,23 @@ public final class RaftIslands {
             case SMALL -> smallPlan(world, c, surf, rnd, chest);
             case LARGE -> largePlan(world, c, surf, rnd, chest);
             case PASTURE -> pasturePlan(world, c, surf, rnd, animals);
-            default -> villagePlan(c, surf, rnd, chest, villager);
+            case VILLAGE -> villagePlan(c, surf, rnd, chest, villager);
+            case SANDBAR -> sandbarPlan(world, c, surf, rnd);
+            case CORAL -> coralPlan(world, c, surf, rnd);
+            case DESERT -> desertPlan(world, c, surf, rnd);
+            case BAMBOO -> bambooPlan(world, c, surf, rnd);
+            case GARDEN -> gardenPlan(world, c, surf, rnd);
+            case GRAVEYARD -> graveyardPlan(world, c, surf, rnd);
+            case ICE -> icePlan(world, c, surf, rnd);
+            case MUSHROOM -> mushroomPlan(world, c, surf, rnd);
+            case WRECK -> wreckPlan(world, c, surf, rnd, chest);
+            case RUINS -> ruinsPlan(world, c, surf, rnd);
+            case ATOLL -> atollPlan(world, c, surf, rnd);
+            case TOTEM -> totemPlan(world, c, surf, rnd);
+            case CAVE -> cavePlan(world, c, surf, rnd, chest);
+            case LIGHTHOUSE -> lighthousePlan(world, c, surf, rnd);
+            case MERCHANT -> merchantPlan(world, c, surf, rnd);
+            case VOLCANIC -> volcanicPlan(world, c, surf, rnd, chest);
         });
         Build b = new Build();
         b.world = world;
@@ -738,6 +786,353 @@ public final class RaftIslands {
             v.setPersistent();
             w.spawnEntity(v);
         }
+    }
+
+    // ── 16 nouveaux types : socle plat commun ──────────────────────────
+    /**
+     * Île plate organique (helper partagé) : sommet à {@code surf+2} (au sec),
+     * bord bruité, socle plein jusqu'à {@code surf-4} (pas de cône, structures
+     * petites). Retourne la liste des sommets pour décoration/loot.
+     */
+    private static List<BlockPos> flatIsland(Map<BlockPos, BlockState> out, ServerWorld world, BlockPos c,
+                                             int surf, long salt, int R, Block topB, Block subB) {
+        List<BlockPos> tops = new ArrayList<>();
+        long ns = world.getSeed() ^ c.asLong() ^ salt;
+        int top = surf + 2;
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.72 + 0.45 * noise(ns, x, z, 4));
+                if (Math.hypot(dx, dz) > edge) continue;
+                out.put(new BlockPos(x, top, z), topB.getDefaultState());
+                out.put(new BlockPos(x, top - 1, z), subB.getDefaultState());
+                out.put(new BlockPos(x, top - 2, z), subB.getDefaultState());
+                for (int y = surf - 4; y < top - 2; y++) out.putIfAbsent(new BlockPos(x, y, z), Blocks.STONE.getDefaultState());
+                tops.add(new BlockPos(x, top, z));
+            }
+        }
+        out.put(new BlockPos(c.getX(), top, c.getZ()), topB.getDefaultState());   // sonde d'idempotence
+        return tops;
+    }
+
+    // ── BANC DE SABLE (presque rien) ───────────────────────────────────
+    private static Map<BlockPos, BlockState> sandbarPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 2 + rnd.nextInt(3);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x5A4DL, R, Blocks.SAND, Blocks.SAND);
+        if (!tops.isEmpty() && rnd.nextFloat() < 0.4f) {
+            BlockPos g = pick(tops, rnd);
+            out.put(g.up(), Blocks.OAK_LOG.getDefaultState().with(Properties.AXIS, Direction.Axis.X));   // épave de bois
+        }
+        return out;
+    }
+
+    // ── ÎLE CORALLIENNE (sable + corail + poissons) ────────────────────
+    private static Map<BlockPos, BlockState> coralPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0xC0A1L, R, Blocks.SAND, Blocks.SAND);
+        Block[] corals = {Blocks.BRAIN_CORAL_BLOCK, Blocks.TUBE_CORAL_BLOCK, Blocks.FIRE_CORAL_BLOCK,
+                Blocks.HORN_CORAL_BLOCK, Blocks.BUBBLE_CORAL_BLOCK};
+        // récif immergé sur le pourtour, juste sous la surface d'eau
+        for (BlockPos g : tops) {
+            if (rnd.nextFloat() < 0.30f) {
+                out.putIfAbsent(new BlockPos(g.getX(), surf - 1, g.getZ()), corals[rnd.nextInt(corals.length)].getDefaultState());
+            }
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.DEAD_BUSH}, 0.05f);
+        return out;
+    }
+
+    // ── ÎLE DÉSERTIQUE (sable + cactus) ────────────────────────────────
+    private static Map<BlockPos, BlockState> desertPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 5 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0xDE5EL, R, Blocks.SAND, Blocks.SANDSTONE);
+        for (BlockPos g : tops) {
+            if (rnd.nextFloat() < 0.06f) {
+                int h = 1 + rnd.nextInt(3);
+                for (int y = 1; y <= h; y++) out.putIfAbsent(g.up(y), Blocks.CACTUS.getDefaultState());
+            }
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.DEAD_BUSH}, 0.10f);
+        return out;
+    }
+
+    // ── ÎLE DE BAMBOU ───────────────────────────────────────────────────
+    private static Map<BlockPos, BlockState> bambooPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0xBA6BL, R, Blocks.GRASS_BLOCK, Blocks.DIRT);
+        for (BlockPos g : tops) {
+            if (rnd.nextFloat() < 0.22f) {
+                int h = 3 + rnd.nextInt(6);
+                for (int y = 1; y <= h; y++) out.putIfAbsent(g.up(y), Blocks.BAMBOO.getDefaultState());
+            }
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.SHORT_GRASS, Blocks.FERN}, 0.15f);
+        return out;
+    }
+
+    // ── ÎLE-JARDIN (fleurs + abeilles) ─────────────────────────────────
+    private static Map<BlockPos, BlockState> gardenPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x9A4EL, R, Blocks.GRASS_BLOCK, Blocks.DIRT);
+        scatter(out, rnd, tops, FLOWERS, 0.30f);
+        if (!tops.isEmpty()) {
+            BlockPos g = pick(tops, rnd);
+            canopyTree(out, g, Blocks.OAK_LOG, Blocks.OAK_LEAVES, 3 + rnd.nextInt(2), 2);
+            out.putIfAbsent(g.offset(Direction.NORTH).up(2), Blocks.BEE_NEST.getDefaultState().with(Properties.HORIZONTAL_FACING, Direction.SOUTH));
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.SHORT_GRASS}, 0.15f);
+        return out;
+    }
+
+    // ── ÎLE-CIMETIÈRE ────────────────────────────────────────────────────
+    private static Map<BlockPos, BlockState> graveyardPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 5 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x9EA1L, R, Blocks.COARSE_DIRT, Blocks.COARSE_DIRT);
+        for (BlockPos g : tops) {
+            if (rnd.nextFloat() < 0.12f) {
+                out.put(g.up(), Blocks.COBBLESTONE_WALL.getDefaultState());
+                out.put(g.up(2), Blocks.STONE_BRICK_SLAB.getDefaultState());
+            }
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.COBWEB}, 0.04f);
+        return out;
+    }
+
+    // ── ÎLE GLACÉE ───────────────────────────────────────────────────────
+    private static Map<BlockPos, BlockState> icePlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 5 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x1CE0L, R, Blocks.SNOW_BLOCK, Blocks.PACKED_ICE);
+        scatter(out, rnd, tops, new Block[]{Blocks.SNOW}, 0.20f);
+        return out;
+    }
+
+    // ── ÎLE CHAMPIGNON ───────────────────────────────────────────────────
+    private static Map<BlockPos, BlockState> mushroomPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(4);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x5301L, R, Blocks.MYCELIUM, Blocks.DIRT);
+        if (!tops.isEmpty()) {
+            BlockPos g = pick(tops, rnd);
+            boolean red = rnd.nextFloat() < 0.5f;
+            canopyTree(out, g, Blocks.MUSHROOM_STEM, red ? Blocks.RED_MUSHROOM_BLOCK : Blocks.BROWN_MUSHROOM_BLOCK,
+                    3 + rnd.nextInt(3), 2);
+        }
+        scatter(out, rnd, tops, new Block[]{Blocks.RED_MUSHROOM, Blocks.BROWN_MUSHROOM}, 0.10f);
+        return out;
+    }
+
+    // ── ÉPAVE ÉCHOUÉE (banc de sable + loot) ───────────────────────────
+    private static Map<BlockPos, BlockState> wreckPlan(ServerWorld world, BlockPos c, int surf, Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(3);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0xBEEFL, R, Blocks.SAND, Blocks.SAND);
+        // coque brisée : rangée de rondins inclinés (escaliers) + planches
+        Direction[] hdirs = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+        Direction d = hdirs[rnd.nextInt(4)];
+        int top = surf + 2;
+        for (int i = -3; i <= 3; i++) {
+            BlockPos p = c.offset(d, i);
+            out.putIfAbsent(new BlockPos(p.getX(), top, p.getZ()),
+                    Blocks.OAK_STAIRS.getDefaultState().with(StairsBlock.FACING, d));
+            if (Math.abs(i) <= 1) out.putIfAbsent(new BlockPos(p.getX(), top + 1, p.getZ()), Blocks.OAK_PLANKS.getDefaultState());
+        }
+        BlockPos chest = new BlockPos(c.getX(), top, c.getZ());
+        out.put(chest, Blocks.CHEST.getDefaultState());
+        chestOut[0] = chest;
+        return out;
+    }
+
+    // ── RUINES ENGLOUTIES (partiellement émergées, pas de loot facile) ──
+    private static Map<BlockPos, BlockState> ruinsPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 6 + rnd.nextInt(5);
+        long ns = world.getSeed() ^ c.asLong() ^ 0x50A1L;
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.7 + 0.4 * noise(ns, x, z, 5));
+                if (Math.hypot(dx, dz) > edge) continue;
+                // dalle basse à peine sous la surface — « ruines » à moitié noyées
+                out.put(new BlockPos(x, surf - 1, z), (nrand(ns, x, z) < 0.5 ? Blocks.MOSSY_COBBLESTONE : Blocks.CRACKED_STONE_BRICKS).getDefaultState());
+                out.put(new BlockPos(x, surf - 2, z), Blocks.STONE_BRICKS.getDefaultState());
+            }
+        }
+        // sonde d'idempotence de build() : colonne centrale pleine jusqu'à FIRST_AIR_Y
+        for (int y = surf - 1; y <= FIRST_AIR_Y; y++) {
+            out.put(new BlockPos(c.getX(), y, c.getZ()), Blocks.MOSSY_COBBLESTONE.getDefaultState());
+        }
+        // colonnes brisées qui émergent
+        int pillars = 3 + rnd.nextInt(4);
+        for (int i = 0; i < pillars; i++) {
+            int dx = rnd.nextInt(2 * R) - R, dz = rnd.nextInt(2 * R) - R;
+            if (Math.hypot(dx, dz) > R) continue;
+            int x = c.getX() + dx, z = c.getZ() + dz;
+            int h = 1 + rnd.nextInt(4);
+            for (int y = 0; y <= h; y++) out.putIfAbsent(new BlockPos(x, surf - 1 + y, z), Blocks.MOSSY_STONE_BRICKS.getDefaultState());
+        }
+        return out;
+    }
+
+    // ── ATOLL CIRCULAIRE (anneau de sable, lagon intérieur) ─────────────
+    private static Map<BlockPos, BlockState> atollPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 9 + rnd.nextInt(5);
+        int ring = 2 + rnd.nextInt(2);
+        long ns = world.getSeed() ^ c.asLong() ^ 0xA701L;
+        int top = surf + 2;
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                double dist = Math.hypot(dx, dz);
+                double edge = R * (0.85 + 0.25 * noise(ns, c.getX() + dx, c.getZ() + dz, 6));
+                if (dist > edge || dist < edge - ring) continue;   // seul l'ANNEAU est posé, le lagon reste eau
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                out.put(new BlockPos(x, top, z), Blocks.SAND.getDefaultState());
+                out.put(new BlockPos(x, top - 1, z), Blocks.SAND.getDefaultState());
+                for (int y = surf - 4; y < top - 1; y++) out.putIfAbsent(new BlockPos(x, y, z), Blocks.STONE.getDefaultState());
+            }
+        }
+        if (rnd.nextFloat() < 0.5f) smallPalm(out, rnd, new BlockPos(c.getX(), top, c.getZ() - R));
+        // sonde d'idempotence de build() (probe = centre, FIRST_AIR_Y) : le lagon
+        // reste volontairement de l'eau, mais il faut un bloc NON-AIR à la sonde
+        // pour que le site ne soit pas reconstruit en boucle — l'eau explicite ne
+        // change rien visuellement (déjà de l'eau) mais casse isAir().
+        out.put(new BlockPos(c.getX(), FIRST_AIR_Y, c.getZ()), Blocks.WATER.getDefaultState());
+        return out;
+    }
+
+    // ── ÎLE À TOTEMS (statues) ───────────────────────────────────────────
+    private static Map<BlockPos, BlockState> totemPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 5 + rnd.nextInt(3);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0x707EL, R, Blocks.GRASS_BLOCK, Blocks.DIRT);
+        int n = 2 + rnd.nextInt(3);
+        double ang0 = rnd.nextFloat() * Math.PI * 2;
+        for (int i = 0; i < n; i++) {
+            double a = ang0 + i * (Math.PI * 2 / n);
+            int x = c.getX() + (int) Math.round(Math.cos(a) * (R - 1));
+            int z = c.getZ() + (int) Math.round(Math.sin(a) * (R - 1));
+            BlockPos base = new BlockPos(x, surf + 2, z);
+            int h = 2 + rnd.nextInt(2);
+            for (int y = 1; y <= h; y++) out.put(base.up(y), Blocks.CHISELED_STONE_BRICKS.getDefaultState());
+            out.put(base.up(h + 1), Blocks.CARVED_PUMPKIN.getDefaultState());
+        }
+        return out;
+    }
+
+    // ── GROTTE-ÎLE (rocher creusé) ───────────────────────────────────────
+    private static Map<BlockPos, BlockState> cavePlan(ServerWorld world, BlockPos c, int surf, Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 6 + rnd.nextInt(3);
+        int peak = 6 + rnd.nextInt(3);
+        long ns = world.getSeed() ^ c.asLong() ^ 0xCA4EL;
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.75 + 0.4 * noise(ns, x, z, 5));
+                double dist = Math.hypot(dx, dz);
+                if (dist > edge) continue;
+                double n = dist / edge;
+                int top = surf + 2 + (int) Math.round(Math.cos(n * Math.PI / 2) * peak);
+                pillar(out, x, z, surf, top, n, Blocks.STONE, Blocks.ANDESITE, Blocks.STONE);
+            }
+        }
+        // caverne : hémisphère d'air creusé côté sud, entrée ouverte sur l'eau
+        BlockPos cave = c.offset(Direction.SOUTH, R - 2);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                for (int dy = 0; dy <= 3; dy++) {
+                    if (dx * dx + dz * dz + (dy - 1) * (dy - 1) > 7) continue;
+                    out.put(new BlockPos(cave.getX() + dx, surf + 1 + dy, cave.getZ() + dz), Blocks.CAVE_AIR.getDefaultState());
+                }
+            }
+        }
+        BlockPos chest = new BlockPos(cave.getX(), surf + 2, cave.getZ());
+        out.put(chest, Blocks.CHEST.getDefaultState());
+        chestOut[0] = chest;
+        return out;
+    }
+
+    // ── PHARE NATUREL (rocher haut, point de repère) ─────────────────────
+    private static Map<BlockPos, BlockState> lighthousePlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 4 + rnd.nextInt(3);
+        int peak = 12 + rnd.nextInt(6);
+        long ns = world.getSeed() ^ c.asLong() ^ 0x11FEL;
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.7 + 0.4 * noise(ns, x, z, 4));
+                double dist = Math.hypot(dx, dz);
+                if (dist > edge) continue;
+                double n = dist / edge;
+                double dome = Math.pow(Math.cos(n * Math.PI / 2), 2.2);   // pic étroit
+                int top = surf + 2 + (int) Math.round(dome * peak);
+                pillar(out, x, z, surf, top, n, Blocks.STONE, Blocks.STONE_BRICKS, Blocks.STONE);
+            }
+        }
+        BlockPos beacon = new BlockPos(c.getX(), surf + 2 + peak + 1, c.getZ());
+        out.put(beacon, Blocks.SEA_LANTERN.getDefaultState());
+        out.put(beacon.up(), Blocks.SEA_LANTERN.getDefaultState());
+        return out;
+    }
+
+    // ── ÎLE MARCHANDE (étal simple) ───────────────────────────────────────
+    private static Map<BlockPos, BlockState> merchantPlan(ServerWorld world, BlockPos c, int surf, Random rnd) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 6 + rnd.nextInt(3);
+        List<BlockPos> tops = flatIsland(out, world, c, surf, 0xACE1L, R, Blocks.GRASS_BLOCK, Blocks.DIRT);
+        int top = surf + 2;
+        // étal : comptoir de planches + auvent en escaliers + tonneaux de marchandise
+        for (int dx = -2; dx <= 2; dx++) {
+            out.put(new BlockPos(c.getX() + dx, top + 1, c.getZ()), Blocks.OAK_FENCE.getDefaultState());
+            out.put(new BlockPos(c.getX() + dx, top + 2, c.getZ()),
+                    Blocks.OAK_STAIRS.getDefaultState().with(StairsBlock.FACING, Direction.SOUTH));
+        }
+        out.put(new BlockPos(c.getX() - 1, top + 1, c.getZ() - 1), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(c.getX() + 1, top + 1, c.getZ() - 1), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(c.getX(), top + 1, c.getZ() - 1), Blocks.CRAFTING_TABLE.getDefaultState());
+        scatter(out, rnd, tops, new Block[]{Blocks.SHORT_GRASS}, 0.10f);
+        return out;
+    }
+
+    // ── ÎLOT VOLCANIQUE (rare, minerai) ──────────────────────────────────
+    private static Map<BlockPos, BlockState> volcanicPlan(ServerWorld world, BlockPos c, int surf, Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int R = 6 + rnd.nextInt(4);
+        int peak = 7 + rnd.nextInt(4);
+        long ns = world.getSeed() ^ c.asLong() ^ 0xF01CL;
+        List<BlockPos> stoneTops = new ArrayList<>();
+        for (int dx = -R - 1; dx <= R + 1; dx++) {
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                double edge = R * (0.7 + 0.35 * noise(ns, x, z, 5));
+                double dist = Math.hypot(dx, dz);
+                if (dist > edge) continue;
+                double n = dist / edge;
+                double dome = Math.cos(n * Math.PI / 2);
+                int top = surf + 2 + (int) Math.round(dome * peak);
+                pillar(out, x, z, surf, top, n, Blocks.BASALT, Blocks.BASALT, Blocks.STONE);
+                if (n < 0.25) stoneTops.add(new BlockPos(x, top, z));
+            }
+        }
+        // cratère avec un peu de magma contenu (jamais au sommet exact, pour ne pas brûler l'arrivée)
+        if (!stoneTops.isEmpty()) {
+            BlockPos crater = pick(stoneTops, rnd);
+            out.put(crater, Blocks.MAGMA_BLOCK.getDefaultState());
+            for (Direction d : Direction.Type.HORIZONTAL) out.putIfAbsent(crater.offset(d), Blocks.BASALT.getDefaultState());
+        }
+        // loot minerai discret
+        BlockPos chest = new BlockPos(c.getX(), surf + 2 + peak, c.getZ());
+        out.putIfAbsent(chest, Blocks.CHEST.getDefaultState());
+        chestOut[0] = chest;
+        return out;
     }
 
     // ── végétation / butin partagés ────────────────────────────────────

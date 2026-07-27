@@ -10,7 +10,10 @@ import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.SwordItem;
 import net.minecraft.item.ToolMaterial;
 import net.minecraft.particle.ParticleTypes;
@@ -75,6 +78,9 @@ public final class ZirconWeapons {
 
     private static final ToolMaterial MAT = new ZirconMaterial(860, 6.5f, 3.0f, 20);
 
+    /** matériau zircon partagé (860 durabilité, réparé au lingot de zircon) — pour ZirconGear. */
+    public static ToolMaterial material() { return MAT; }
+
     /** fenêtre du combo katana (ticks) : 2 s pour enchaîner sur la même cible. */
     private static final long KATANA_WINDOW_TICKS = 40;
     /** coup qui déclenche le bonus (le 3ᵉ). */
@@ -111,6 +117,12 @@ public final class ZirconWeapons {
             entries.add(ZIRCON_KATANA);
         });
 
+        // ── thème élémentaire (additif, indépendant du système de modes Zircon.java) ──
+        ZirconElement.registerThemed(ZIRCON_SWORD);
+        ZirconElement.registerThemed(ZIRCON_LONGSWORD);
+        ZirconElement.registerThemed(ZIRCON_DAGGER);
+        ZirconElement.registerThemed(ZIRCON_KATANA);
+
         // ── bonus serveur APRÈS le coup vanilla (backstab dague, combo katana) ──
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, taken, blocked) -> {
             if (reentrant || blocked || taken <= 0f) return;
@@ -118,7 +130,19 @@ public final class ZirconWeapons {
             if (!(source.getAttacker() instanceof ServerPlayerEntity attacker)
                     || source.getSource() != attacker) return;
             if (!(entity.getWorld() instanceof ServerWorld world)) return;
-            Item held = attacker.getMainHandStack().getItem();
+            ItemStack heldStack = attacker.getMainHandStack();
+            Item held = heldStack.getItem();
+
+            // ── thème élémentaire additif : feu (ignite 3 s) / glace (Lenteur I, 3 s) ──
+            if (held == ZIRCON_SWORD || held == ZIRCON_LONGSWORD
+                    || held == ZIRCON_DAGGER || held == ZIRCON_KATANA) {
+                switch (ZirconElement.get(heldStack)) {
+                    case FIRE -> entity.setOnFireFor(3);
+                    case ICE -> entity.addStatusEffect(
+                            new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 0));
+                    case MAGIC -> { /* pas d'effet au corps-à-corps : réservé au bâton */ }
+                }
+            }
 
             if (held == ZIRCON_DAGGER && isBehind(attacker, entity)) {
                 dealBonus(world, attacker, entity, taken * BONUS_FRACTION);

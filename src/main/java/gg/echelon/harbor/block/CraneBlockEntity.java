@@ -159,6 +159,10 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
             world.playSound(null, pos, SoundEvents.BLOCK_CHAIN_BREAK,
                     SoundCategory.BLOCKS, 0.7f, 0.9f);
             d.discard();
+        } else {
+            // le débris a coulé / a été ramassé pendant les 4 s de descente :
+            // la grue ne consomme rien et retente vite au lieu de perdre 20-30 s.
+            timer = Math.min(timer, 60);
         }
         sync();
     }

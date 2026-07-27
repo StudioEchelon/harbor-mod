@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  {"item": "harbor:lead_pistol"},
+  {"item": "minecraft:fermented_spider_eye"},
+  {"item": "minecraft:spider_eye"}
+ ],
+ "result": {"id": "harbor:venom_pistol"}
+}

@@ -1,67 +1,43 @@
-# PROGRESS — Harbor (27/07/2026 soir, commit d98e31a poussé)
+# PROGRESS — Harbor (28/07/2026, nuit — session autonome pendant que le patron dort)
 
 ## Objectif en cours
-Refonte complète UI sur assets DA + systèmes de jeu. Tout compile, tout est sur GitHub (master).
+Vider la file des ~27 chantiers demandés, en vagues de 4 agents à périmètres disjoints.
+Build + push après chaque vague. Test visuel par le patron au réveil.
 
-## Fait (état stable)
-- **Perf** : pluie invisible coupée sur rafts, océan en VBO, caps débris. Lag résolu.
-- **Worldgen** : fond 40 m, îles/villages (RaftIslands), bordure 50×50 +4/h visible (sync manuelle des dimensions custom), raft rectangulaire 7×7 créé dès la connexion.
-- **Économie DEUX monnaies** : Or ⛃ doré (gameplay : shop/HDV/loto/labo/pay) vs CoinZ ❖ lilas (premium : web+votes → cosmétiques/BP diamant). Migration 1:1 faite. Exploit lot/unité fermé (Market.buyShop désactivé → /shop).
-- **Systèmes** : métiers 5×50 (Jobs, toasts épiques, micro-barre XP), battlepass 90×3 voies (Or payable en Or, Diamant en CoinZ), labo 10 recherches + armement Kingdom Rush (harpon/fusil, spés définitives), enclume émeraude (forger/améliorer/retirer/réparer), loto, shop 197 articles, HDV.
-- **Écrans sur assets** : raft, loto, kits, wiki (+ crafts JEI via RecipeManager, touche H), donjons, coinz, staff, echelonium, boussole (Hub), échap, tab, scoreboard, battlepass, jobs, labo, contrôles custom, tooltips crème.
-- **HUD** : éditeur drag&drop (/hudedit, tiroir des supprimés), overlays PvP, fil de connexions, sélecteur harpon (flèche à portée, reflète les upgrades).
+## Fait (poussé sur GitHub)
+- `7cc2045` vague 3 : shop Builder (110 art.), lune de sang, phare défensif, 12 mobs aquatiques,
+  pêcheur enrichi (appâts/nasse/canne abysses), pâturages+laine, grue de récupération.
+  Fix mixin appâts (yarn 1.21.1 : `luckOfTheSeaLevel`→`luckBonus`, `lureLevel`→`waitTimeReductionTicks`).
+- `aff9080` vague 4 : potions Harbor + alambic (sphène — "spinelle" n'existe pas au repo),
+  zircon feu/glace/magie (armure/hache/outils/arc/bâton/sorcier), 20 types d'îles, table de runes
+  (20 runes), passe textures/modèles (phare, grue, pêche, 12 mobs, jeton labo).
+- Donjons : audit confirme que les 20 gabarits + killstreak/combo étaient DÉJÀ livrés.
 
-## Fichiers clés
-- game/ : Jobs, Lab (10 pistes + ARM_*), BattlePass (90), Gold, EmeraldAnvil, Shop, Market
-- client/ : LaboScreen (2 onglets), BattlePassScreen, JobsScreen, HarborControlsScreen, WikiScreen+WikiRecipes, LabClientState, fx/WaypointFx
+## Bugs connus
+- **Phare : aucun dégât en jeu** (constaté par le patron) → agent de fix en vol.
+- `remapSourcesJar` échoue toujours (cosmétique) → builder avec `-x remapSourcesJar -x sourcesJar`.
+- Builds concurrents entre agents ⇒ jars corrompus / `NoClassDefFoundError` au runtime.
+  Avant tout build central : `./gradlew --stop`, `rm -rf build`, vérifier `tasklist | grep java`.
+- `game/SeaEvents.java` ignore les 2 nouveaux requins dans son cap (spawnShark ~L430) — à raccorder.
+
+## Vague 5 en vol
+armes mêlée (marteaux 2 mains/lances/fouets) + arcs + pistolets + bombe calamar · accessoires Curios
+(5 slots) + 10 amulettes + lunettes plongée · agriculture (arrosoir/totem/corbeaux/épouvantail) +
+tracteur 3D · morts-vivants marins + lanterne nécromancien + 3 mini-boss.
+
+## Reste en file
+machines Create (#17) · barils verrouillés+bannière+griffe+scoreboard (#20) · objets évolutifs+15 flèches
+(#21) · firestreak/voteparty/donjons par joueur/outils bûcheron (#22) · quêtes quotidiennes (#23) ·
+tour de combat infinie (#33) · cailloux à minerais (#34) · audit crafts (#35) · baguette construction
+(#36) · canons visée libre (#37) · pontons/tavernes/cabanes (#38) · raid pirate (#42) · bestiaire (#43) ·
+mimics (#44) · luckyblocks (#45) · grottes aquatiques (#46) · soif (#47) · phare sombre (#51) ·
+vagues de zombies (#52).
 
 ## Règles à maintenir
-- Échelle partagée écrans : `s = min(0.84f*h/IMG_H, 0.90f*w/IMG_W)` ; wordmark re-blitté EN DERNIER.
-- Identifiers de textures en minuscules. Passes formes→items→texte avec ctx.draw() entre.
+- Échelle écrans : `s = min(0.84f*h/IMG_H, 0.90f*w/IMG_W)` ; wordmark re-blitté EN DERNIER.
+- Identifiers de textures en minuscules. Passes formes→items→texte avec `ctx.draw()` entre.
 - Vente < achat structurel au shop (clamp buy−1).
+- **Ne jamais annoncer un rendu comme validé sans l'avoir vu.**
 
 ## Prochaine action
-Validation visuelle en jeu par le patron (client lancé) : métiers, BP, armement labo, enclume, contrôles. Écrans restants sans asset : bestiaire, clans, leaderboards, ranks, cosmetics, voyages…
-
----
-
-## CHANTIER PARALLÈLE : 12 mobs aquatiques (faune Harbor) — terminé côté pipeline
-- 3 entités NEUVES : `entity/HerbivoreSharkEntity.java` (requin végétarien), `entity/BullSharkEntity.java`
-  (requin taureau : charge téléphonée puis cooldown vulnérable), `entity/KrakenJuvenileEntity.java`
-  (tentacules qui tirent vers le fond). Les 9 autres (ChestTurtle, Jellyfish, SardineSchool, MantaRay,
-  HullCrab, PufferGlobe, Swordfish, Moray, Sirenid) existaient déjà (IA complète) mais n'étaient pas
-  enregistrées — fait maintenant.
-- `Harbor.java` : 12 EntityType + attributs + `HarborFaunaSpawner.init()` (ajouts uniquement, rien retiré).
-- `entity/HarborFaunaSpawner.java` (NEUF) : spawns naturels, caps locaux rayon 48, anti-spam requins
-  (max 3 SharkEntity+HerbivoreShark+BullShark confondus / 48 blocs).
-- 12 mesh JSON + 12 textures PNG placeholder (boîtes low-poly) sous `assets/harbor/mesh/` et
-  `assets/harbor/textures/entity/`. `client/render/SeaFaunaRenderer.java` (NEUF, générique) + 12
-  registrations dans `HarborClient.java`. Lang FR/EN ajoutés.
-- Build `./gradlew build -x test -q` OK. **Rendu visuel NON validé en jeu.**
-- Reste : `game/SeaEvents.java` (hors périmètre) ne connaît pas les 2 nouveaux requins pour son propre cap
-  (spawnShark ~L430, tick ambiant ~L404-417) — cap asymétrique à raccorder plus tard. Pas d'item "dent de
-  requin taureau" ni d'entrées Shop créées (Shop.java hors périmètre).
-
----
-
-## CHANTIER PARALLÈLE : potions Harbor + alambic en sphène — terminé côté code
-- NEUF : `game/HarborStatusEffects.java` (4 effets : sea_legs, deep_eye, shark_blood, dead_calm),
-  `game/HarborPotions.java` (7 Potion : 3 paliers renforcés + 4 nouveaux effets),
-  `block/AlembicBlock.java` + `AlembicBlockEntity.java` (machine MachineBlockEntity, ×4 plus rapide
-  que le chaudron vanilla, fuel = poudre de blaze, recettes EXCLUSIVES — jamais publiées au
-  brewing registry vanilla), `HarborAlembic.java` (registre bloc/item/BE + init effets/potions).
-- Modifs minimales fichiers partagés : `Harbor.java` (1 ligne `HarborAlembic.init()`),
-  `screen/MachineKind.java` (entrée ALEMBIC + `isWaterBottle()`, ajoutée APRÈS l'entrée RUNE_TABLE
-  d'un autre agent parallèle — pas de conflit), `client/HarborMachineScreen.java` (ghost fuel =
-  blaze powder pour ALEMBIC), lang fr/en (clés machine+effets+potions).
-- JSON neufs : blockstate/model bloc+item/loot table/recette crafting pour `harbor:alembic`.
-- **Substitution assumée** : "spinelle" du brief n'existe pas dans le repo (5 gemmes réelles :
-  larimar/rhodonite/malachite/amber/sphene) → alambic crafté et un ingrédient de potion utilisent
-  `harbor:sphene` à la place.
-- Build : mes fichiers compilent SANS erreur (vérifié : aucune ligne d'erreur ne cite Alembic/
-  HarborPotions/HarborStatusEffects/MachineKind/HarborMachineScreen). Le build global échoue
-  actuellement à cause d'un AUTRE chantier parallèle en cours (Runes.java / ZirconAura /
-  ZirconBoltEntity / ZirconStaffItem — hors de mon périmètre, ne pas corriger).
-- **Rendu visuel NON validé en jeu** (règle projet).
-- À tester en jeu une fois le build débloqué : craft alambic, brassage des 7 potions, effets
-  Pieds Marins/Œil de la Profondeur/Sang de Requin/Calme Plat, hopper in/out sur l'alambic.
+Attendre la vague 5 → build central propre → push → vague 6.

@@ -1,0 +1,95 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "particle": "harbor:block/crusher_side",
+  "base": "harbor:block/crusher_base",
+  "side": "harbor:block/crusher_side",
+  "top": "harbor:block/crusher_top"
+ },
+ "elements": [
+  {
+   "__comment": "fond de cuve",
+   "from": [0, 0, 0], "to": [16, 4, 16],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "quatre parois : dessus OUVERT, on voit les rouleaux (BER)",
+   "from": [0, 4, 0], "to": [16, 15, 2],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [0, 4, 14], "to": [16, 15, 16],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [0, 4, 2], "to": [2, 15, 14],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [14, 4, 2], "to": [16, 15, 14],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "paliers d'axe des deux rouleaux, cotes ouest et est",
+   "from": [1, 7, 4], "to": [3, 13, 6],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "from": [1, 7, 10], "to": [3, 13, 12],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "from": [13, 7, 4], "to": [15, 13, 6],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "from": [13, 7, 10], "to": [15, 13, 12],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "__comment": "goulotte de sortie sous la cuve, cote sud",
+   "from": [5, 1, 15.5], "to": [11, 5, 16.5],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  }
+ ]
+}

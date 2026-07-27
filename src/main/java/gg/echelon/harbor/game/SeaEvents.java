@@ -106,10 +106,8 @@ public final class SeaEvents {
         float w = Math.min(0.6f, 0.08f * cargoCount);   // pression croissante, bornée
         // requin plus fréquent (borné par le voisinage, comme l'ambiant)
         if (world.random.nextFloat() < w * 0.5f) {
-            // idem : rayon de comptage = rayon de despawn (64 blocs)
-            int near = world.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
-                    pl.getBoundingBox().expand(64), e -> true).size();
-            if (near < 4) spawnShark(world, pl);
+            // idem : rayon de comptage = rayon de despawn (64 blocs), toutes espèces
+            if (sharksNear(pl) < 4) spawnShark(world, pl);
         }
         // vague scélérate / maelström : rare, un seul évènement à la fois
         if (EVENTS.isEmpty() && world.random.nextFloat() < w / 22f) {
@@ -125,10 +123,7 @@ public final class SeaEvents {
      * ne peut jamais dépasser les caps de l'ambiant.
      */
     public static void sharkVisit(ServerPlayerEntity pl) {
-        ServerWorld world = pl.getServerWorld();
-        int near = world.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
-                pl.getBoundingBox().expand(64), e -> true).size();
-        if (near < 3) spawnShark(world, pl);
+        if (sharksNear(pl) < 3) spawnShark(pl.getServerWorld(), pl);
     }
 
     /** maelström commandé par le métronome raft ; ignoré si un événement de mer court déjà. */
@@ -425,6 +420,21 @@ public final class SeaEvents {
             else if (e.type == 1) tickMaelstrom(srv, ew, e);
             else tickSpout(srv, ew, e);
         }
+    }
+
+    /**
+     * Requins de TOUTES espèces autour du joueur, dans le rayon de despawn de
+     * {@link gg.echelon.harbor.entity.SharkEntity} (64 blocs). Le requin
+     * végétarien et le requin taureau comptent : sans ça les caps de ce fichier
+     * ignoraient deux tiers de la population et le patron voyait des bancs de
+     * requins malgré la règle « jamais plus de 3 au même endroit ».
+     */
+    private static int sharksNear(ServerPlayerEntity pl) {
+        var box = pl.getBoundingBox().expand(64);
+        ServerWorld w = pl.getServerWorld();
+        return w.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class, box, e -> true).size()
+                + w.getEntitiesByClass(gg.echelon.harbor.entity.HerbivoreSharkEntity.class, box, e -> true).size()
+                + w.getEntitiesByClass(gg.echelon.harbor.entity.BullSharkEntity.class, box, e -> true).size();
     }
 
     private static void spawnShark(ServerWorld world, ServerPlayerEntity near) {

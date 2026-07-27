@@ -1,0 +1,6 @@
+{"variants": {
+  "facing=north": {"model": "harbor:block/sawmill"},
+  "facing=south": {"model": "harbor:block/sawmill", "y": 180},
+  "facing=west": {"model": "harbor:block/sawmill", "y": 270},
+  "facing=east": {"model": "harbor:block/sawmill", "y": 90}
+}}

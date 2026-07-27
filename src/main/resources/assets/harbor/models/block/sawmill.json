@@ -1,0 +1,80 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "particle": "harbor:block/sawmill_side",
+  "base": "harbor:block/sawmill_base",
+  "side": "harbor:block/sawmill_side",
+  "top": "harbor:block/sawmill_top"
+ },
+ "elements": [
+  {
+   "__comment": "quatre pieds",
+   "from": [0, 0, 0], "to": [3, 6, 3],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [13, 0, 0], "to": [16, 6, 3],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [0, 0, 13], "to": [3, 6, 16],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [13, 0, 13], "to": [16, 6, 16],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "plateau de coupe",
+   "from": [0, 6, 0], "to": [16, 9, 16],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "carter moteur, a l'ARRIERE (la face avant reste degagee)",
+   "from": [2, 9, 12], "to": [14, 16, 15],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "__comment": "capot de lame : protege l'arriere du disque, laisse voir l'avant",
+   "from": [6.5, 9, 9], "to": [9.5, 15.5, 12],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "__comment": "guide de coupe le long du plateau",
+   "from": [11, 9, 1], "to": [13, 11, 12],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  }
+ ]
+}

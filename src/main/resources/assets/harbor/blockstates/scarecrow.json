@@ -1,0 +1,8 @@
+{
+ "variants": {
+  "facing=north": {"model": "harbor:block/scarecrow"},
+  "facing=east":  {"model": "harbor:block/scarecrow", "y": 90},
+  "facing=south": {"model": "harbor:block/scarecrow", "y": 180},
+  "facing=west":  {"model": "harbor:block/scarecrow", "y": 270}
+ }
+}

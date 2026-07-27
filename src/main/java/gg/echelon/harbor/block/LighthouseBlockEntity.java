@@ -52,6 +52,16 @@ public class LighthouseBlockEntity extends BlockEntity {
     private int fuel;
     /** ticks de tir accumulés depuis le dernier combustible consommé. */
     private int burn;
+    /**
+     * horloge LOCALE du phare (incrémentée à chaque tick du ticker), non persistée.
+     * <p>NB : {@code world.getTime()} fonctionne AUSSI dans les mondes-radeau —
+     * {@code RuntimeWorldProperties} (Fantasy) hérite de {@code UnmodifiableLevelProperties}
+     * sans redéfinir {@code getTime()}, seul {@code getTimeOfDay()} est figé. L'horloge
+     * locale est gardée pour une autre raison : elle désynchronise les phares entre eux
+     * (chacun démarre à un tick différent) au lieu de les faire tous scanner sur le même
+     * tick, ce qui étale la charge serveur.
+     */
+    private int clock;
     /** id d'entité de la cible verrouillée, -1 si aucune (synchronisé client). */
     private int targetId = -1;
 
@@ -79,10 +89,12 @@ public class LighthouseBlockEntity extends BlockEntity {
 
     void tickServer() {
         ServerWorld world = (ServerWorld) getWorld();
-        if (world == null || world.getTime() % 20 != 0) return;   // gate 1×/s
+        if (world == null) return;
+        clock++;                                   // horloge locale, voir doc du champ
+        if (clock % 20 != 0) return;               // gate 1×/s
 
         // ── re-scan / validation du verrou toutes les 2 s ──
-        if (world.getTime() % 40 == 0) {
+        if (clock % 40 == 0) {
             retarget(world);
         }
 
@@ -90,30 +102,42 @@ public class LighthouseBlockEntity extends BlockEntity {
         if (target == null) return;
 
         // ── tir : feu + petits dégâts de lumière, 1×/s tant que verrouillé ──
+        // Sans combustible le phare fonctionne quand même, en veilleuse (dégâts
+        // réduits, pas de mise à feu) : posé, il DOIT visiblement faire quelque
+        // chose. Le combustible est un boost, pas un interrupteur — un phare
+        // muet à la pose se lit comme un bloc cassé.
+        boolean fed = fuel > 0;
         boolean wet = target.isSubmergedInWater() || target.isTouchingWaterOrRain();
         if (wet) {
-            target.damage(world.getDamageSources().magic(), WET_DAMAGE);
+            target.damage(world.getDamageSources().magic(), fed ? WET_DAMAGE : WET_DAMAGE * 0.4f);
         } else {
-            target.setOnFireFor(4);
-            target.damage(world.getDamageSources().magic(), TICK_DAMAGE);
+            if (fed) target.setOnFireFor(4);
+            target.damage(world.getDamageSources().magic(), fed ? TICK_DAMAGE : TICK_DAMAGE * 0.5f);
         }
+        // feedback visible à CHAQUE tick de dégât : impact lumineux + flammes
         world.spawnParticles(ParticleTypes.END_ROD,
                 target.getX(), target.getBodyY(0.5), target.getZ(),
                 4, 0.2, 0.3, 0.2, 0.02);
+        world.spawnParticles(wet ? ParticleTypes.BUBBLE_POP : ParticleTypes.FLAME,
+                target.getX(), target.getBodyY(0.6), target.getZ(),
+                6, 0.25, 0.35, 0.25, 0.01);
 
-        // combustible : 1 item par BURN_TICKS_PER_FUEL ticks de tir effectif
-        burn += 20;
-        if (burn >= BURN_TICKS_PER_FUEL) {
-            burn = 0;
-            fuel--;
-            markDirty();
-            if (fuel <= 0) setTarget(world, -1);   // plus rien à brûler : extinction
+        // combustible : 1 item par BURN_TICKS_PER_FUEL ticks de tir effectif.
+        // En veilleuse (fuel == 0) il n'y a rien à consommer : le phare tire
+        // faiblement mais indéfiniment, il ne s'éteint jamais complètement.
+        if (fed) {
+            burn += 20;
+            if (burn >= BURN_TICKS_PER_FUEL) {
+                burn = 0;
+                fuel = Math.max(0, fuel - 1);
+                markDirty();
+                sync();                            // la lanterne passe en veilleuse côté client
+            }
         }
     }
 
     /** valide le verrou courant ou cherche le mob hostile le plus proche. */
     private void retarget(ServerWorld world) {
-        if (fuel <= 0) { setTarget(world, -1); return; }
         Vec3d origin = lanternPos();
 
         // verrou courant encore valide ? on le garde (UN SEUL verrou).
@@ -140,7 +164,7 @@ public class LighthouseBlockEntity extends BlockEntity {
 
     /** résout la cible verrouillée, ou {@code null} si elle n'est plus valide. */
     private LivingEntity resolveTarget(ServerWorld world) {
-        if (targetId < 0 || fuel <= 0) return null;
+        if (targetId < 0) return null;
         Entity e = world.getEntityById(targetId);
         if (e instanceof LivingEntity le && le.isAlive() && !le.isRemoved()
                 && le.squaredDistanceTo(lanternPos()) <= (double) RANGE * RANGE) {

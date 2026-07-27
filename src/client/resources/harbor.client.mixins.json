@@ -37,6 +37,7 @@
     "LightmapColorMixin",
     "LightmapDiveMixin",
     "DivingLampFogMixin",
+    "GogglesFogMixin",
     "GunFovMixin",
     "GunCrosshairMixin",
     "GunCameraMixin",

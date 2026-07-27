@@ -41,10 +41,20 @@ public class CraneBlock extends BlockWithEntity {
 
     public static final MapCodec<CraneBlock> CODEC = createCodec(CraneBlock::new);
 
-    /** base pleine + mât fin qui monte à ~5 blocs. */
+    /**
+     * Base pleine + amorce de mât sur UN bloc seulement.
+     *
+     * <p>La forme précédente montait à 78/16 (~5 blocs). C'était inopérant et
+     * nuisible : le moteur de collision ne teste que les positions de blocs
+     * réellement traversées, donc rien ne collisionnait au-delà de ~1 bloc, et
+     * le raycast d'outline ne peut pas toucher un volume qui ne passe pas par
+     * la position du bloc. Résultat : boîte de sélection géante et collisions
+     * fantômes incohérentes. On garde donc l'amorce utile, le reste du mât est
+     * purement visuel (BER).</p>
+     */
     private static final VoxelShape SHAPE = VoxelShapes.union(
             VoxelShapes.fullCube(),
-            createCuboidShape(5, 16, 5, 11, 78, 11));
+            createCuboidShape(5, 16, 5, 11, 32, 11));
 
     public CraneBlock(Settings settings) { super(settings); }
 

@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " M ",
+  "G G",
+  " G "
+ ],
+ "key": {
+  "M": {
+   "item": "minecraft:glistering_melon_slice"
+  },
+  "G": {
+   "item": "minecraft:gold_ingot"
+  }
+ },
+ "result": {
+  "id": "harbor:anneau_vitalite",
+  "count": 1
+ }
+}

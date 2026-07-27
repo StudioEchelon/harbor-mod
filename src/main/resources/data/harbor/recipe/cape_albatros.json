@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "SFS",
+  "WWW",
+  "WWW"
+ ],
+ "key": {
+  "S": {
+   "item": "minecraft:string"
+  },
+  "F": {
+   "item": "minecraft:feather"
+  },
+  "W": {
+   "item": "minecraft:white_wool"
+  }
+ },
+ "result": {
+  "id": "harbor:cape_albatros",
+  "count": 1
+ }
+}

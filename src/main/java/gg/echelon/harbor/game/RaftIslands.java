@@ -102,7 +102,14 @@ public final class RaftIslands {
         CAVE(9, 0.16f, 110, 0xCA4E33L, 2),
         LIGHTHOUSE(14, 0.10f, 130, 0x11FE55L, 4),
         MERCHANT(16, 0.08f, 160, 0xACE199L, 5),
-        VOLCANIC(20, 0.06f, 250, 0xF01CA1L, 6);
+        VOLCANIC(20, 0.06f, 250, 0xF01CA1L, 6),
+        // ── structures flottantes HABITÉES (bois, pilotis, mobilier) ───
+        /** cabane de pêcheur abandonnée : occasionnelle, délabrée, petit loot. */
+        FISHER_SHACK(8, 0.20f, 70, 0x5CA8B1L, 2),
+        /** taverne aquatique : rare, chaleureuse, loot de nourriture/boisson. */
+        TAVERN(18, 0.07f, 150, 0x7A0E12L, 5),
+        /** ponton-maison : LA PLUS RARE du fichier (densité ≈ 4× sous VOLCANIC). */
+        PONTOON(28, 0.03f, 180, 0x90D70CL, 8);
 
         final int cell;
         final float chance;
@@ -132,7 +139,8 @@ public final class RaftIslands {
         ServerWorld world;
         List<Map.Entry<BlockPos, BlockState>> blocks;
         int idx = 0;
-        BlockPos chest;
+        /** jusqu'à 3 conteneurs à remplir en fin de chantier (coffres ET tonneaux). */
+        BlockPos[] chests;
         BlockPos villagerAt;   // non-null → village : PNJ à spawner à la fin
         BlockPos animalsAt;    // non-null → pâturage : bêtes à spawner à la fin
         long seed;
@@ -338,7 +346,11 @@ public final class RaftIslands {
                 b.world.setBlockState(pos, e.getValue(), 2 | 16);
             }
             if (b.idx >= b.blocks.size()) {
-                if (b.chest != null) fillChest(b.world, b.chest, Random.create(b.seed), b.kind);
+                for (int i = 0; i < b.chests.length; i++) {
+                    if (b.chests[i] != null) {
+                        fillChest(b.world, b.chests[i], Random.create(b.seed ^ (i * 0x51E5L)), b.kind, i);
+                    }
+                }
                 if (b.villagerAt != null) spawnVillagers(b.world, b.villagerAt, Random.create(b.seed ^ 0x7E0FL));
                 if (b.animalsAt != null) spawnPastureAnimals(b.world, b.animalsAt, Random.create(b.seed ^ 0xA21AL));
                 BUILDING.remove(0);
@@ -354,7 +366,7 @@ public final class RaftIslands {
         int surf = waterSurface(world, c.getX(), c.getZ());
         if (surf == -9999) return;
         Random rnd = Random.create(world.getSeed() ^ c.asLong() ^ 0xAF7L);
-        BlockPos[] chest = new BlockPos[1];
+        BlockPos[] chest = new BlockPos[3];   // [0] principal, [1..2] conteneurs secondaires
         BlockPos[] villager = new BlockPos[1];
         @SuppressWarnings("unchecked")
         Map<BlockPos, BlockState>[] box = new Map[1];
@@ -380,11 +392,14 @@ public final class RaftIslands {
             case LIGHTHOUSE -> lighthousePlan(world, c, surf, rnd);
             case MERCHANT -> merchantPlan(world, c, surf, rnd);
             case VOLCANIC -> volcanicPlan(world, c, surf, rnd, chest);
+            case FISHER_SHACK -> fisherShackPlan(world, c, surf, rnd, chest);
+            case TAVERN -> tavernPlan(world, c, surf, rnd, chest);
+            case PONTOON -> pontoonPlan(world, c, surf, rnd, chest);
         });
         Build b = new Build();
         b.world = world;
         b.blocks = new ArrayList<>(box[0].entrySet());
-        b.chest = chest[0];
+        b.chests = chest;
         b.villagerAt = villager[0];
         b.animalsAt = animals[0];
         b.seed = c.asLong();
@@ -1135,6 +1150,383 @@ public final class RaftIslands {
         return out;
     }
 
+    // ══════════════════════════════════════════════════════════════════
+    //  STRUCTURES FLOTTANTES HABITÉES (ponton-maison / taverne / cabane)
+    // ══════════════════════════════════════════════════════════════════
+    /** les 4 orientations possibles d'une façade (déterministe via Random). */
+    private static final Direction[] HDIRS = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+
+    /**
+     * TOIT EN PYRAMIDE À GRADINS (escaliers tournés vers le centre), commun aux
+     * trois bâtiments. Chaque colonne du plan reçoit EXACTEMENT un bloc de toit
+     * (l'anneau {@code r} monte d'un cran) : couverture étanche vue du ciel.
+     *
+     * @param hx,hz demi-emprise du bâtiment (mur compris)
+     * @param capR  anneau à partir duquel on pose le faîtage plat
+     */
+    private static void roofPyramid(Map<BlockPos, BlockState> out, BlockPos c, int hx, int hz,
+                                    int yBase, int capR, Block stairs, Block cap, long ns, float holes) {
+        for (int dx = -hx; dx <= hx; dx++) {
+            for (int dz = -hz; dz <= hz; dz++) {
+                int rx = hx - Math.abs(dx), rz = hz - Math.abs(dz);
+                int r = Math.min(rx, rz);
+                int y = yBase + Math.min(r, capR);
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                // toit troué (cabane abandonnée) : on saute quelques tuiles
+                if (holes > 0 && nrand(ns ^ 0x70175L, x, z) < holes) continue;
+                BlockPos p = new BlockPos(x, y, z);
+                if (r >= capR) { out.put(p, cap.getDefaultState()); continue; }
+                Direction d = rx <= rz
+                        ? (dx > 0 ? Direction.WEST : Direction.EAST)
+                        : (dz > 0 ? Direction.NORTH : Direction.SOUTH);
+                out.put(p, stairs.getDefaultState().with(StairsBlock.FACING, d));
+            }
+        }
+    }
+
+    /**
+     * MURS d'un bâtiment rectangulaire : poteaux (rondins) aux angles, planches
+     * ailleurs, vitres à mi-hauteur au milieu de chaque pan. {@code decay} > 0
+     * troue les murs (cabane abandonnée).
+     */
+    private static void walls(Map<BlockPos, BlockState> out, BlockPos c, int hx, int hz, int y0, int h,
+                              Block plank, Block post, Block pane, long ns, float decay) {
+        for (int dx = -hx; dx <= hx; dx++) {
+            for (int dz = -hz; dz <= hz; dz++) {
+                boolean edge = Math.abs(dx) == hx || Math.abs(dz) == hz;
+                if (!edge) continue;
+                boolean corner = Math.abs(dx) == hx && Math.abs(dz) == hz;
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                for (int y = 0; y < h; y++) {
+                    // vitres : à mi-hauteur, à ±1 du milieu du pan (jamais aux angles)
+                    boolean along = Math.abs(dx) == hx ? Math.abs(dz) == 1 : Math.abs(dx) == 1;
+                    boolean window = !corner && pane != null && y == h / 2 && along;
+                    if (!corner && decay > 0 && nrand(ns ^ (y * 0x2C1AL), x, z) < decay) continue;
+                    out.put(new BlockPos(x, y0 + y, z),
+                            (corner ? post : window ? pane : plank).getDefaultState());
+                }
+            }
+        }
+    }
+
+    /** garde-corps partiel sur le pourtour d'une plateforme (ouverture au ponton). */
+    private static void railing(Map<BlockPos, BlockState> out, BlockPos c, int hx, int hz, int deck,
+                                BlockState fence, long ns, float density, BlockPos gapA, BlockPos gapB) {
+        for (int dx = -hx; dx <= hx; dx++) {
+            for (int dz = -hz; dz <= hz; dz++) {
+                if (Math.abs(dx) != hx && Math.abs(dz) != hz) continue;
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                if (gapA != null && gapA.getX() == x && gapA.getZ() == z) continue;
+                if (gapB != null && gapB.getX() == x && gapB.getZ() == z) continue;
+                if (nrand(ns ^ 0xFE9CEL, x, z) < density) out.putIfAbsent(new BlockPos(x, deck + 1, z), fence);
+            }
+        }
+    }
+
+    /** ponton d'accostage 2 de large partant du bord de la plateforme. */
+    private static BlockPos jetty(Map<BlockPos, BlockState> out, BlockPos c, Direction d, int from, int len,
+                                  int deck, int surf, BlockState plank, BlockState log, long ns, float decay) {
+        BlockPos end = c.offset(d, from + len - 1);
+        for (int i = from; i < from + len; i++) {
+            for (int w = 0; w <= 1; w++) {
+                BlockPos p = c.offset(d, i).offset(d.rotateYClockwise(), w);
+                if (decay > 0 && nrand(ns ^ 0xD0C4L, p.getX(), p.getZ()) < decay) continue;
+                out.putIfAbsent(new BlockPos(p.getX(), deck, p.getZ()), plank);
+                if (w == 0 && i % 3 == 0) {
+                    for (int y = surf - 5; y < deck; y++) out.putIfAbsent(new BlockPos(p.getX(), y, p.getZ()), log);
+                }
+            }
+        }
+        return end;
+    }
+
+    /**
+     * PONTON-MAISON (la structure la plus rare du fichier) — ponton 13×11 en
+     * chêne sur pilotis de sapin, petite maison 7×7 SOIGNÉE : murs planches +
+     * poteaux, fenêtres en vitres, porte de chêne, toit en escaliers à trois
+     * gradins, lanternes suspendues, et un intérieur réellement MEUBLÉ (lit,
+     * table, établi, pot de fleurs, coffre bien garni). Aspect « habité » :
+     * garde-corps, jardinières, ponton d'accostage avec fanal.
+     */
+    private static Map<BlockPos, BlockState> pontoonPlan(ServerWorld world, BlockPos c, int surf,
+                                                         Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int deck = surf + 2;                         // 385 : plancher au sec
+        long ns = world.getSeed() ^ c.asLong() ^ 0x90D70CL;
+        BlockState plank = Blocks.OAK_PLANKS.getDefaultState();
+        BlockState log = Blocks.SPRUCE_LOG.getDefaultState();
+        BlockState fence = Blocks.OAK_FENCE.getDefaultState();
+        Direction face = HDIRS[rnd.nextInt(4)];      // façade : porte + ponton
+        Direction back = face.getOpposite();
+        Direction right = face.rotateYClockwise();
+        // plateforme CARRÉE 13×13 : toutes les cotes (porte, ponton, garde-corps)
+        // sont alors identiques quelle que soit l'orientation tirée.
+        int phx = 6, phz = 6;
+
+        platform(out, c.getX() - phx, c.getZ() - phz, 2 * phx + 1, 2 * phz + 1, deck, surf, plank, log);
+        // PILIER CENTRAL jusqu'à deck-1 = 384 : c'est la SONDE d'idempotence de
+        // build() (sans ce bloc, le site se régénérerait en boucle).
+        for (int y = surf - 7; y < deck; y++) out.put(new BlockPos(c.getX(), y, c.getZ()), log);
+
+        // ── maison 7×7, murs 3 de haut ──────────────────────────────────
+        int y0 = deck + 1, wallH = 3;
+        walls(out, c, 3, 3, y0, wallH, Blocks.OAK_PLANKS, Blocks.OAK_LOG, Blocks.GLASS_PANE, ns, 0f);
+        // sol intérieur : parquet plus clair
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                out.put(new BlockPos(c.getX() + dx, deck, c.getZ() + dz), Blocks.BIRCH_PLANKS.getDefaultState());
+            }
+        }
+        // porte de chêne (2 blocs) au milieu de la façade
+        BlockPos door = c.offset(face, 3);
+        out.put(new BlockPos(door.getX(), y0, door.getZ()), Blocks.OAK_DOOR.getDefaultState()
+                .with(Properties.HORIZONTAL_FACING, back)
+                .with(Properties.DOUBLE_BLOCK_HALF, net.minecraft.block.enums.DoubleBlockHalf.LOWER));
+        out.put(new BlockPos(door.getX(), y0 + 1, door.getZ()), Blocks.OAK_DOOR.getDefaultState()
+                .with(Properties.HORIZONTAL_FACING, back)
+                .with(Properties.DOUBLE_BLOCK_HALF, net.minecraft.block.enums.DoubleBlockHalf.UPPER));
+        // seuil : dalle devant la porte
+        BlockPos step = c.offset(face, 4);
+        out.put(new BlockPos(step.getX(), deck + 1, step.getZ()),
+                Blocks.OAK_SLAB.getDefaultState());
+        roofPyramid(out, c, 3, 3, y0 + wallH, 2, Blocks.OAK_STAIRS, Blocks.OAK_PLANKS, ns, 0f);
+
+        // ── intérieur meublé ────────────────────────────────────────────
+        BlockPos foot = c.offset(back, 1), head = c.offset(back, 2);
+        Block bedB = switch (rnd.nextInt(3)) {
+            case 0 -> Blocks.RED_BED;
+            case 1 -> Blocks.LIGHT_BLUE_BED;
+            default -> Blocks.WHITE_BED;
+        };
+        out.put(new BlockPos(foot.getX(), y0, foot.getZ()), bedB.getDefaultState()
+                .with(Properties.HORIZONTAL_FACING, back)
+                .with(Properties.BED_PART, net.minecraft.block.enums.BedPart.FOOT));
+        out.put(new BlockPos(head.getX(), y0, head.getZ()), bedB.getDefaultState()
+                .with(Properties.HORIZONTAL_FACING, back)
+                .with(Properties.BED_PART, net.minecraft.block.enums.BedPart.HEAD));
+        // table (poteau + plateau) + établi + pot de fleurs
+        BlockPos table = c.offset(face, 1).offset(right, 2);
+        out.put(new BlockPos(table.getX(), y0, table.getZ()), Blocks.OAK_FENCE.getDefaultState());
+        out.put(new BlockPos(table.getX(), y0 + 1, table.getZ()), Blocks.OAK_SLAB.getDefaultState());
+        BlockPos bench = c.offset(back, 2).offset(right, 2);
+        out.put(new BlockPos(bench.getX(), y0, bench.getZ()), Blocks.CRAFTING_TABLE.getDefaultState());
+        BlockPos pot = c.offset(face, 2).offset(right.getOpposite(), 2);
+        out.put(new BlockPos(pot.getX(), y0, pot.getZ()), Blocks.POTTED_POPPY.getDefaultState());
+        // coffre de la maison (butin le plus intéressant du fichier)
+        BlockPos chest = c.offset(back, 2).offset(right.getOpposite(), 2);
+        out.put(new BlockPos(chest.getX(), y0, chest.getZ()),
+                Blocks.CHEST.getDefaultState().with(Properties.HORIZONTAL_FACING, face));
+        chestOut[0] = new BlockPos(chest.getX(), y0, chest.getZ());
+        // lanternes suspendues sous le faîtage (le toit couvre l'anneau central)
+        BlockState hung = Blocks.LANTERN.getDefaultState().with(Properties.HANGING, true);
+        out.put(new BlockPos(c.getX(), y0 + wallH + 1, c.getZ()), hung);
+
+        // ── extérieur : garde-corps, fanaux, jardinières, ponton ────────
+        BlockPos gapA = c.offset(face, phx);         // ouverture du garde-corps sur le ponton
+        BlockPos gapB = gapA.offset(right);
+        railing(out, c, phx, phz, deck, fence, ns, 0.72f, gapA, gapB);
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                BlockPos corner = new BlockPos(c.getX() + sx * phx, deck + 1, c.getZ() + sz * phz);
+                out.put(corner, fence);
+                out.put(corner.up(), Blocks.LANTERN.getDefaultState());
+            }
+        }
+        BlockPos crate = c.offset(right, 5);
+        out.put(new BlockPos(crate.getX(), deck + 1, crate.getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(crate.getX(), deck + 2, crate.getZ()), Blocks.POTTED_DANDELION.getDefaultState());
+        BlockPos comp = c.offset(right.getOpposite(), 5);
+        out.put(new BlockPos(comp.getX(), deck + 1, comp.getZ()), Blocks.COMPOSTER.getDefaultState());
+        BlockPos end = jetty(out, c, face, phx + 1, 6, deck, surf, plank, log, ns, 0f);
+        out.put(new BlockPos(end.getX(), deck + 1, end.getZ()), fence);
+        out.put(new BlockPos(end.getX(), deck + 2, end.getZ()), Blocks.LANTERN.getDefaultState());
+        return out;
+    }
+
+    /**
+     * TAVERNE AQUATIQUE (rare) — grande plateforme 15×13 en chêne noir, salle
+     * 11×9 : comptoir avec plan de travail en dalles, tabourets (clôture +
+     * dalle), deux tables, tonneaux de réserve, cheminée à feu de camp,
+     * lanternes chaudes suspendues. Loot de nourriture/boisson (coffre du
+     * comptoir + tonneau de réserve).
+     */
+    private static Map<BlockPos, BlockState> tavernPlan(ServerWorld world, BlockPos c, int surf,
+                                                        Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int deck = surf + 2;
+        long ns = world.getSeed() ^ c.asLong() ^ 0x7A0E12L;
+        BlockState plank = Blocks.DARK_OAK_PLANKS.getDefaultState();
+        BlockState log = Blocks.SPRUCE_LOG.getDefaultState();
+        BlockState fence = Blocks.DARK_OAK_FENCE.getDefaultState();
+        Direction face = HDIRS[rnd.nextInt(4)];
+        Direction back = face.getOpposite();
+        Direction right = face.rotateYClockwise();
+        Direction left = right.getOpposite();
+        int phx = 7, phz = 7;                        // plateforme CARRÉE 15×15
+
+        platform(out, c.getX() - phx, c.getZ() - phz, 2 * phx + 1, 2 * phz + 1, deck, surf, plank, log);
+        for (int y = surf - 7; y < deck; y++) out.put(new BlockPos(c.getX(), y, c.getZ()), log);   // sonde 384
+
+        // ── salle 11×11, murs 4 de haut ─────────────────────────────────
+        int y0 = deck + 1, wallH = 4;
+        walls(out, c, 5, 5, y0, wallH, Blocks.SPRUCE_PLANKS, Blocks.DARK_OAK_LOG, Blocks.GLASS_PANE, ns, 0f);
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                out.put(new BlockPos(c.getX() + dx, deck, c.getZ() + dz), Blocks.SPRUCE_PLANKS.getDefaultState());
+            }
+        }
+        // double porte au milieu de la façade
+        for (int w = 0; w <= 1; w++) {
+            BlockPos d = c.offset(face, 5).offset(right, w);
+            out.put(new BlockPos(d.getX(), y0, d.getZ()), Blocks.AIR.getDefaultState());
+            out.put(new BlockPos(d.getX(), y0 + 1, d.getZ()), Blocks.AIR.getDefaultState());
+        }
+        roofPyramid(out, c, 5, 5, y0 + wallH, 2, Blocks.DARK_OAK_STAIRS, Blocks.DARK_OAK_PLANKS, ns, 0f);
+
+        // ── comptoir : rangée au fond, plan de travail en dalles ────────
+        BlockPos barMid = c.offset(back, 2);
+        for (int i = -3; i <= 3; i++) {
+            BlockPos p = barMid.offset(right, i);
+            out.put(new BlockPos(p.getX(), y0, p.getZ()), Blocks.DARK_OAK_PLANKS.getDefaultState());
+            out.put(new BlockPos(p.getX(), y0 + 1, p.getZ()), Blocks.DARK_OAK_SLAB.getDefaultState());
+        }
+        // tabourets devant le comptoir : clôture + dalle (assise à hauteur du bar)
+        for (int i = -2; i <= 2; i += 2) {
+            BlockPos s = barMid.offset(face, 1).offset(right, i);
+            out.put(new BlockPos(s.getX(), y0, s.getZ()), Blocks.SPRUCE_FENCE.getDefaultState());
+            out.put(new BlockPos(s.getX(), y0 + 1, s.getZ()), Blocks.SPRUCE_SLAB.getDefaultState());
+        }
+        // réserve DERRIÈRE le comptoir : tonneaux + alambic + chaudron (le fût)
+        BlockPos res = c.offset(back, 3);
+        out.put(new BlockPos(res.offset(left, 3).getX(), y0, res.offset(left, 3).getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(res.offset(left, 2).getX(), y0, res.offset(left, 2).getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(res.offset(left, 2).getX(), y0 + 1, res.offset(left, 2).getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(res.offset(right, 2).getX(), y0, res.offset(right, 2).getZ()), Blocks.BREWING_STAND.getDefaultState());
+        out.put(new BlockPos(res.offset(right, 3).getX(), y0, res.offset(right, 3).getZ()), Blocks.WATER_CAULDRON.getDefaultState());
+        BlockPos barChest = res.offset(left, 3);
+        chestOut[1] = new BlockPos(barChest.getX(), y0, barChest.getZ());   // tonneau de réserve
+
+        // coffre du patron, derrière le comptoir (au centre de la réserve)
+        BlockPos chest = res;
+        out.put(new BlockPos(chest.getX(), y0, chest.getZ()),
+                Blocks.CHEST.getDefaultState().with(Properties.HORIZONTAL_FACING, face));
+        chestOut[0] = new BlockPos(chest.getX(), y0, chest.getZ());
+
+        // ── deux tables avec tabourets, côté salle ──────────────────────
+        for (int s = -1; s <= 1; s += 2) {
+            BlockPos t = c.offset(face, 2).offset(right, 3 * s);
+            out.put(new BlockPos(t.getX(), y0, t.getZ()), Blocks.SPRUCE_FENCE.getDefaultState());
+            out.put(new BlockPos(t.getX(), y0 + 1, t.getZ()), Blocks.SPRUCE_SLAB.getDefaultState());
+            for (Direction d : new Direction[]{face, back}) {
+                BlockPos st = t.offset(d);
+                out.putIfAbsent(new BlockPos(st.getX(), y0, st.getZ()), Blocks.SPRUCE_FENCE.getDefaultState());
+                out.putIfAbsent(new BlockPos(st.getX(), y0 + 1, st.getZ()), Blocks.SPRUCE_SLAB.getDefaultState());
+            }
+        }
+        // ── cheminée d'angle + lanternes chaudes suspendues ─────────────
+        BlockPos hearth = c.offset(face, 3).offset(left, 3);
+        out.put(new BlockPos(hearth.getX(), y0, hearth.getZ()), Blocks.BRICKS.getDefaultState());
+        out.put(new BlockPos(hearth.getX(), y0 + 1, hearth.getZ()), Blocks.CAMPFIRE.getDefaultState());
+        BlockState hung = Blocks.LANTERN.getDefaultState().with(Properties.HANGING, true);
+        for (int s = -1; s <= 1; s += 2) {
+            BlockPos l = c.offset(right, 2 * s);
+            out.put(new BlockPos(l.getX(), y0 + wallH + 1, l.getZ()), hung);
+        }
+        out.put(new BlockPos(c.getX(), y0 + wallH + 1, c.getZ()), hung);
+
+        // ── terrasse : garde-corps, fanaux, tonneaux, ponton d'amarrage ─
+        BlockPos gapA = c.offset(face, phx);
+        railing(out, c, phx, phz, deck, fence, ns, 0.70f, gapA, gapA.offset(right));
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                BlockPos corner = new BlockPos(c.getX() + sx * phx, deck + 1, c.getZ() + sz * phz);
+                out.put(corner, fence);
+                out.put(corner.up(), Blocks.LANTERN.getDefaultState());
+            }
+        }
+        BlockPos yard = c.offset(back, 6);
+        out.put(new BlockPos(yard.getX(), deck + 1, yard.getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(yard.offset(right).getX(), deck + 1, yard.offset(right).getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(yard.offset(right).getX(), deck + 2, yard.offset(right).getZ()), Blocks.BARREL.getDefaultState());
+        BlockPos end = jetty(out, c, face, phx + 1, 7, deck, surf, plank, log, ns, 0f);
+        out.put(new BlockPos(end.getX(), deck + 1, end.getZ()), fence);
+        out.put(new BlockPos(end.getX(), deck + 2, end.getZ()), Blocks.LANTERN.getDefaultState());
+        return out;
+    }
+
+    /**
+     * CABANE DE PÊCHEUR ABANDONNÉE (occasionnelle) — petite plateforme 9×9 aux
+     * planches MANQUANTES, cabane 5×5 aux murs troués, toit percé, filets
+     * (toiles d'araignée + clôtures tendues), tonneau, canne oubliée dans un
+     * coffre au maigre butin de pêche. Aucun éclairage : elle est morte.
+     */
+    private static Map<BlockPos, BlockState> fisherShackPlan(ServerWorld world, BlockPos c, int surf,
+                                                             Random rnd, BlockPos[] chestOut) {
+        Map<BlockPos, BlockState> out = new LinkedHashMap<>();
+        int deck = surf + 2;
+        long ns = world.getSeed() ^ c.asLong() ^ 0x5CA8B1L;
+        BlockState plank = Blocks.SPRUCE_PLANKS.getDefaultState();
+        BlockState log = Blocks.SPRUCE_LOG.getDefaultState();
+        BlockState fence = Blocks.SPRUCE_FENCE.getDefaultState();
+        Direction face = HDIRS[rnd.nextInt(4)];
+        Direction back = face.getOpposite();
+        Direction right = face.rotateYClockwise();
+        int ph = 4;                                   // plateforme 9×9
+
+        // plancher DÉLABRÉ : ~18 % des planches manquent, pilotis irréguliers
+        for (int dx = -ph; dx <= ph; dx++) {
+            for (int dz = -ph; dz <= ph; dz++) {
+                int x = c.getX() + dx, z = c.getZ() + dz;
+                if (nrand(ns, x, z) < 0.18) continue;
+                out.put(new BlockPos(x, deck, z), plank);
+                boolean rim = Math.abs(dx) == ph || Math.abs(dz) == ph;
+                if (rim && (x + z) % 3 == 0) {
+                    int bottom = nrand(ns ^ 0xB0EL, x, z) < 0.25 ? deck - 3 : surf - 6;   // pilotis brisés
+                    for (int y = bottom; y < deck; y++) out.putIfAbsent(new BlockPos(x, y, z), log);
+                }
+            }
+        }
+        // SONDE d'idempotence : colonne centrale pleine jusqu'à 384 (jamais trouée)
+        out.put(new BlockPos(c.getX(), deck, c.getZ()), plank);
+        for (int y = surf - 6; y < deck; y++) out.put(new BlockPos(c.getX(), y, c.getZ()), log);
+
+        // ── cabane 5×5, murs 3 de haut, ~22 % de planches arrachées ─────
+        int y0 = deck + 1, wallH = 3;
+        walls(out, c, 2, 2, y0, wallH, Blocks.SPRUCE_PLANKS, Blocks.STRIPPED_SPRUCE_LOG, null, ns, 0.22f);
+        BlockPos door = c.offset(face, 2);
+        out.put(new BlockPos(door.getX(), y0, door.getZ()), Blocks.AIR.getDefaultState());
+        out.put(new BlockPos(door.getX(), y0 + 1, door.getZ()), Blocks.AIR.getDefaultState());
+        roofPyramid(out, c, 2, 2, y0 + wallH, 1, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB, ns, 0.25f);
+
+        // ── filets : toiles d'araignée + clôtures tendues entre deux mâts ─
+        BlockPos mastA = c.offset(right, 3).offset(face, 3);
+        BlockPos mastB = c.offset(right, 3).offset(back, 3);
+        for (int y = deck + 1; y <= deck + 3; y++) {
+            out.putIfAbsent(new BlockPos(mastA.getX(), y, mastA.getZ()), fence);
+            out.putIfAbsent(new BlockPos(mastB.getX(), y, mastB.getZ()), fence);
+        }
+        for (int i = -2; i <= 2; i++) {
+            BlockPos p = c.offset(right, 3).offset(face, i);
+            out.putIfAbsent(new BlockPos(p.getX(), deck + 3, p.getZ()), fence);
+            if (nrand(ns ^ 0xF11E7L, p.getX(), p.getZ()) < 0.55) {
+                out.putIfAbsent(new BlockPos(p.getX(), deck + 2, p.getZ()), Blocks.COBWEB.getDefaultState());
+            }
+        }
+        // ── intérieur : coffre (canne oubliée), tonneau, chaudron, toiles ─
+        BlockPos chest = c.offset(back, 1).offset(right, 1);
+        out.put(new BlockPos(chest.getX(), y0, chest.getZ()),
+                Blocks.CHEST.getDefaultState().with(Properties.HORIZONTAL_FACING, face));
+        chestOut[0] = new BlockPos(chest.getX(), y0, chest.getZ());
+        BlockPos barrel = c.offset(back, 1).offset(right.getOpposite(), 1);
+        out.put(new BlockPos(barrel.getX(), y0, barrel.getZ()), Blocks.BARREL.getDefaultState());
+        out.put(new BlockPos(c.getX(), y0, c.getZ()), Blocks.CAULDRON.getDefaultState());
+        out.put(new BlockPos(c.offset(face, 1).getX(), y0 + 2, c.offset(face, 1).getZ()), Blocks.COBWEB.getDefaultState());
+        // ponton pourri + tonneau échoué à l'extérieur
+        BlockPos end = jetty(out, c, face, ph + 1, 4, deck, surf, plank, log, ns, 0.30f);
+        out.putIfAbsent(new BlockPos(end.getX(), deck + 1, end.getZ()), Blocks.BARREL.getDefaultState());
+        return out;
+    }
+
     // ── végétation / butin partagés ────────────────────────────────────
     private static final Block[] FLOWERS = {Blocks.DANDELION, Blocks.POPPY, Blocks.OXEYE_DAISY,
             Blocks.CORNFLOWER, Blocks.AZURE_BLUET};
@@ -1169,20 +1561,73 @@ public final class RaftIslands {
         return list.get(rnd.nextInt(list.size()));
     }
 
-    /** butin : modeste au village (vivres + outillage), un peu mieux sur les grandes îles. */
-    private static void fillChest(ServerWorld world, BlockPos chestP, Random rnd, Kind kind) {
-        if (!(world.getBlockEntity(chestP) instanceof ChestBlockEntity ch)) return;
-        if (kind == Kind.VILLAGE) {
-            ch.setStack(10, new ItemStack(Items.BREAD, 3 + rnd.nextInt(4)));
-            ch.setStack(12, new ItemStack(Items.COD, 2 + rnd.nextInt(4)));
-            ch.setStack(14, new ItemStack(Items.STRING, 2 + rnd.nextInt(3)));
-            if (rnd.nextFloat() < 0.5f) ch.setStack(16, new ItemStack(Items.FISHING_ROD, 1));
-            if (rnd.nextFloat() < 0.4f) ch.setStack(11, new ItemStack(Items.EMERALD, 1 + rnd.nextInt(2)));
-        } else {
-            ch.setStack(11, new ItemStack(Items.OAK_SAPLING, 1 + rnd.nextInt(2)));
-            ch.setStack(13, new ItemStack(Items.IRON_INGOT, 1 + rnd.nextInt(3)));
-            if (rnd.nextFloat() < 0.35f) ch.setStack(15, new ItemStack(Items.EMERALD, 1 + rnd.nextInt(3)));
+    /**
+     * Butin : modeste au village (vivres + outillage), un peu mieux sur les
+     * grandes îles, et thématique pour les trois structures habitées. Accepte
+     * tout conteneur (coffre ET tonneau) via {@link net.minecraft.inventory.Inventory}.
+     *
+     * @param slot rang du conteneur dans la structure (0 = principal)
+     */
+    private static void fillChest(ServerWorld world, BlockPos chestP, Random rnd, Kind kind, int slot) {
+        if (!(world.getBlockEntity(chestP) instanceof net.minecraft.inventory.Inventory inv)) return;
+        if (inv.size() < 27) return;
+        switch (kind) {
+            case VILLAGE -> {
+                inv.setStack(10, new ItemStack(Items.BREAD, 3 + rnd.nextInt(4)));
+                inv.setStack(12, new ItemStack(Items.COD, 2 + rnd.nextInt(4)));
+                inv.setStack(14, new ItemStack(Items.STRING, 2 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.5f) inv.setStack(16, new ItemStack(Items.FISHING_ROD, 1));
+                if (rnd.nextFloat() < 0.4f) inv.setStack(11, new ItemStack(Items.EMERALD, 1 + rnd.nextInt(2)));
+            }
+            // PONTON-MAISON : la structure la plus rare → le meilleur butin du fichier
+            case PONTOON -> {
+                inv.setStack(9, new ItemStack(Items.BREAD, 4 + rnd.nextInt(5)));
+                inv.setStack(11, new ItemStack(Items.IRON_INGOT, 3 + rnd.nextInt(6)));
+                inv.setStack(13, new ItemStack(Items.GOLD_INGOT, 1 + rnd.nextInt(4)));
+                inv.setStack(15, new ItemStack(Items.EMERALD, 2 + rnd.nextInt(5)));
+                inv.setStack(17, new ItemStack(Items.OAK_SAPLING, 2 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.55f) inv.setStack(4, new ItemStack(Items.DIAMOND, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.45f) inv.setStack(6, new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM, 1 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.20f) inv.setStack(22, new ItemStack(gg.echelon.harbor.HarborBlocks.ZIRCON_INGOT, 1));
+                if (rnd.nextFloat() < 0.35f) {
+                    var set = gg.echelon.harbor.HarborOres.SETS.get(rnd.nextInt(gg.echelon.harbor.HarborOres.SETS.size()));
+                    inv.setStack(20, new ItemStack(set.gem(), 1 + rnd.nextInt(2)));
+                }
+            }
+            // TAVERNE : la table et la cave — nourriture et boisson
+            case TAVERN -> {
+                inv.setStack(9, new ItemStack(Items.BREAD, 3 + rnd.nextInt(5)));
+                inv.setStack(10, new ItemStack(slot == 0 ? Items.COOKED_COD : Items.COOKED_SALMON, 2 + rnd.nextInt(5)));
+                inv.setStack(12, new ItemStack(Items.MUSHROOM_STEW, 1 + rnd.nextInt(2)));
+                inv.setStack(14, new ItemStack(Items.GLASS_BOTTLE, 2 + rnd.nextInt(4)));
+                if (rnd.nextFloat() < 0.55f) inv.setStack(16, new ItemStack(Items.HONEY_BOTTLE, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.40f) inv.setStack(11, new ItemStack(Items.MILK_BUCKET, 1));
+                if (rnd.nextFloat() < 0.35f) inv.setStack(13, new ItemStack(Items.GOLDEN_CARROT, 1 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.30f) inv.setStack(15, new ItemStack(Items.CAKE, 1));
+                if (rnd.nextFloat() < 0.45f) inv.setStack(17, new ItemStack(Items.EMERALD, 1 + rnd.nextInt(3)));
+            }
+            // CABANE ABANDONNÉE : pêche et appâts, rien de brillant
+            case FISHER_SHACK -> {
+                inv.setStack(10, new ItemStack(Items.STRING, 2 + rnd.nextInt(5)));
+                inv.setStack(12, new ItemStack(Items.COD, 1 + rnd.nextInt(3)));
+                inv.setStack(14, new ItemStack(Items.WHEAT_SEEDS, 2 + rnd.nextInt(6)));   // appâts
+                if (rnd.nextFloat() < 0.60f) {
+                    ItemStack rod = new ItemStack(Items.FISHING_ROD);
+                    rod.setDamage(30 + rnd.nextInt(28));                                  // canne oubliée, usée
+                    inv.setStack(16, rod);
+                }
+                if (rnd.nextFloat() < 0.35f) inv.setStack(9, new ItemStack(Items.SALMON, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.30f) inv.setStack(11, new ItemStack(Items.BONE, 1 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.25f) inv.setStack(13, new ItemStack(Items.INK_SAC, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.10f) inv.setStack(15, new ItemStack(Items.NAUTILUS_SHELL, 1));
+            }
+            default -> {
+                inv.setStack(11, new ItemStack(Items.OAK_SAPLING, 1 + rnd.nextInt(2)));
+                inv.setStack(13, new ItemStack(Items.IRON_INGOT, 1 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.35f) inv.setStack(15, new ItemStack(Items.EMERALD, 1 + rnd.nextInt(3)));
+            }
         }
+        inv.markDirty();
     }
 
     // ── value-noise déterministe (même famille qu'Islands) ─────────────

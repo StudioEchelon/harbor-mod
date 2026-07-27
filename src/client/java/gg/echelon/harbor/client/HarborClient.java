@@ -322,6 +322,7 @@ public class HarborClient implements ClientModInitializer {
         HarborChestsClient.init();   // écran des coffres progressifs
         HarborMachinesClient.init();  // écran générique des machines (grill, tamis, creuset…)
         HarborRanchClient.init();     // BER du vivier (créatures qui nagent, sans entité) — Phase 1 ranch
+        HarborAgricultureClient.init();  // renderers corbeau + tracteur (modèles 3D faits main)
         HarborLighthouseClient.init(); // BER du phare défensif (tour + lanterne rotative + faisceau)
         gg.echelon.harbor.client.HarborRaidersClient.initClient();   // rendus mouette/glouton
         // Codex du marin (équivalent NEI) : touche H
@@ -633,6 +634,15 @@ public class HarborClient implements ClientModInitializer {
                     else if (payload.open()) ctx.client().setScreen(new LaboScreen(payload));
                 }));
 
+        // /accessoires, /curios → 5 emplacements Baubles/Curios. open()=false :
+        // simple refresh (aussi poussé à la connexion pour les lunettes de plongée).
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.AccessoriesDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    AccessoriesClientState.apply(payload);
+                    if (ctx.client().currentScreen instanceof AccessoriesScreen as) as.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new AccessoriesScreen(payload));
+                }));
+
         // /coinz → portefeuille (solde, classement, envoi)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CoinzUiPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
@@ -742,6 +752,8 @@ public class HarborClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
                 gg.echelon.harbor.Harbor.BOT,
                 gg.echelon.harbor.client.render.BotRenderer::new);
+
+        gg.echelon.harbor.client.HarborArsenalClient.init();   // rendu de la bombe de calamar
 
         // boulet de canon : rendu item enflammé
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
@@ -1619,6 +1631,18 @@ public class HarborClient implements ClientModInitializer {
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
                 gg.echelon.harbor.HarborCrane.CRANE_BE,
                 ctx -> new gg.echelon.harbor.client.render.CraneRenderer());
+
+        // automatisation : pièces mobiles des 3 machines (tête de forage,
+        // rouleaux du concasseur, lame de la scie) — bâtis en modèles JSON.
+        net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
+                gg.echelon.harbor.HarborAutomation.DRILL_BE,
+                ctx -> new gg.echelon.harbor.client.render.DrillRenderer());
+        net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
+                gg.echelon.harbor.HarborAutomation.CRUSHER_BE,
+                ctx -> new gg.echelon.harbor.client.render.CrusherRenderer());
+        net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
+                gg.echelon.harbor.HarborAutomation.SAWMILL_BE,
+                ctx -> new gg.echelon.harbor.client.render.SawmillRenderer());
 
         // coffres-minerais : vrai modèle de coffre MC 3D (base+couvercle+loquet)
         // texturé avec la matière du minerai, couvercle animé à l'ouverture (BER).

@@ -1,41 +1,42 @@
 package gg.echelon.harbor.client.render;
 
 import gg.echelon.harbor.block.LighthouseBlockEntity;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.block.BlockRenderManager;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
 /**
- * PHARE DÉFENSIF — le bloc de base est un MODEL classique, TOUT le reste est
- * dessiné ici en blocs vanilla ré-échelonnés (zéro texture custom, le patron
- * fournira des textures dédiées plus tard) :
+ * PHARE DÉFENSIF — le bloc de base est un MODEL classique (déjà sur les
+ * textures harbor), le reste de la tour est dessiné ici en quads texturés sur
+ * les textures dédiées {@code lighthouse_side/top/bottom} :
  * <ul>
- *   <li>fût de maçonnerie sur 2 blocs (stone bricks + chiseled) ;</li>
- *   <li>cage vitrée au sommet, toit en dark prismarine ;</li>
- *   <li>LANTERNE ROTATIVE dedans — angle dérivé du temps du monde
- *       ({@code worldTime + tickDelta}), donc fluide et identique pour tous les
- *       clients SANS un octet de réseau ; fullbright quand le phare est nourri ;</li>
- *   <li>FAISCEAU quand une cible est verrouillée : l'id d'entité arrive par le
- *       NBT du BlockEntity, on résout {@code getEntityById} et on interpole
- *       ({@code getLerpedPos}) ; deux quads croisés blanc-doré (layer lightning,
- *       additive) + halo plus large et plus transparent.</li>
+ *   <li>fût cylindrique approximé en prisme à 8 faces (texture side) ;</li>
+ *   <li>cage vitrée translucide au sommet, toit texturé ;</li>
+ *   <li>LANTERNE ROTATIVE émissive (fullbright quand le phare est nourri) —
+ *       angle sur l'horloge RÉELLE ({@link Util#getMeasuringTimeMs()}), PAS le
+ *       temps du monde : celui-ci est arbitraire/figé dans les mondes-radeau
+ *       Fantasy (même bug que le tick serveur) ;</li>
+ *   <li>FAISCEAU quand une cible est verrouillée : id d'entité synchronisé par
+ *       le NBT du BlockEntity, deux quads croisés additifs (layer lightning).</li>
  * </ul>
  */
 public class LighthouseRenderer implements BlockEntityRenderer<LighthouseBlockEntity> {
 
     private static final int FULLBRIGHT = 0xF000F0;
+    private static final Identifier TEX_SIDE =
+            Identifier.of("harbor", "textures/block/lighthouse_side.png");
+    private static final Identifier TEX_TOP =
+            Identifier.of("harbor", "textures/block/lighthouse_top.png");
 
     @Override public boolean rendersOutsideBoundingBox(LighthouseBlockEntity be) { return true; }
     @Override public int getRenderDistance() { return 96; }
@@ -43,38 +44,33 @@ public class LighthouseRenderer implements BlockEntityRenderer<LighthouseBlockEn
     @Override
     public void render(LighthouseBlockEntity be, float tickDelta, MatrixStack matrices,
                        VertexConsumerProvider consumers, int light, int overlay) {
-        BlockRenderManager brm = MinecraftClient.getInstance().getBlockRenderManager();
         var world = be.getWorld();
         boolean lit = be.lit();
 
-        // ── fût : 2 étages de maçonnerie rétrécis au centre ──
-        renderScaled(brm, matrices, consumers, light, overlay,
-                Blocks.STONE_BRICKS.getDefaultState(), 1.0, 0.625);
-        renderScaled(brm, matrices, consumers, light, overlay,
-                Blocks.CHISELED_STONE_BRICKS.getDefaultState(), 2.0, 0.625);
+        // ── fût : prisme 8 faces en 2 segments (limite l'étirement vertical) ──
+        VertexConsumer side = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_SIDE));
+        prism(matrices, side, 1.0f, 2.25f, 0.3125f, 255, 255, 255, 255, light, overlay);
+        prism(matrices, side, 2.25f, 3.5f, 0.3125f, 255, 255, 255, 255, light, overlay);
 
-        // ── cage vitrée + toit ──
-        renderScaled(brm, matrices, consumers, lit ? FULLBRIGHT : light, overlay,
-                Blocks.GLASS.getDefaultState(), 3.0, 0.75);
-        matrices.push();
-        matrices.translate(0.5, 4.0, 0.5);
-        matrices.scale(0.8f, 0.5f, 0.8f);
-        matrices.translate(-0.5, 0, -0.5);
-        brm.renderBlockAsEntity(Blocks.DARK_PRISMARINE.getDefaultState(),
-                matrices, consumers, light, overlay);
-        matrices.pop();
+        // ── cage vitrée translucide (blanc laiteux, fullbright si nourrie) ──
+        VertexConsumer glass = consumers.getBuffer(RenderLayer.getEntityTranslucent(TEX_SIDE));
+        box(matrices, glass, 0.125f, 3.5f, 0.875f, 4.375f, 255, 255, 255, 100,
+                lit ? FULLBRIGHT : light, overlay);
 
-        // ── lanterne rotative (temps du monde → fluide sans réseau) ──
-        float angle = world == null ? 0f
-                : ((world.getTime() % 360000L) + tickDelta) * (lit ? 2.0f : 0.5f);
+        // ── toit ──
+        VertexConsumer top = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_TOP));
+        box(matrices, top, 0.0625f, 4.375f, 0.9375f, 4.5f, 255, 255, 255, 255, light, overlay);
+
+        // ── lanterne rotative — horloge réelle, fluide même monde figé ──
+        float speed = lit ? 40f : 10f;                       // degrés / seconde
+        float angle = (Util.getMeasuringTimeMs() % 3_600_000L) * 0.001f * speed;
         matrices.push();
-        matrices.translate(0.5, 3.5, 0.5);
+        matrices.translate(0.5, 0, 0.5);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(angle));
-        matrices.scale(0.45f, 0.45f, 0.45f);
-        matrices.translate(-0.5, -0.5, -0.5);
-        brm.renderBlockAsEntity(
-                lit ? Blocks.LANTERN.getDefaultState() : Blocks.IRON_BARS.getDefaultState(),
-                matrices, consumers, lit ? FULLBRIGHT : light, overlay);
+        matrices.translate(-0.5, 0, -0.5);
+        box(matrices, top, 0.32f, 3.65f, 0.68f, 4.15f,
+                lit ? 255 : 120, lit ? 240 : 120, lit ? 170 : 120, 255,
+                lit ? FULLBRIGHT : light, overlay);
         matrices.pop();
 
         // ── faisceau : uniquement si nourri + cible verrouillée ──
@@ -97,16 +93,46 @@ public class LighthouseRenderer implements BlockEntityRenderer<LighthouseBlockEn
         drawBeam(buf, m, from, to, 0.26f, 255, 220, 140, 55);
     }
 
-    /** un « bloc » vanilla centré dans la colonne, à l'étage {@code y}, largeur {@code w}. */
-    private static void renderScaled(BlockRenderManager brm, MatrixStack matrices,
-                                     VertexConsumerProvider consumers, int light, int overlay,
-                                     BlockState state, double y, double w) {
-        matrices.push();
-        matrices.translate(0.5, y, 0.5);
-        matrices.scale((float) w, 1.0f, (float) w);
-        matrices.translate(-0.5, 0, -0.5);
-        brm.renderBlockAsEntity(state, matrices, consumers, light, overlay);
-        matrices.pop();
+    /** prisme vertical à 8 faces centré dans le bloc, uv 0..1 par face. */
+    private static void prism(MatrixStack ms, VertexConsumer buf, float y0, float y1, float r,
+                              int cr, int cg, int cb, int ca, int light, int overlay) {
+        for (int i = 0; i < 8; i++) {
+            double a0 = Math.PI * 2 * i / 8, a1 = Math.PI * 2 * (i + 1) / 8;
+            float x0 = 0.5f + (float) (Math.sin(a0) * r), z0 = 0.5f + (float) (Math.cos(a0) * r);
+            float x1 = 0.5f + (float) (Math.sin(a1) * r), z1 = 0.5f + (float) (Math.cos(a1) * r);
+            float nx = (float) Math.sin((a0 + a1) / 2), nz = (float) Math.cos((a0 + a1) / 2);
+            quad(ms, buf, x0, y1, z0, x1, y1, z1, x1, y0, z1, x0, y0, z0,
+                    nx, 0, nz, cr, cg, cb, ca, light, overlay);
+        }
+    }
+
+    /** boîte texturée pleine (6 faces, uv 0..1 par face). */
+    private static void box(MatrixStack ms, VertexConsumer buf, float lo, float y0, float hi, float y1,
+                            int cr, int cg, int cb, int ca, int light, int overlay) {
+        quad(ms, buf, lo, y1, lo, hi, y1, lo, hi, y0, lo, lo, y0, lo, 0, 0, -1, cr, cg, cb, ca, light, overlay); // nord
+        quad(ms, buf, hi, y1, hi, lo, y1, hi, lo, y0, hi, hi, y0, hi, 0, 0, 1, cr, cg, cb, ca, light, overlay);  // sud
+        quad(ms, buf, lo, y1, hi, lo, y1, lo, lo, y0, lo, lo, y0, hi, -1, 0, 0, cr, cg, cb, ca, light, overlay); // ouest
+        quad(ms, buf, hi, y1, lo, hi, y1, hi, hi, y0, hi, hi, y0, lo, 1, 0, 0, cr, cg, cb, ca, light, overlay);  // est
+        quad(ms, buf, lo, y1, lo, lo, y1, hi, hi, y1, hi, hi, y1, lo, 0, 1, 0, cr, cg, cb, ca, light, overlay);  // dessus
+        quad(ms, buf, lo, y0, hi, lo, y0, lo, hi, y0, lo, hi, y0, hi, 0, -1, 0, cr, cg, cb, ca, light, overlay); // dessous
+    }
+
+    /** quad texturé uv (0,0)-(1,1), 4 sommets dans l'ordre haut-g → haut-d → bas-d → bas-g. */
+    private static void quad(MatrixStack ms, VertexConsumer buf,
+                             float ax, float ay, float az, float bx, float by, float bz,
+                             float cx, float cy, float cz, float dx, float dy, float dz,
+                             float nx, float ny, float nz,
+                             int cr, int cg, int cb, int ca, int light, int overlay) {
+        MatrixStack.Entry entry = ms.peek();
+        Matrix4f m = entry.getPositionMatrix();
+        buf.vertex(m, ax, ay, az).color(cr, cg, cb, ca).texture(0, 0)
+                .overlay(overlay).light(light).normal(entry, nx, ny, nz);
+        buf.vertex(m, bx, by, bz).color(cr, cg, cb, ca).texture(1, 0)
+                .overlay(overlay).light(light).normal(entry, nx, ny, nz);
+        buf.vertex(m, cx, cy, cz).color(cr, cg, cb, ca).texture(1, 1)
+                .overlay(overlay).light(light).normal(entry, nx, ny, nz);
+        buf.vertex(m, dx, dy, dz).color(cr, cg, cb, ca).texture(0, 1)
+                .overlay(overlay).light(light).normal(entry, nx, ny, nz);
     }
 
     /** deux quads croisés le long du rayon (dessinés recto-verso). */
@@ -119,12 +145,12 @@ public class LighthouseRenderer implements BlockEntityRenderer<LighthouseBlockEn
         Vec3d ref = Math.abs(n.y) > 0.9 ? new Vec3d(1, 0, 0) : new Vec3d(0, 1, 0);
         Vec3d p1 = n.crossProduct(ref).normalize().multiply(halfWidth);
         Vec3d p2 = n.crossProduct(p1).normalize().multiply(halfWidth);
-        quad(buf, m, from, to, p1, r, g, b, a);
-        quad(buf, m, from, to, p2, r, g, b, a);
+        beamQuad(buf, m, from, to, p1, r, g, b, a);
+        beamQuad(buf, m, from, to, p2, r, g, b, a);
     }
 
-    private static void quad(VertexConsumer buf, Matrix4f m, Vec3d from, Vec3d to,
-                             Vec3d off, int r, int g, int b, int a) {
+    private static void beamQuad(VertexConsumer buf, Matrix4f m, Vec3d from, Vec3d to,
+                                 Vec3d off, int r, int g, int b, int a) {
         // recto puis verso (le layer lightning est additif, pas de z-fight visible)
         vert(buf, m, from.add(off), r, g, b, a);
         vert(buf, m, to.add(off), r, g, b, a);

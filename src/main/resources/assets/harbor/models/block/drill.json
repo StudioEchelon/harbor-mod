@@ -1,0 +1,95 @@
+{
+ "parent": "minecraft:block/block",
+ "textures": {
+  "particle": "harbor:block/drill_side",
+  "base": "harbor:block/drill_base",
+  "side": "harbor:block/drill_side",
+  "top": "harbor:block/drill_top"
+ },
+ "elements": [
+  {
+   "__comment": "socle en anneau : trou central 6x6 pour laisser passer la tete de forage (BER)",
+   "from": [0, 0, 0], "to": [16, 4, 5],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [0, 0, 11], "to": [16, 4, 16],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [0, 0, 5], "to": [5, 4, 11],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [11, 0, 5], "to": [16, 4, 11],
+   "faces": {
+    "north": {"texture": "#base"}, "south": {"texture": "#base"},
+    "west": {"texture": "#base"}, "east": {"texture": "#base"},
+    "up": {"texture": "#base"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "quatre montants du bati",
+   "from": [1, 4, 1], "to": [3, 13, 3],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [13, 4, 1], "to": [15, 13, 3],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [1, 4, 13], "to": [3, 13, 15],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "from": [13, 4, 13], "to": [15, 13, 15],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#base"}
+   }
+  },
+  {
+   "__comment": "carter moteur",
+   "from": [2.5, 5, 2.5], "to": [13.5, 13, 13.5],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west": {"texture": "#side"}, "east": {"texture": "#side"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  },
+  {
+   "__comment": "cheminee d'echappement",
+   "from": [5, 13, 5], "to": [11, 16, 11],
+   "faces": {
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west": {"texture": "#top"}, "east": {"texture": "#top"},
+    "up": {"texture": "#top"}, "down": {"texture": "#top"}
+   }
+  }
+ ]
+}

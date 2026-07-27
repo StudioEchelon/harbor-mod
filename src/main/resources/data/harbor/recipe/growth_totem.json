@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["LEL", "EXE", "SSS"],
+ "key": {
+  "L": {"item": "minecraft:emerald"},
+  "E": {"item": "harbor:echelonium"},
+  "X": {"item": "minecraft:emerald_block"},
+  "S": {"tag": "minecraft:planks"}
+ },
+ "result": {"id": "harbor:growth_totem"}
+}

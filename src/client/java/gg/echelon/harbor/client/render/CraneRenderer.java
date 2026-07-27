@@ -36,6 +36,13 @@ public class CraneRenderer implements BlockEntityRenderer<CraneBlockEntity> {
     /** longueur de câble au repos. */
     private static final float CABLE_REST = 1.2f;
 
+    /**
+     * INDISPENSABLE : mât, bras et crochet sortent largement du cube du bloc.
+     * Sans ça le BER est culé dès que la base sort du frustum — la grue
+     * disparaissait quand on levait les yeux vers son bras.
+     */
+    @Override public boolean rendersOutsideBoundingBox(CraneBlockEntity be) { return true; }
+
     @Override
     public void render(CraneBlockEntity be, float tickDelta, MatrixStack matrices,
                        VertexConsumerProvider consumers, int light, int overlay) {

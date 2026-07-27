@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [" PS", "P S", " PS"],
+ "key": {
+  "P": {"item": "minecraft:prismarine_shard"},
+  "S": {"item": "minecraft:string"}
+ },
+ "result": {"id": "harbor:tide_bow"}
+}

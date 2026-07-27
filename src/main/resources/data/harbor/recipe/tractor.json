@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["IEI", "IBI", "WSW"],
+ "key": {
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:echelonium"},
+  "B": {"item": "minecraft:iron_block"},
+  "W": {"tag": "minecraft:planks"},
+  "S": {"item": "minecraft:iron_block"}
+ },
+ "result": {"id": "harbor:tractor"}
+}

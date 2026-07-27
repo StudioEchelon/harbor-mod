@@ -54,7 +54,8 @@ public final class Shop {
     public static final int CAT_MINERAIS = 3;
     public static final int CAT_PECHE = 4;
     public static final int CAT_BUILDER = 5;
-    public static final String[] CATEGORIES = {"AGRICULTURE", "LOOTS", "ALCHIMIE", "MINERAIS", "PÊCHE", "BUILDER"};
+    public static final int CAT_EQUIPEMENT = 6;
+    public static final String[] CATEGORIES = {"AGRICULTURE", "LOOTS", "ALCHIMIE", "MINERAIS", "PÊCHE", "BUILDER", "ÉQUIPEMENT"};
 
     /** marge du serveur : on rachète à 45 % du prix de vente. */
     public static final float SELL_RATIO = 0.45f;
@@ -280,6 +281,20 @@ public final class Shop {
         int b = Math.max(MIN_BUY, buy);
         int sell = Math.max(1, Math.min(b - 1, Math.round(b * SELL_RATIO)));
         CATALOG.add(new Entry(item, b, sell, cat));
+    }
+
+    /**
+     * même chose, mais l'article est désigné par son chemin d'identifiant Harbor.
+     * <p>Volontairement découplé à l'exécution : les armes et accessoires vivent
+     * dans des fichiers d'enregistrement séparés qui évoluent souvent. Résoudre
+     * par identifiant évite qu'un renommage de champ casse le shop, et un article
+     * pas encore enregistré est simplement absent du catalogue au lieu de faire
+     * planter le démarrage.
+     */
+    private static void addById(int cat, String path, int buy) {
+        Item item = Registries.ITEM.get(net.minecraft.util.Identifier.of("harbor", path));
+        if (item == null || item == Items.AIR) return;
+        add(cat, item, buy);
     }
 
     private static void buildCatalog() {
@@ -626,6 +641,34 @@ public final class Shop {
         add(B, Items.BOOKSHELF, 60);
         add(B, Items.LECTERN, 45);
         add(B, Items.WHITE_WOOL, 10);
+
+        // ── 6 · ÉQUIPEMENT ──────────────────────────────────────────────
+        // Armes et accessoires du mod. Prix élevés : ce rayon est un puits à Or
+        // de fin de boucle, pas une alternative au craft. Les 10 amulettes ne
+        // sont PAS vendues — elles portent toute la valeur du loot de donjon.
+        final int E = CAT_EQUIPEMENT;
+        // accessoires (les moins puissants seulement)
+        addById(E, "lunettes_plongee", 1200);
+        addById(E, "gants_ouvrier", 2500);
+        addById(E, "gants_brutaux", 2500);
+        addById(E, "ceinture_gabier", 3000);
+        addById(E, "cape_albatros", 4000);
+        addById(E, "anneau_gardien", 6000);
+        addById(E, "anneau_vitalite", 8000);
+        // arcs
+        addById(E, "bone_bow", 900);
+        addById(E, "tide_bow", 3200);
+        addById(E, "spotter_bow", 4500);
+        // pistolets
+        addById(E, "lead_pistol", 2600);
+        addById(E, "venom_pistol", 3800);
+        addById(E, "incendiary_pistol", 4200);
+        addById(E, "harpoon_pistol", 4800);
+        addById(E, "squid_bomb", 260);
+        // mêlée : le palier fer s'achète, zircon et sphène se méritent au craft
+        addById(E, "iron_warhammer", 2200);
+        addById(E, "iron_spear", 1800);
+        addById(E, "leather_whip", 1500);
     }
 
     /**

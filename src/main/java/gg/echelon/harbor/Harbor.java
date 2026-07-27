@@ -335,9 +335,15 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ZirconAura.init();       // aura d'armure zircon selon le thème porté
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+        gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets
+        gg.echelon.harbor.game.HarborBows.init();       // arc en ossements / de marée / du guetteur
+        gg.echelon.harbor.game.HarborPistols.init();    // 4 pistolets à munition spéciale + bombe de calamar
         HarborAlembic.init();                            // potions Harbor + alambic en sphène
+        HarborUndead.init();                             // morts-vivants marins + 3 mini-boss + lanterne
         HarborAquaFarms.init();                         // verger flottant + bac à canne + parc à algues
+        HarborAgriculture.init();                       // arrosoir + totem de croissance + corbeaux/épouvantail + tracteur
         HarborCrane.init();                             // grue de récupération (débris passifs)
+        HarborAutomation.init();                        // foreuse + concasseur + scie automatique
 
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
         HarborOreEffects.init();    // bonus de set des armures gemmes
@@ -349,6 +355,7 @@ public class Harbor implements ModInitializer {
         HarborHub.init();      // boussole hub verrouillée slot 9 → écran de raccourcis
         HarborMachines.init();  // écran générique des machines à clic droit (grill, tamis, creuset…)
         gg.echelon.harbor.HarborRunes.init();   // table de runes + 20 runes (après HarborMachines : réutilise le screen handler générique)
+        HarborAccessories.init();   // ACCESSOIRES (Baubles/Curios) : 5 emplacements + 17 items (/accessoires)
         gg.echelon.harbor.game.Market.init();   // après les items (catalogue)
         gg.echelon.harbor.game.Crates.init();   // crates à clé (roulette)
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(

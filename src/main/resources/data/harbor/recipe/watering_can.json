@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["C C", "CIC", " C "],
+ "key": {
+  "C": {"item": "minecraft:copper_ingot"},
+  "I": {"item": "minecraft:iron_nugget"}
+ },
+ "result": {"id": "harbor:watering_can"}
+}

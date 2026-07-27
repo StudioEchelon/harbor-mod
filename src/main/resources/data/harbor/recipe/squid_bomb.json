@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [" I ", "IGI", " I "],
+ "key": {
+  "I": {"item": "minecraft:ink_sac"},
+  "G": {"item": "minecraft:gunpowder"}
+ },
+ "result": {"id": "harbor:squid_bomb", "count": 3}
+}

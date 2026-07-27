@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["  L", " LL", "S  "],
+ "key": {
+  "L": {"item": "minecraft:leather"},
+  "S": {"item": "minecraft:stick"}
+ },
+ "result": {"id": "harbor:leather_whip"}
+}

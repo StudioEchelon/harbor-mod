@@ -1,0 +1,10 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [" P ", "SWS", " S "],
+ "key": {
+  "P": {"item": "minecraft:carved_pumpkin"},
+  "W": {"item": "minecraft:hay_block"},
+  "S": {"item": "minecraft:stick"}
+ },
+ "result": {"id": "harbor:scarecrow"}
+}

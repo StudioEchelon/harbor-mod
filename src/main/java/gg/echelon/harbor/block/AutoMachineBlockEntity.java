@@ -32,9 +32,22 @@ import net.minecraft.util.math.Direction;
  */
 public abstract class AutoMachineBlockEntity extends BlockEntity implements SidedInventory {
 
+    /**
+     * VEILLEUSE — doctrine du phare et de la grue. Sans carburant, la machine ne
+     * s'ARRÊTE pas : elle ne fait qu'un cycle utile sur {@value #IDLE_SLOWDOWN}.
+     * Le carburant n'est pas un interrupteur, c'est un BOOST (×3).
+     *
+     * <p>Motif : une machine posée qui ne fait strictement rien, sans bruit ni
+     * particule, est indiscernable d'une machine cassée — le joueur ne pense
+     * jamais à la nourrir, il la casse.</p>
+     */
+    public static final int IDLE_SLOWDOWN = 3;
+
     protected final DefaultedList<ItemStack> items;
     protected int fuel;
     protected int timer;
+    /** cycles déjà sautés en veilleuse (persisté : sinon un rechargement de chunk le remet à 0 et la veilleuse n'aboutit JAMAIS). */
+    private int idleCycles;
     /** vrai quand la machine a de quoi travailler : lu par le BER. */
     protected boolean working;
 
@@ -82,12 +95,31 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
 
         idleTick(world);
 
+        // à sec : filet de fumée FROIDE, « nourris-moi » lisible de loin sans
+        // ouvrir la moindre interface.
+        if (fuel <= 0 && world.getTime() % 200 == 0) {
+            world.spawnParticles(net.minecraft.particle.ParticleTypes.SMOKE,
+                    pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5,
+                    1, 0.05, 0.02, 0.05, 0.0);
+        }
+
         timer -= 20;
         if (timer > 0) return;
         timer = cycleTicks();
         markDirty();
-        if (fuel <= 0) { setWorking(false); return; }
+
+        if (fuel <= 0) {
+            // VEILLEUSE : un cycle utile sur IDLE_SLOWDOWN, au lieu du « return »
+            // sec qui rendait les trois machines mortes et muettes sans carburant.
+            if (++idleCycles < IDLE_SLOWDOWN) return;
+            idleCycles = 0;
+        } else {
+            idleCycles = 0;
+        }
         work(world);
+        // garde-fou : work() décrémente le carburant sans savoir s'il tournait en
+        // veilleuse ; sans ce clamp, fuel passe négatif et addFuel() dérive.
+        if (fuel < 0) fuel = 0;
     }
 
     // ── inventaire : fusion + débordement au sol ──────────────────────────
@@ -190,6 +222,7 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
         Inventories.writeNbt(nbt, items, registries);
         nbt.putInt("Fuel", fuel);
         nbt.putInt("Timer", timer);
+        nbt.putInt("IdleCycles", idleCycles);
         nbt.putBoolean("Working", working);
     }
 
@@ -200,6 +233,7 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
         Inventories.readNbt(nbt, items, registries);
         fuel = Math.max(0, Math.min(HarborAutomation.FUEL_CAP, nbt.getInt("Fuel")));
         if (nbt.contains("Timer")) timer = Math.max(20, nbt.getInt("Timer"));
+        idleCycles = Math.max(0, Math.min(IDLE_SLOWDOWN, nbt.getInt("IdleCycles")));
         working = nbt.getBoolean("Working");
     }
 

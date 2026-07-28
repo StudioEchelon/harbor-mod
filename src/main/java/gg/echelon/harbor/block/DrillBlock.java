@@ -112,6 +112,17 @@ public class DrillBlock extends BlockWithEntity {
         return ActionResult.SUCCESS;
     }
 
+    /** à la pose, la foreuse DIT ce qu'elle fait — un bloc muet se lit comme cassé. */
+    @Override
+    public void onPlaced(World world, BlockPos pos, BlockState state,
+                         net.minecraft.entity.LivingEntity placer, ItemStack stack) {
+        super.onPlaced(world, pos, state, placer, stack);
+        if (world.isClient || !(placer instanceof PlayerEntity player)) return;
+        player.sendMessage(Text.literal("§b⛏ §fForeuse posée §7— elle perce un puits §fsous elle§7. "
+                + "Elle tourne §een veilleuse§7 ; planches / bûches / charbon = §bplein régime§7. "
+                + "§8(sneak main vide = état)"), false);
+    }
+
     @Override
     protected void onStateReplaced(BlockState state, World world, BlockPos pos,
                                    BlockState newState, boolean moved) {

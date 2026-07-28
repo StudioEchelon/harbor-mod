@@ -75,8 +75,10 @@ public class CrusherBlockEntity extends AutoMachineBlockEntity {
 
     /** état lisible en sneak. */
     public String status() {
-        if (fuel <= 0)    return "§cà alimenter §7(planches / bûches / charbon)";
         if (outputFull()) return "§csorties pleines";
+        if (fuel <= 0)    return (hasWork() ? "§eveilleuse " : "§eveilleuse §7(vide) ")
+                + "§8(1 broyage sur " + IDLE_SLOWDOWN
+                + " — planches / bûches / charbon = plein régime)";
         return hasWork() ? "§fbroyage en cours" : "§7en attente de minerai";
     }
 
@@ -87,7 +89,9 @@ public class CrusherBlockEntity extends AutoMachineBlockEntity {
 
     @Override
     protected void idleTick(ServerWorld world) {
-        boolean able = fuel > 0 && hasWork() && !outputFull();
+        // en veilleuse le concasseur broie toujours (1 cycle sur IDLE_SLOWDOWN) :
+        // les rouleaux doivent tourner, sinon le bloc se lit comme cassé.
+        boolean able = hasWork() && !outputFull();
         setWorking(able);
         if (able && world.getTime() % 40 == 0) {
             world.playSound(null, pos, SoundEvents.BLOCK_GRINDSTONE_USE,

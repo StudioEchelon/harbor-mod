@@ -350,6 +350,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ZirconAura.init();       // aura d'armure zircon selon le thème porté
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+        HarborLuckyBlock.init();                        // lucky block cassable + machine à sous (40 issues)
         gg.echelon.harbor.item.HarborKeys.init();       // clé rouillée (ouvre les barils verrouillés) — AVANT Crates
         gg.echelon.harbor.game.DriftStats.init();       // compteur de débris ramassés (scoreboard)
         gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets

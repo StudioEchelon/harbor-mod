@@ -274,6 +274,7 @@ public class HarborClient implements ClientModInitializer {
         ClientPerf.init();    // /harborperf — profilage par frame du rendu Harbor
         HarborShaders.init();
         RisoOverlay.init();   // grain riso plein écran sur les écrans Harbor (DA timbre)
+        WikiSidePanel.init(); // wiki latéral façon JEI, greffé sur tous les HandledScreen
         forceGuiScale();
 
         // fiches d'action visuelles : pipeline vanilla (getTooltipData mixin →
@@ -548,6 +549,15 @@ public class HarborClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LotoDrawPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof LotoScreen ls) ls.onDraw(payload);
+                }));
+
+        // lucky block : le serveur a DÉJÀ tiré l'issue, l'écran ne fait que la
+        // révéler (machine à sous). Refuser d'ouvrir si un écran est en cours
+        // évite d'éjecter le joueur d'un coffre ; l'effet s'applique quand même.
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LuckySpinPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen == null)
+                        ctx.client().setScreen(new LuckySlotScreen(payload));
                 }));
 
         // boutique du serveur (/shop) : catalogue complet → ouvre l'écran ;

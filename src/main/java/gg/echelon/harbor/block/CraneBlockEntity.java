@@ -25,38 +25,71 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 
+import java.util.List;
+
 /**
- * Cœur de la GRUE DE RÉCUPÉRATION — collecte PASSIVE de débris flottants,
- * volontairement bien plus lente qu'un joueur au harpon :
- * <ul>
- *   <li>toutes les 20–30 s (tirage à chaque cycle), repère le {@link DriftEntity}
- *       le plus proche dans un rayon de {@link #RADIUS} blocs ;</li>
- *   <li>IGNORE les tonneaux de poudre (variant 6, ça pète) et les bouées
- *       d'echelonium (variant 9, elles « appellent » — trop risqué pour une
- *       machine sans équipage) ;</li>
- *   <li>consomme 1 charge de fuel par récupération (planches = 1, charbon = 4,
- *       réserve max {@link #FUEL_CAP}) ;</li>
- *   <li>le loot ({@link DriftEntity#loot}) part dans 9 slots internes,
- *       extraction par hopper PAR LE BAS uniquement (jamais d'insertion) ;</li>
- *   <li>animation synchronisée au client (yaw du bras + fenêtre temporelle),
- *       interpolée par le BER — le serveur ne fait que poser les bornes.</li>
- * </ul>
- * Tick gaté 1×/s, gros travail uniquement à l'échéance (pattern Hatchery).
+ * Cœur de la GRUE DE RÉCUPÉRATION — collecte PASSIVE de débris flottants.
+ *
+ * <h2>Zone de récupération</h2>
+ * Un CYLINDRE : rayon HORIZONTAL {@link #RADIUS} autour de l'axe du bloc,
+ * hauteur ±{@link #VERTICAL_REACH}. Le rayon est horizontal exprès — le radeau
+ * est posé 2 blocs au-dessus de l'eau ({@code Rafts.createAndSend}, deckY =
+ * surface + 2) et le BER dessine 4 blocs de mât : mesurer en 3D depuis le bloc
+ * amputait la portée réelle près du bord de zone. C'est EXACTEMENT ce cylindre
+ * que le {@code CraneRenderer} dessine au sol (anneau lumineux).
+ *
+ * <h2>Carburant = boost, jamais interrupteur</h2>
+ * Une grue posée FONCTIONNE tout de suite, en veilleuse : cycle lent
+ * ({@link #IDLE_MIN_TICKS}–{@link #IDLE_MAX_TICKS}), animation lente, aucun
+ * bonus. Alimentée, elle passe à {@link #FED_MIN_TICKS}–{@link #FED_MAX_TICKS}
+ * et gagne un second tirage de butin une fois sur trois. Même philosophie que
+ * le phare ({@code LighthouseBlockEntity.tickServer}) : une machine muette à la
+ * pose se lit comme un bloc cassé.
+ *
+ * <h2>Filtre des variantes</h2>
+ * On délègue à {@link DriftEntity#isMachineSafe(int)} — l'ANCIEN filtre codé en
+ * dur ({@code variant != 6 && variant != 9}) avait divergé de
+ * {@link DriftEntity#MACHINE_EXCLUDED} : la grue ciblait donc luckyblocks (11)
+ * et mimics (12), dont {@link DriftEntity#loot} rend une liste VIDE. Elle jouait
+ * le cycle complet, brûlait une charge, supprimait le débris… et n'insérait
+ * RIEN. C'était le « elle bouge mais ne récupère rien » constaté en jeu.
+ *
+ * Tick gaté 1×/s sur une horloge LOCALE (comme le phare) : gros travail
+ * uniquement à l'échéance, et les grues se désynchronisent entre elles.
  */
 public class CraneBlockEntity extends BlockEntity implements SidedInventory {
 
     public static final int SLOTS = 9;
     public static final int FUEL_CAP = 64;
-    /** rayon de repérage des débris (blocs). */
+
+    /** rayon HORIZONTAL de la zone de récupération (blocs) — l'anneau du BER. */
     public static final int RADIUS = 16;
-    /** fenêtre entre deux tentatives : 20–30 s (400–600 ticks). */
-    public static final int PICK_MIN_TICKS = 400, PICK_MAX_TICKS = 600;
-    /** durée de l'animation de récupération : 4 s. */
-    public static final int ANIM_TICKS = 80;
+    /** demi-hauteur de la zone (blocs) : large exprès, le pont est au-dessus de l'eau. */
+    public static final int VERTICAL_REACH = 24;
+
+    /** cycle ALIMENTÉ : 10–15 s. */
+    public static final int FED_MIN_TICKS = 200, FED_MAX_TICKS = 300;
+    /** cycle en VEILLEUSE (0 carburant) : 35–45 s. */
+    public static final int IDLE_MIN_TICKS = 700, IDLE_MAX_TICKS = 900;
+    /** premier cycle après la pose : 5 s — la grue doit VISIBLEMENT démarrer. */
+    public static final int FIRST_TICKS = 100;
+    /** durée d'animation : 4 s alimentée, 6 s en veilleuse. */
+    public static final int ANIM_FED = 80, ANIM_IDLE = 120;
+    /** garde-fou : au-delà, une animation est considérée comme perdue. */
+    private static final int ANIM_MAX = 400;
 
     private final DefaultedList<ItemStack> items = DefaultedList.ofSize(SLOTS, ItemStack.EMPTY);
     private int fuel;
-    private int timer = PICK_MIN_TICKS;
+    private int timer = FIRST_TICKS;
+
+    /**
+     * horloge LOCALE (incrémentée à chaque tick du ticker, non persistée).
+     * Sert de gate 1×/s ET de compteur d'animation : contrairement à
+     * {@code world.getTime()} elle ne peut pas reculer, donc la grue ne peut
+     * plus se figer en phase d'animation (l'ancien code comparait à l'heure du
+     * monde, un {@code elapsed} négatif bloquait la machine à vie).
+     */
+    private int clock;
 
     // ── état d'animation, SYNCHRONISÉ au client (le BER interpole) ─────
     private float yaw;             // orientation de repos du bras
@@ -64,8 +97,12 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     private long animStart = -1;   // heure monde du début d'anim, -1 = repos
     private int animLen;
     private double targetX, targetY, targetZ;
-    /** id réseau du débris visé — serveur uniquement. */
+    /** id réseau du débris visé — persisté, sinon un rechargement de chunk perd la prise. */
     private int targetId = -1;
+
+    // ── état lisible par le client (couleur de l'anneau + panneau d'état) ──
+    private boolean full;
+    private int seen;              // débris repérés au dernier scan
 
     public CraneBlockEntity(BlockPos pos, BlockState state) {
         super(HarborCrane.CRANE_BE, pos, state);
@@ -81,23 +118,85 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     public double targetZ()    { return targetZ; }
 
     public int fuel()          { return fuel; }
-    /** secondes avant la prochaine tentative (affichage sneak). */
+    /** vrai quand les 9 slots sont saturés (anneau rouge + message). */
+    public boolean isFull()    { return full; }
+    /** débris repérés dans la zone au dernier scan (anneau plus vif). */
+    public int seen()          { return seen; }
+    /** secondes avant la prochaine tentative (affichage). */
     public int etaSeconds()    { return Math.max(0, timer) / 20; }
+
+    // ── cache CLIENT de la hauteur d'eau sous la grue (BER, voir CraneRenderer) ──
+    public int clientSurfaceDy = Integer.MIN_VALUE;
+    public long clientSurfaceAt;
+    public long clientRingTick = Long.MIN_VALUE;
 
     /** ajoute des charges de fuel, renvoie le nombre réellement accepté. */
     public int addFuel(int charges) {
         int accepted = Math.min(charges, FUEL_CAP - fuel);
-        if (accepted > 0) { fuel += accepted; markDirty(); }
+        if (accepted > 0) {
+            fuel += accepted;
+            // nourrir une grue en veilleuse doit se VOIR : on rabat l'attente
+            // sur le cycle alimenté au lieu de laisser filer les 35-45 s en cours.
+            timer = Math.min(timer, FED_MAX_TICKS);
+            sync();
+        }
         return accepted;
     }
 
+    // ── ZONE DE RÉCUPÉRATION (cylindre) ───────────────────────────────
+
+    /** boîte englobante du cylindre de scan. */
+    private Box zoneBox() {
+        return new Box(pos).expand(RADIUS, VERTICAL_REACH, RADIUS);
+    }
+
+    /** vrai si ce débris est dans la zone ET récupérable par un automate. */
+    private boolean inZone(DriftEntity d) {
+        if (!d.isAlive() || !DriftEntity.isMachineSafe(d.variant())) return false;
+        double dx = d.getX() - (pos.getX() + 0.5);
+        double dz = d.getZ() - (pos.getZ() + 0.5);
+        return dx * dx + dz * dz <= (double) RADIUS * RADIUS;
+    }
+
+    /** liste des débris récupérables actuellement dans la zone (serveur). */
+    public List<DriftEntity> driftsInZone(ServerWorld world) {
+        return world.getEntitiesByClass(DriftEntity.class, zoneBox(), this::inZone);
+    }
+
+    /** le plus proche horizontalement dans la liste donnée, ou null. */
+    private DriftEntity nearest(List<DriftEntity> zone) {
+        DriftEntity best = null;
+        double bestSq = Double.MAX_VALUE;
+        for (DriftEntity d : zone) {
+            double dx = d.getX() - (pos.getX() + 0.5);
+            double dz = d.getZ() - (pos.getZ() + 0.5);
+            double sq = dx * dx + dz * dz;
+            if (sq < bestSq) { bestSq = sq; best = d; }
+        }
+        return best;
+    }
+
+    // ── TICK SERVEUR ──────────────────────────────────────────────────
+
     void tickServer() {
         ServerWorld world = (ServerWorld) getWorld();
-        if (world == null || world.getTime() % 20 != 0) return;   // gate 1×/s
+        if (world == null) return;
+        clock++;
+        if (clock % 20 != 0) return;                          // gate 1×/s
 
-        // ── animation en cours : particules à mi-course, prise à l'échéance ──
+        // ── animation en cours ────────────────────────────────────────
         if (animStart >= 0) {
             long elapsed = world.getTime() - animStart;
+            // GARDE-FOU : heure du monde reculée (restauration de sauvegarde,
+            // changement de dimension hôte…) ou animation orpheline → on
+            // débloque au lieu de rester figé pour toujours.
+            if (elapsed < 0 || elapsed > ANIM_MAX) {
+                animStart = -1;
+                targetId = -1;
+                timer = 40;
+                sync();
+                return;
+            }
             if (elapsed >= animLen) {
                 finishGrab(world);
             } else if (elapsed >= animLen / 2) {
@@ -112,19 +211,29 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
 
         timer -= 20;
         if (timer > 0) return;
-        timer = PICK_MIN_TICKS + world.random.nextInt(PICK_MAX_TICKS - PICK_MIN_TICKS + 1);
-        markDirty();
-        if (fuel <= 0 || isFull()) return;
 
-        // débris le plus proche, hors tonneaux de poudre (6) et bouées (9)
-        DriftEntity best = null;
-        double bestSq = Double.MAX_VALUE;
-        Box box = new Box(pos).expand(RADIUS);
-        for (DriftEntity d : world.getEntitiesByClass(DriftEntity.class, box,
-                e -> e.isAlive() && e.variant() != 6 && e.variant() != 9)) {
-            double sq = d.squaredDistanceTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
-            if (sq < bestSq) { bestSq = sq; best = d; }
+        boolean fed = fuel > 0;
+        timer = fed ? FED_MIN_TICKS + world.random.nextInt(FED_MAX_TICKS - FED_MIN_TICKS + 1)
+                    : IDLE_MIN_TICKS + world.random.nextInt(IDLE_MAX_TICKS - IDLE_MIN_TICKS + 1);
+
+        // ── scan de la zone (toujours fait, MÊME sans carburant) ───────
+        List<DriftEntity> zone = driftsInZone(world);
+        int before = seen;
+        seen = Math.min(99, zone.size());
+
+        boolean wasFull = full;
+        full = computeFull();
+        if (full != wasFull || seen != before) sync(); else markDirty();
+
+        if (full) {
+            // saturée : elle bouillonne sur place pour que ça se VOIE
+            world.spawnParticles(ParticleTypes.SMOKE,
+                    pos.getX() + 0.5, pos.getY() + 1.3, pos.getZ() + 0.5, 4, 0.2, 0.1, 0.2, 0.01);
+            return;
         }
+        if (zone.isEmpty()) return;
+
+        DriftEntity best = nearest(zone);
         if (best == null) return;
 
         // bornes de l'anim : cap du bras + fenêtre temporelle + cible
@@ -134,37 +243,84 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         targetX = best.getX(); targetY = best.getY(); targetZ = best.getZ();
         targetId = best.getId();
         animStart = world.getTime();
-        animLen = ANIM_TICKS;
+        animLen = fed ? ANIM_FED : ANIM_IDLE;
         sync();
         world.playSound(null, pos, SoundEvents.BLOCK_CHAIN_PLACE,
-                SoundCategory.BLOCKS, 0.8f, 0.7f);   // la poulie se met en route
+                SoundCategory.BLOCKS, 0.8f, fed ? 0.8f : 0.6f);   // la poulie se met en route
     }
 
     /** fin d'animation : si le débris est toujours là, il est consommé. */
     private void finishGrab(ServerWorld world) {
-        Entity e = world.getEntityById(targetId);
         yaw = targetYaw;                 // le bras reste orienté vers sa dernière prise
         animStart = -1;
+        int id = targetId;
         targetId = -1;
-        if (e instanceof DriftEntity d && d.isAlive()
-                && d.squaredDistanceTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5)
-                   <= (double) (RADIUS + 6) * (RADIUS + 6)
-                && d.variant() != 6 && d.variant() != 9) {
-            for (ItemStack s : DriftEntity.loot(d.variant(), world.random)) insertOrDrop(world, s);
-            fuel--;
-            world.spawnParticles(ParticleTypes.SPLASH,
-                    d.getX(), d.getY() + 0.3, d.getZ(), 12, 0.4, 0.2, 0.4, 0.08);
-            world.playSound(null, pos, SoundEvents.ENTITY_ITEM_PICKUP,
-                    SoundCategory.BLOCKS, 0.8f, 0.8f);
-            world.playSound(null, pos, SoundEvents.BLOCK_CHAIN_BREAK,
-                    SoundCategory.BLOCKS, 0.7f, 0.9f);
-            d.discard();
+
+        DriftEntity d = null;
+        Entity e = id >= 0 ? world.getEntityById(id) : null;
+        if (e instanceof DriftEntity hit && inZoneWithMargin(hit)) {
+            d = hit;
         } else {
-            // le débris a coulé / a été ramassé pendant les 4 s de descente :
-            // la grue ne consomme rien et retente vite au lieu de perdre 20-30 s.
-            timer = Math.min(timer, 60);
+            // FILET DE SÉCURITÉ : l'id d'entité peut avoir été perdu (rechargement
+            // de chunk pendant les 4 s de descente). On repêche par la POSITION :
+            // le crochet est bien descendu quelque part, il ne revient pas vide
+            // pour une raison purement technique.
+            Box near = new Box(targetX, targetY, targetZ, targetX, targetY, targetZ).expand(4.0);
+            for (DriftEntity c : world.getEntitiesByClass(DriftEntity.class, near, this::inZoneMargin)) {
+                d = c; break;
+            }
         }
+
+        if (d != null) {
+            boolean fed = fuel > 0;
+            List<ItemStack> loot = rollLoot(world, d.variant(), fed);
+            if (!loot.isEmpty()) {
+                for (ItemStack s : loot) insertOrDrop(world, s);
+                if (fed) fuel--;
+                full = computeFull();
+                world.spawnParticles(ParticleTypes.SPLASH,
+                        d.getX(), d.getY() + 0.3, d.getZ(), 12, 0.4, 0.2, 0.4, 0.08);
+                world.playSound(null, pos, SoundEvents.ENTITY_ITEM_PICKUP,
+                        SoundCategory.BLOCKS, 0.8f, 0.8f);
+                world.playSound(null, pos, SoundEvents.BLOCK_CHAIN_BREAK,
+                        SoundCategory.BLOCKS, 0.7f, 0.9f);
+                d.discard();
+                sync();
+                return;
+            }
+        }
+        // le débris a coulé / a été ramassé pendant la descente : la grue ne
+        // consomme rien et retente vite au lieu de perdre un cycle entier.
+        timer = Math.min(timer, 60);
         sync();
+    }
+
+    /** tolérance de fin d'anim : le débris a pu dériver un peu hors du cylindre. */
+    private boolean inZoneWithMargin(DriftEntity d) {
+        if (!d.isAlive() || !DriftEntity.isMachineSafe(d.variant())) return false;
+        double dx = d.getX() - (pos.getX() + 0.5);
+        double dz = d.getZ() - (pos.getZ() + 0.5);
+        return dx * dx + dz * dz <= (double) (RADIUS + 6) * (RADIUS + 6);
+    }
+
+    /** version « référence de méthode » pour le repêchage par position. */
+    private boolean inZoneMargin(DriftEntity d) { return inZoneWithMargin(d); }
+
+    /**
+     * Tire le butin du débris. Plusieurs tables (bouteille à la mer p.ex.) sont
+     * 100 % probabilistes et peuvent rendre une liste VIDE : on relance, sinon
+     * la grue « récupère » un débris et ne donne rien. Alimentée, elle a 35 % de
+     * chances d'un second tirage — c'est le vrai bonus du carburant.
+     */
+    private static List<ItemStack> rollLoot(ServerWorld world, int variant, boolean fed) {
+        List<ItemStack> loot = DriftEntity.loot(variant, world.random);
+        for (int t = 0; t < 5 && loot.isEmpty(); t++) {
+            loot = DriftEntity.loot(variant, world.random);
+        }
+        if (fed && !loot.isEmpty() && world.random.nextFloat() < 0.35f) {
+            loot.addAll(DriftEntity.loot(variant, world.random));
+        }
+        return loot;
     }
 
     /** fusionne dans les 9 slots ; le surplus tombe au pied de la grue. */
@@ -186,7 +342,7 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         }
     }
 
-    private boolean isFull() {
+    private boolean computeFull() {
         for (ItemStack s : items) if (s.isEmpty() || s.getCount() < s.getMaxCount()) return false;
         return true;
     }
@@ -218,19 +374,28 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     @Override public ItemStack getStack(int slot) { return items.get(slot); }
     @Override public ItemStack removeStack(int slot, int amount) {
         ItemStack r = Inventories.splitStack(items, slot, amount);
-        if (!r.isEmpty()) markDirty();
+        // vider un slot LIBÈRE la grue : on repousse l'état au client tout de
+        // suite (l'anneau repasse de rouge à cyan) au lieu d'attendre le cycle.
+        if (!r.isEmpty()) { boolean was = full; full = false; if (was) sync(); else markDirty(); }
         return r;
     }
-    @Override public ItemStack removeStack(int slot) { return Inventories.removeStack(items, slot); }
+    @Override public ItemStack removeStack(int slot) {
+        boolean was = full;
+        full = false;
+        ItemStack r = Inventories.removeStack(items, slot);
+        if (was) sync();
+        return r;
+    }
     @Override public void setStack(int slot, ItemStack stack) {
         items.set(slot, stack);
+        full = computeFull();
         markDirty();
     }
     @Override public boolean canPlayerUse(PlayerEntity player) {
         return world != null && world.getBlockEntity(pos) == this
                 && player.squaredDistanceTo(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64;
     }
-    @Override public void clear() { items.clear(); }
+    @Override public void clear() { items.clear(); full = false; }
 
     // ── persistance + synchro client ──────────────────────────────────
     @Override
@@ -243,9 +408,12 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         nbt.putFloat("TargetYaw", targetYaw);
         nbt.putLong("AnimStart", animStart);
         nbt.putInt("AnimLen", animLen);
+        nbt.putInt("TargetId", targetId);
         nbt.putDouble("Tx", targetX);
         nbt.putDouble("Ty", targetY);
         nbt.putDouble("Tz", targetZ);
+        nbt.putBoolean("Full", full);
+        nbt.putInt("Seen", seen);
     }
 
     @Override
@@ -255,15 +423,18 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         Inventories.readNbt(nbt, items, registries);
         fuel = Math.max(0, Math.min(FUEL_CAP, nbt.getInt("Fuel")));
         if (nbt.contains("Timer")) {
-            timer = Math.max(20, Math.min(PICK_MAX_TICKS, nbt.getInt("Timer")));
+            timer = Math.max(20, Math.min(IDLE_MAX_TICKS, nbt.getInt("Timer")));
         }
         yaw = nbt.getFloat("Yaw");
         targetYaw = nbt.getFloat("TargetYaw");
         animStart = nbt.contains("AnimStart") ? nbt.getLong("AnimStart") : -1;
         animLen = nbt.getInt("AnimLen");
+        targetId = nbt.contains("TargetId") ? nbt.getInt("TargetId") : -1;
         targetX = nbt.getDouble("Tx");
         targetY = nbt.getDouble("Ty");
         targetZ = nbt.getDouble("Tz");
+        full = nbt.getBoolean("Full");
+        seen = nbt.getInt("Seen");
     }
 
     @Override

@@ -43,9 +43,18 @@ public class HatcheryBlockEntity extends BlockEntity {
     /** fenêtre entre deux tentatives : 45–90 s (900–1800 ticks). */
     public static final int SPAWN_MIN_TICKS = 900, SPAWN_MAX_TICKS = 1800;
 
+    /**
+     * VEILLEUSE (doctrine phare / grue) : sans appât, l'écloserie ne s'arrête
+     * pas — elle ne réussit qu'une tentative sur {@value #IDLE_SLOWDOWN}, et
+     * jamais l'espèce rare. L'appât est un BOOST, pas un interrupteur.
+     */
+    public static final int IDLE_SLOWDOWN = 3;
+
     private int fuel;
     /** ticks restants avant la prochaine tentative. */
     private int timer = SPAWN_MIN_TICKS;
+    /** tentatives déjà sautées en veilleuse (persisté : sinon un rechargement de chunk remet à 0 et rien n'éclot jamais). */
+    private int idleCycles;
 
     public HatcheryBlockEntity(BlockPos pos, BlockState state) {
         super(HarborNewItems.HATCHERY_BE, pos, state);
@@ -67,18 +76,28 @@ public class HatcheryBlockEntity extends BlockEntity {
         ServerWorld world = (ServerWorld) getWorld();
         if (world == null || world.getTime() % 20 != 0) return;   // gate 1×/s
 
-        // respiration discrète quand elle est nourrie (elle « travaille »)
-        if (fuel > 0 && world.getTime() % 60 == 0) {
+        boolean fed = fuel > 0;
+
+        // respiration : soutenue quand elle est nourrie, réduite en veilleuse —
+        // mais JAMAIS nulle, sinon le bloc se lit comme cassé.
+        if (world.getTime() % (fed ? 60 : 200) == 0) {
             world.spawnParticles(ParticleTypes.BUBBLE_COLUMN_UP,
                     pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5,
-                    3, 0.25, 0.1, 0.25, 0.01);
+                    fed ? 3 : 1, 0.25, 0.1, 0.25, 0.01);
         }
 
         timer -= 20;
         if (timer > 0) return;
         timer = SPAWN_MIN_TICKS + world.random.nextInt(SPAWN_MAX_TICKS - SPAWN_MIN_TICKS + 1);
         markDirty();
-        if (fuel <= 0) return;
+
+        if (!fed) {
+            // VEILLEUSE au lieu du « return » sec : une éclosion sur IDLE_SLOWDOWN.
+            if (++idleCycles < IDLE_SLOWDOWN) return;
+            idleCycles = 0;
+        } else {
+            idleCycles = 0;
+        }
 
         // cap local : on compte TOUTES les créatures aquatiques du rayon
         Box box = new Box(pos).expand(RADIUS);
@@ -98,15 +117,17 @@ public class HatcheryBlockEntity extends BlockEntity {
         }
         if (spot == null) return;   // pas d'eau autour : rien ne naît, rien n'est consommé
 
-        // uniquement des passifs marins : poissons du mod + calamar vanilla
+        // uniquement des passifs marins : poissons du mod + calamar vanilla.
+        // En veilleuse : rendement moindre — jamais l'espèce rare (baudroie).
         int roll = world.random.nextInt(100);
-        EntityType<?> type = roll < 45 ? Harbor.LANTERNFISH
+        EntityType<?> type = !fed ? (roll < 60 ? Harbor.LANTERNFISH : EntityType.SQUID)
+                : roll < 45 ? Harbor.LANTERNFISH
                 : roll < 80 ? EntityType.SQUID
                 : Harbor.ABYSS_ANGLER;
         var spawned = type.spawn(world, spot, SpawnReason.SPAWNER);
         if (spawned == null) return;
 
-        fuel--;
+        if (fed) fuel--;
         markDirty();
         world.spawnParticles(ParticleTypes.HAPPY_VILLAGER,
                 spot.getX() + 0.5, spot.getY() + 0.6, spot.getZ() + 0.5,
@@ -123,6 +144,7 @@ public class HatcheryBlockEntity extends BlockEntity {
         super.writeNbt(nbt, registries);
         nbt.putInt("Fuel", fuel);
         nbt.putInt("Timer", timer);
+        nbt.putInt("IdleCycles", idleCycles);
     }
 
     @Override
@@ -132,5 +154,6 @@ public class HatcheryBlockEntity extends BlockEntity {
         if (nbt.contains("Timer")) {
             timer = Math.max(20, Math.min(SPAWN_MAX_TICKS, nbt.getInt("Timer")));
         }
+        idleCycles = Math.max(0, Math.min(IDLE_SLOWDOWN, nbt.getInt("IdleCycles")));
     }
 }

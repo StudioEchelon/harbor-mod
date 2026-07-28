@@ -1,5 +1,6 @@
 package gg.echelon.harbor.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import gg.echelon.harbor.block.MachineBlockEntity;
 import gg.echelon.harbor.block.SeaPlanterBlockEntity;
 import gg.echelon.harbor.network.WailaDataPayload;
@@ -56,24 +57,71 @@ import java.util.Map;
  * </ul>
  * <p>Une frame « froide » ne fait que du lerp de float et des appels de dessin.</p>
  *
+ * <h3>Cadre</h3>
+ * <p>Le cadre vient de l'asset {@code textures/gui/waila_tooltip.png}, redécoupé
+ * en 9 tranches ({@link #nineSlice}) : coins à taille fixe, bords étirés. La
+ * largeur suit donc le texte (« Pierre » vs « Concasseur — 3/6 s ») sans jamais
+ * déformer les coins arrondis ni l'épaisseur de la bordure bleu nuit.</p>
+ *
  * <h3>Ordre de rendu</h3>
  * <p>Une passe complète par famille de VertexConsumer, jamais entrelacées :
- * (1) toutes les formes SDF, flush ; (2) l'item, flush ; (3) tout le texte.</p>
+ * (1a) la texture du cadre, flush ; (1b) les formes SDF, flush ; (2) l'item,
+ * flush ; (3) tout le texte.</p>
  */
 public final class WailaHud {
 
-    // ── DA ────────────────────────────────────────────────────────────
-    private static final int NAVY = 0x0D181E;      // fond
-    private static final int GREEN = 0x5AE68C;     // vert Harbor (accent)
-    /** jade très profond — même corps que les infobulles, pour que la bulle
-     *  d'info de bloc et les infobulles d'objet soient indiscernables. */
-    private static final int BODY_TEAL = 0x061F19;
-    private static final int CREAM = 0xF2E9DA;     // titre
-    private static final int DIM = 0x8FA3AD;       // texte secondaire
+    // ── asset ─────────────────────────────────────────────────────────
+    /** cadre fourni par le patron : bordure bleu nuit + cadre menthe +
+     *  zone de contenu vert foncé en creux. Paysage 1269 × 425. */
+    private static final Identifier TEX =
+            Identifier.of("harbor", "textures/gui/waila_tooltip.png");
+    private static final int TEX_W = 1269, TEX_H = 425;
 
-    private static final int PAD = 8;
+    /*
+     * ── DÉCOUPE 9-TRANCHES — valeurs MESURÉES dans le PNG, pas devinées ──
+     *
+     * Marges réelles (pixels natifs) :
+     *   bordure bleu nuit #0E2845 ............ 20 px sur les 4 côtés
+     *   rayon du coin extérieur .............. ~80 px
+     *   cadre complet (navy + menthe) ........ gauche 87 · droite 88
+     *                                          haut  84 · bas    89
+     *   zone verte en creux .................. x 87→1181 (1095 px)
+     *                                          y 84→335  (252 px)
+     *   rayon du coin de la zone verte ....... ~65 px
+     *
+     * Les tranches doivent contenir le coin extérieur ET l'arc du coin de la
+     * zone verte. Vérifié pixel par pixel : les colonnes sont identiques à
+     * partir de x = 152 et jusqu'à x = 1101 ; les lignes à partir de y = 152
+     * et jusqu'à y = 250. D'où les tranches ci-dessous — un centre 100 %
+     * uniforme, donc étirable sans le moindre artefact.
+     */
+    private static final int SL = 152, SR = 168;   // tranches natives gauche / droite
+    private static final int ST = 152, SB = 174;   // tranches natives haut / bas
+    private static final int SCW = TEX_W - SL - SR;   // centre natif  949 px
+    private static final int SCH = TEX_H - ST - SB;   // centre natif   99 px
+
+    /** échelle d'affichage de l'asset : 1 px texture ≈ 0.105 px GUI. */
+    private static final int RL = 16, RR = 18;     // tranches rendues gauche / droite
+    private static final int RT = 16, RB = 18;     // tranches rendues haut / bas
+
+    /** marges rendues : bord du panneau → zone verte (87/88/84/89 × 0.105). */
+    private static final int IN_L = 9, IN_R = 9, IN_T = 9, IN_B = 9;
+
+    // ── DA ────────────────────────────────────────────────────────────
+    private static final int GREEN = 0x5AE68C;     // vert Harbor (barre)
+    /** encre sur la zone verte : le bleu nuit de la bordure de l'asset. */
+    private static final int INK = 0x0C2233;       // titre
+    private static final int SRC = 0x18574A;       // mod d'origine
+    private static final int SUB = 0x15453A;       // lignes secondaires
+    private static final int BAR_BG = 0x1B4B3E;    // rail de la barre
+
+    /** marge du texte À L'INTÉRIEUR de la zone verte. */
+    private static final int PAD = 4;
     private static final int ICON = 16;
-    private static final int LINE_H = 11;
+    private static final int GAP = 5;              // icône → texte
+    private static final int HEAD_H = 20;          // bloc icône + titre + source
+    private static final int LINE_H = 10;
+    private static final int BAR_H = 5, BAR_GAP = 3;
     /** fréquence de rafraîchissement du contenu dynamique (frames). */
     private static final int REFRESH_FRAMES = 10;
     /** durée du fondu d'apparition/disparition (ms). */
@@ -165,19 +213,25 @@ public final class WailaHud {
         }
         if (title == null) return;
 
-        // ── géométrie (mesures déjà en cache)
-        int contentW = Math.max(ICON + 6 + titleW, ICON + 6 + Math.round(sourceW * 0.78f));
+        // ── géométrie (mesures déjà en cache) ────────────────────────
+        // largeur/hauteur DU CONTENU, puis on rajoute la marge du cadre.
+        int headW = (icon.isEmpty() ? 0 : ICON + GAP)
+                + Math.max(titleW, Math.round(sourceW * 0.78f));
+        int contentW = headW;
         for (int i = 0; i < lineCount; i++) contentW = Math.max(contentW, LINE_W[i]);
-        if (progress >= 0) contentW = Math.max(contentW, 90 + progressLabelW);
-        int w = contentW + PAD * 2;
-        int h = PAD + Math.max(ICON, 22) + lineCount * LINE_H
-                + (progress >= 0 ? 11 : 0) + PAD - 2;
+        if (progress >= 0) contentW = Math.max(contentW, 60 + progressLabelW);
+        int contentH = HEAD_H + lineCount * LINE_H + (progress >= 0 ? BAR_GAP + BAR_H : 0);
+
+        // marge du cadre (asset) + marge du texte dans la zone verte
+        int w = Math.max(RL + RR, contentW + PAD * 2 + IN_L + IN_R);
+        int h = Math.max(RT + RB, contentH + PAD * 2 + IN_T + IN_B);
 
         // transition fluide entre deux cibles : le panneau se redimensionne
         float g = MathHelper.clamp(dt / 90f, 0f, 1f);
         animW = animW <= 0 ? w : MathHelper.lerp(g, animW, w);
         animH = animH <= 0 ? h : MathHelper.lerp(g, animH, h);
-        float pw = animW, ph = animH;
+        int pw = Math.max(RL + RR, Math.round(animW));
+        int ph = Math.max(RT + RB, Math.round(animH));
 
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         float px, py;
@@ -189,6 +243,7 @@ public final class WailaHud {
         }
         // léger glissement vers le bas à l'apparition
         py += (1f - alpha) * 6f;
+        int x = Math.round(px), y = Math.round(py);
 
         float a = alpha * MathHelper.clamp(WailaOptions.opacity, 0.2f, 1f);
         int aPanel = (int) (a * 0xF2) << 24;
@@ -197,57 +252,113 @@ public final class WailaHud {
         var m = ctx.getMatrices();
         m.push();
         m.translate(0, 0, 200);
-
-        // ── PASSE 1 : toutes les formes SDF ──────────────────────────
-        // DA « timbre » : même material que les infobulles et les panneaux —
-        // chanfrein, poinçon dentelé, hachure gravée, vignette, grain.
-        // AUCUNE ombre portée : le poinçon perce vraiment l'alpha, une ombre
-        // derrière se verrait à travers chaque trou (demi-disques noirs).
-        float ch = Math.min(7f, Math.min(pw, ph) * 0.22f);
-        boolean punch = Math.min(pw, ph) >= 26f;
-        HarborShaders.stamp(ctx, px, py, pw, ph, aPanel | BODY_TEAL,
-                ch, 4.5f, punch ? 11f : 0f, punch ? 3.2f : 0f);
-        HarborShaders.vignette(ctx, px, py, pw, ph, ch);
-        // filet de tête teal — l'accent de marque, sur une petite surface
-        HarborShaders.rrect(ctx, px + ch, py + 2f, Math.max(0f, pw - ch * 2f), 1.5f, 0.75f,
-                ((int) (a * 0x8C) << 24) | 0x2AA88C);
-
-        float barY = py + ph - PAD - 3;
-        if (progress >= 0) {
-            float bx = px + PAD, bw = pw - PAD * 2 - progressLabelW - 6;
-            HarborShaders.rrect(ctx, bx, barY, bw, 5, 2.5f, (int) (a * 0x8C) << 24 | 0x050B10);
-            HarborShaders.rrect(ctx, bx, barY, Math.max(5, bw * progress), 5, 2.5f, aPanel | barColor);
+        // échelle joueur, autour du point d'ancrage du panneau pour qu'il ne
+        // décolle pas de son bord d'écran.
+        float us = MathHelper.clamp(WailaOptions.scale, 0.6f, 1.8f);
+        if (us != 1f) {
+            float ax = switch (WailaOptions.pos) {
+                case TOP_LEFT -> x;
+                case TOP_RIGHT -> x + pw;
+                default -> x + pw / 2f;
+            };
+            float ay = WailaOptions.pos == WailaOptions.Pos.BOTTOM ? y + ph : y;
+            m.translate(ax, ay, 0);
+            m.scale(us, us, 1f);
+            m.translate(-ax, -ay, 0);
         }
+
+        // ── PASSE 1a : le cadre, en 9 tranches sur l'asset ───────────
         ctx.draw();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(1f, 1f, 1f, a);
+        nineSlice(ctx, x, y, pw, ph);
+        ctx.draw();
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        RenderSystem.disableBlend();
+
+        // ── géométrie de la zone de contenu (dans le creux vert) ─────
+        int cx = x + IN_L + PAD;
+        int cy = y + IN_T + PAD;
+        int cw = pw - IN_L - IN_R - PAD * 2;
+
+        // ── PASSE 1b : les formes SDF (barre de progression) ─────────
+        int barY = cy + HEAD_H + lineCount * LINE_H + BAR_GAP;
+        int barW = Math.max(8, cw - progressLabelW - 6);
+        if (progress >= 0) {
+            HarborShaders.rrect(ctx, cx, barY, barW, BAR_H, BAR_H / 2f, aPanel | BAR_BG);
+            HarborShaders.rrect(ctx, cx, barY, Math.max(BAR_H, barW * progress), BAR_H,
+                    BAR_H / 2f, aPanel | barColor);
+            ctx.draw();
+        }
 
         // ── PASSE 2 : l'item ─────────────────────────────────────────
         if (!icon.isEmpty()) {
-            ctx.drawItem(icon, (int) (px + PAD), (int) (py + PAD - 1));
+            ctx.drawItem(icon, cx, cy + 1);
             ctx.draw();
         }
 
         // ── PASSE 3 : tout le texte ──────────────────────────────────
         TextRenderer tr = mc.textRenderer;
-        int tx = (int) (px + PAD) + (icon.isEmpty() ? 0 : ICON + 6);
-        ctx.drawText(tr, title, tx, (int) (py + PAD - 1), aText | CREAM, false);
+        int tx = cx + (icon.isEmpty() ? 0 : ICON + GAP);
+        ctx.drawText(tr, title, tx, cy, aText | INK, false);
 
         m.push();   // la source est plus petite : 78 %
-        m.translate(tx, py + PAD + 10, 0);
+        m.translate(tx, cy + 10, 0);
         m.scale(0.78f, 0.78f, 1f);
-        ctx.drawText(tr, source, 0, 0, aText | GREEN, false);
+        ctx.drawText(tr, source, 0, 0, aText | SRC, false);
         m.pop();
 
-        int ly = (int) (py + PAD + Math.max(ICON, 22));
+        int ly = cy + HEAD_H;
         for (int i = 0; i < lineCount; i++) {
-            ctx.drawText(tr, LINES.get(i), (int) (px + PAD), ly, aText | DIM, false);
+            ctx.drawText(tr, LINES.get(i), cx, ly, aText | SUB, false);
             ly += LINE_H;
         }
         if (progress >= 0 && progressLabel != null) {
-            ctx.drawText(tr, progressLabel, (int) (px + pw - PAD - progressLabelW),
-                    (int) (barY - 3), aText | CREAM, false);
+            ctx.drawText(tr, progressLabel, cx + cw - progressLabelW, barY - 2,
+                    aText | INK, false);
         }
 
         m.pop();
+    }
+
+    /**
+     * Le cadre {@link #TEX} redécoupé en 9 tranches : les 4 coins gardent leur
+     * taille rendue (donc les coins arrondis et la bordure bleu nuit ne se
+     * déforment JAMAIS), les 2 bords horizontaux s'étirent en largeur, les 2
+     * bords verticaux en hauteur, le centre dans les deux sens.
+     *
+     * <p>Vu de la largeur : bord gauche fixe {@value #RL} px — centre étiré —
+     * bord droit fixe {@value #RR} px. Le centre natif est une plage 100 %
+     * uniforme (vérifié pixel à pixel), l'étirement est donc invisible.</p>
+     */
+    private static void nineSlice(DrawContext ctx, int x, int y, int w, int h) {
+        int mw = w - RL - RR;                  // largeur de la tranche centrale
+        int mh = h - RT - RB;                  // hauteur de la tranche centrale
+        int x1 = x + RL, x2 = x + RL + Math.max(0, mw);
+        int y1 = y + RT, y2 = y + RT + Math.max(0, mh);
+        int ur = TEX_W - SR, vb = TEX_H - SB;  // origine des tranches droite/bas
+
+        // coins
+        ctx.drawTexture(TEX, x,  y,  RL, RT, 0,  0,  SL, ST, TEX_W, TEX_H);
+        ctx.drawTexture(TEX, x2, y,  RR, RT, ur, 0,  SR, ST, TEX_W, TEX_H);
+        ctx.drawTexture(TEX, x,  y2, RL, RB, 0,  vb, SL, SB, TEX_W, TEX_H);
+        ctx.drawTexture(TEX, x2, y2, RR, RB, ur, vb, SR, SB, TEX_W, TEX_H);
+
+        // bords haut / bas — étirés en largeur seulement
+        if (mw > 0) {
+            ctx.drawTexture(TEX, x1, y,  mw, RT, SL, 0,  SCW, ST, TEX_W, TEX_H);
+            ctx.drawTexture(TEX, x1, y2, mw, RB, SL, vb, SCW, SB, TEX_W, TEX_H);
+        }
+        // bords gauche / droite — étirés en hauteur seulement
+        if (mh > 0) {
+            ctx.drawTexture(TEX, x,  y1, RL, mh, 0,  ST, SL, SCH, TEX_W, TEX_H);
+            ctx.drawTexture(TEX, x2, y1, RR, mh, ur, ST, SR, SCH, TEX_W, TEX_H);
+        }
+        // centre
+        if (mw > 0 && mh > 0) {
+            ctx.drawTexture(TEX, x1, y1, mw, mh, SL, ST, SCW, SCH, TEX_W, TEX_H);
+        }
     }
 
     // ── ciblage ───────────────────────────────────────────────────────

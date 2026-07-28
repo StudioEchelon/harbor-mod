@@ -13,6 +13,7 @@ import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.IntProperty;
+import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -73,6 +74,16 @@ public class CrucibleBlock extends BlockWithEntity {
         if (world.isClient) return ActionResult.SUCCESS;
         if (world.getBlockEntity(pos) instanceof CrucibleBlockEntity be) {
             net.minecraft.item.ItemStack hand = player.getMainHandStack();
+            // état lisible : sans ça, un creuset de pierre posé sans feu dessous
+            // avale la matière et ne dit JAMAIS pourquoi il ne fond rien.
+            if (player.isSneaking() && hand.isEmpty()) {
+                boolean hot = wood || CrucibleBlockEntity.heated(world, pos);
+                player.sendMessage(Text.literal("§b🜂 Creuset §7— à fondre : §f" + be.solid
+                        + "§7 · fondu : §f" + be.molten + "§7/4 · "
+                        + (hot ? "§achaleur OK"
+                               : "§c⚠ AUCUNE CHALEUR §7— pose du §ffeu / lave / magma / feu de camp §7DESSOUS")), true);
+                return ActionResult.SUCCESS;
+            }
             // façon Raft : matière en main → slot 0, seau vide → slot 1
             for (int slot = 0; slot <= 1; slot++) {
                 if (!hand.isEmpty() && be.kind().acceptsAt(slot, hand)

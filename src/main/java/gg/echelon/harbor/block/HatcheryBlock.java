@@ -76,10 +76,28 @@ public class HatcheryBlock extends BlockWithEntity {
 
         // main vide (ou autre item) : état courant
         String status = be.fuel() <= 0
-                ? "§cà nourrir §7(kelp / herbes marines)"
+                ? "§eveilleuse §8(1 éclosion sur " + HatcheryBlockEntity.IDLE_SLOWDOWN
+                  + ", sans espèce rare — kelp / herbes marines pour accélérer)"
                 : "§féclosion dans ~§b" + be.etaSeconds() + " s";
         player.sendMessage(Text.literal("§b🐟 Écloserie §7— appâts : §f" + be.fuel()
                 + "§7/" + HatcheryBlockEntity.FUEL_CAP + " · " + status), true);
+        if (player.isSneaking()) {
+            player.sendMessage(Text.literal("  §7Il lui faut de l'§fEAU §7dans les §b"
+                    + HatcheryBlockEntity.RADIUS + " blocs §7alentour, et au plus §f"
+                    + HatcheryBlockEntity.LOCAL_CAP + " §7créatures marines déjà présentes."), false);
+        }
         return ActionResult.SUCCESS;
+    }
+
+    /** à la pose, l'écloserie DIT ce qu'elle fait et ce qu'il lui faut. */
+    @Override
+    public void onPlaced(World world, BlockPos pos, BlockState state,
+                         net.minecraft.entity.LivingEntity placer, ItemStack stack) {
+        super.onPlaced(world, pos, state, placer, stack);
+        if (world.isClient || !(placer instanceof PlayerEntity player)) return;
+        player.sendMessage(Text.literal("§b🐟 §fÉcloserie posée §7— elle fait naître des poissons "
+                + "dans l'§feau§7 alentour (§b" + HatcheryBlockEntity.RADIUS + " blocs§7). "
+                + "Elle tourne §een veilleuse§7 ; kelp / herbes marines = "
+                + "§bplus vite et espèces rares§7."), false);
     }
 }

@@ -65,14 +65,18 @@ public class DrillBlockEntity extends AutoMachineBlockEntity {
     public String status() {
         if (finished)     return "§7puits terminé §8(bedrock)";
         if (outputFull()) return "§cinventaire plein";
-        if (fuel <= 0)    return "§cà alimenter §7(planches / bûches / charbon)";
+        if (fuel <= 0)    return "§eveilleuse §8(1 bloc sur " + IDLE_SLOWDOWN
+                + " — planches / bûches / charbon = plein régime)§7 · forage à §b-"
+                + depth + " §7bloc(s)";
         return "§fforage à §b-" + depth + " §7bloc(s) · prochain dans ~§b" + etaSeconds() + " s";
     }
 
     // ── ambiance : la tête tourne et fume tant qu'il reste du travail ─────
     @Override
     protected void idleTick(ServerWorld world) {
-        boolean able = !finished && fuel > 0 && !outputFull();
+        // le carburant ne conditionne PLUS l'animation : en veilleuse la foreuse
+        // travaille toujours (plus lentement), donc la tête doit tourner.
+        boolean able = !finished && !outputFull();
         setWorking(able);
         if (!able) return;
         if (world.getTime() % 40 == 0) {

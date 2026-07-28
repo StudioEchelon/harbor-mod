@@ -115,8 +115,14 @@ public class VivierBlockEntity extends MachineBlockEntity {
         double gained = (fedSecs * FED_MULT + unfedSecs) * count / PLORT_SECONDS;
         plortProgress += gained;
 
+        // ÉCHAPPATOIRE : une espèce absente du registre (id renommé/retiré entre
+        // deux versions) faisait un NPE à CHAQUE tick sur un vivier chargé, ce
+        // qui tuait le ticker du bloc. On repasse le vivier à vide, proprement.
+        Species sp = Species.byId(species);
+        if (sp == null) { species = ""; count = 0; plortProgress = 0; markDirty(); return; }
+
         // dépose les plorts entiers, borné par la place en sortie
-        Item plortItem = Species.byId(species).plort();
+        Item plortItem = sp.plort();
         int whole = (int) Math.floor(plortProgress);
         for (int i = 0; i < whole; i++) {
             ItemStack rest = insertOutput(new ItemStack(plortItem));

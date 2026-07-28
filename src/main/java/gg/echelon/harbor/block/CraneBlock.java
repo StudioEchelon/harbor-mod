@@ -10,6 +10,7 @@ import net.minecraft.block.ShapeContext;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityTicker;
 import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -18,6 +19,7 @@ import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.ScreenHandlerType;
 import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -33,9 +35,15 @@ import net.minecraft.world.World;
  * LA GRUE DE RÉCUPÉRATION — un SEUL bloc maître (le treuil) ; tout le mât,
  * le bras, le câble et le crochet sont dessinés par le BER côté client
  * (CraneRenderer) — pas de vrai multiblock, mais une hitbox haute (mât).
- * Clic droit fuel (planches/charbon) = nourrir, sneak main vide = état,
- * clic droit sinon = inventaire (coffre 9 slots vanilla, extraction hopper
- * par le bas). Le vrai travail est dans {@link CraneBlockEntity}.
+ * <ul>
+ *   <li>clic droit planches/charbon = nourrir (accélère le cycle) ;</li>
+ *   <li><b>sneak + clic droit</b> (main vide ou pleine) = panneau d'état complet
+ *       (zone, débris repérés, carburant, prochain cycle, inventaire plein) ;</li>
+ *   <li>clic droit = inventaire (coffre 9 slots, extraction hopper par le bas)
+ *       + une ligne d'état en barre d'action — un coffre vide sans explication,
+ *       c'est exactement ce qui faisait passer la grue pour cassée.</li>
+ * </ul>
+ * Le vrai travail est dans {@link CraneBlockEntity}.
  */
 public class CraneBlock extends BlockWithEntity {
 
@@ -116,16 +124,16 @@ public class CraneBlock extends BlockWithEntity {
             return ActionResult.CONSUME;
         }
 
-        if (player.isSneaking() && main.isEmpty()) {
-            String status = be.fuel() <= 0
-                    ? "§cà alimenter §7(planches / charbon)"
-                    : "§fprochaine tentative dans ~§b" + be.etaSeconds() + " s";
-            player.sendMessage(Text.literal("§b⚓ Grue §7— charges : §f" + be.fuel()
-                    + "§7/" + CraneBlockEntity.FUEL_CAP + " · " + status), true);
+        // SNEAK + clic droit (main vide OU pleine) = panneau d'état complet.
+        if (player.isSneaking()) {
+            report(be, world, pos, player, false);
             return ActionResult.SUCCESS;
         }
 
         // inventaire : coffre vanilla 9 slots (extraction hopper par le bas)
+        // + une ligne d'état en barre d'action, pour qu'un simple clic droit
+        // main vide ne renvoie JAMAIS un coffre vide sans explication.
+        report(be, world, pos, player, true);
         if (player instanceof ServerPlayerEntity spl) {
             spl.openHandledScreen(new SimpleNamedScreenHandlerFactory(
                     (syncId, inv, p) -> new GenericContainerScreenHandler(
@@ -133,6 +141,57 @@ public class CraneBlock extends BlockWithEntity {
                     Text.translatable("block.harbor.crane")));
         }
         return ActionResult.SUCCESS;
+    }
+
+    /**
+     * À la pose : on DIT ce que la grue fait. Une machine qui ne parle pas à la
+     * pose se lit comme un bloc cassé — c'est exactement pour ça que la grue
+     * passait pour « en panne » (elle attendait du carburant en silence).
+     */
+    @Override
+    public void onPlaced(World world, BlockPos pos, BlockState state,
+                         LivingEntity placer, ItemStack stack) {
+        super.onPlaced(world, pos, state, placer, stack);
+        if (world.isClient || !(placer instanceof PlayerEntity player)) return;
+        player.sendMessage(Text.literal("§b⚓ §fGrue posée §7— zone de §b"
+                + CraneBlockEntity.RADIUS + " blocs §7(anneau au sol). Elle tourne §fen veilleuse§7 ; "
+                + "planches / charbon = §bplus vite et plus de butin§7."), false);
+    }
+
+    /**
+     * Panneau d'état. {@code compact} → une seule ligne en barre d'action
+     * (accompagne l'ouverture de l'inventaire) ; sinon rapport complet en chat.
+     * Le comptage des débris est un scan RÉEL de la zone au moment du clic.
+     */
+    private static void report(CraneBlockEntity be, World world, BlockPos pos,
+                               PlayerEntity player, boolean compact) {
+        int drifts = world instanceof ServerWorld sw ? be.driftsInZone(sw).size() : 0;
+        boolean fed = be.fuel() > 0;
+
+        if (compact) {
+            player.sendMessage(Text.literal("§b⚓ §7Zone §f" + CraneBlockEntity.RADIUS
+                    + "§7 blocs · §f" + drifts + "§7 débris · "
+                    + (be.isFull() ? "§cinventaire plein"
+                       : fed ? "§acharges " + be.fuel() : "§eveilleuse (0 charge)")), true);
+            return;
+        }
+
+        player.sendMessage(Text.literal("§b⚓ §fGRUE DE RÉCUPÉRATION"), false);
+        player.sendMessage(Text.literal("  §7Zone : §fcylindre de §b"
+                + CraneBlockEntity.RADIUS + " blocs §7de rayon §8(anneau lumineux au sol)"), false);
+        player.sendMessage(Text.literal("  §7Débris récupérables repérés : "
+                + (drifts > 0 ? "§a" : "§c") + drifts
+                + " §8(les mimics / luckyblocks / bouées ne comptent pas)"), false);
+        player.sendMessage(Text.literal("  §7Carburant : §f" + be.fuel() + "§7/"
+                + CraneBlockEntity.FUEL_CAP + " · "
+                + (fed ? "§amode alimenté §8(cycle 10-15 s, 35 % de butin bonus)"
+                       : "§eveilleuse §8(cycle 35-45 s, sans bonus — planches / charbon pour accélérer)")), false);
+        player.sendMessage(Text.literal("  §7Prochaine tentative : §b~"
+                + be.etaSeconds() + " s"), false);
+        if (be.isFull()) {
+            player.sendMessage(Text.literal("  §c⚠ Inventaire plein §7— videz les 9 slots "
+                    + "(ou branchez un entonnoir SOUS la grue)."), false);
+        }
     }
 
     /** casse : le contenu tombe au sol, jamais détruit. */

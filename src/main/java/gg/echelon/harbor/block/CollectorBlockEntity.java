@@ -35,6 +35,13 @@ public class CollectorBlockEntity extends MachineBlockEntity {
         Vec3d center = Vec3d.ofCenter(pos);
         for (DriftEntity e : world.getEntitiesByClass(DriftEntity.class,
                 new Box(pos).expand(7), x -> true)) {
+            // SOURCE UNIQUE : le collecteur filtrait les variantes… nulle part.
+            // Il aspirait donc AUSSI la poudre (6), la bouée (9) et les variantes
+            // gatées (10/11/12) dont DriftEntity.loot() rend une liste VIDE — il
+            // les détruisait (discard) en ne rendant STRICTEMENT RIEN. Même défaut
+            // que la grue, à l'envers : une liste de référence jamais consultée.
+            // On appelle désormais la source de vérité au lieu de la recopier.
+            if (!DriftEntity.isMachineSafe(e.variant())) continue;
             // PERF : squaredDistanceTo évite un Math.sqrt par débris et par passe.
             double d2 = e.squaredDistanceTo(center);
             if (d2 < 1.6 * 1.6) {
@@ -43,7 +50,15 @@ public class CollectorBlockEntity extends MachineBlockEntity {
                 // large au lieu d'être attirés. « continue » ne coupe que la
                 // collecte, qui est bien la seule chose bloquée par le plein.
                 if (outputFilled() >= size()) continue;   // plein : viens vider
-                for (ItemStack s : DriftEntity.loot(e.variant(), world.random)) insertOutput(s);
+                // le reliquat (grille presque pleine) tombe au sol au lieu de
+                // disparaître : le débris est consommé, son butin ne l'est jamais.
+                for (ItemStack s : DriftEntity.loot(e.variant(), world.random)) {
+                    ItemStack rest = insertOutput(s);
+                    if (!rest.isEmpty()) {
+                        world.spawnEntity(new net.minecraft.entity.ItemEntity(
+                                world, center.x, center.y + 0.8, center.z, rest));
+                    }
+                }
                 markDirty();
                 e.discard();
                 world.spawnParticles(ParticleTypes.SPLASH, center.x, center.y + 0.4, center.z,

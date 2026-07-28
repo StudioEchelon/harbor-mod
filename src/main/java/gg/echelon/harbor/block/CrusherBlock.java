@@ -139,6 +139,17 @@ public class CrusherBlock extends BlockWithEntity {
         return ActionResult.SUCCESS;
     }
 
+    /** à la pose, le concasseur DIT ce qu'il fait — un bloc muet se lit comme cassé. */
+    @Override
+    public void onPlaced(World world, BlockPos pos, BlockState state,
+                         net.minecraft.entity.LivingEntity placer, ItemStack stack) {
+        super.onPlaced(world, pos, state, placer, stack);
+        if (world.isClient || !(placer instanceof PlayerEntity player)) return;
+        player.sendMessage(Text.literal("§b⚙ §fConcasseur posé §7— §f1 minerai brut = 2 poudres§7 "
+                + "(fer / or / cuivre). Il tourne §een veilleuse§7 ; "
+                + "planches / bûches / charbon = §bplein régime§7. §8(sneak main vide = état)"), false);
+    }
+
     @Override
     protected void onStateReplaced(BlockState state, World world, BlockPos pos,
                                    BlockState newState, boolean moved) {

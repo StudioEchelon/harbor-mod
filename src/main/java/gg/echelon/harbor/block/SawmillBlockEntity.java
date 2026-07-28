@@ -75,16 +75,20 @@ public class SawmillBlockEntity extends AutoMachineBlockEntity {
     }
 
     public String status() {
-        if (fuel <= 0)    return "§cà alimenter §7(planches / bûches / charbon)";
         if (outputFull()) return "§csorties pleines";
         int s = items.get(0).getCount();
-        return (working ? "§farbre en vue" : "§7aucun arbre devant")
+        String base = (working ? "§farbre en vue" : "§7aucun arbre devant")
                 + " §8· plants : §f" + s;
+        if (fuel <= 0) return "§eveilleuse §8(1 arbre sur " + IDLE_SLOWDOWN
+                + " — planches / bûches / charbon = plein régime)§7 · " + base;
+        return base;
     }
 
     @Override
     protected void idleTick(ServerWorld world) {
-        boolean able = fuel > 0 && !outputFull() && findTrunk(world) != null;
+        // en veilleuse la scie abat toujours (1 arbre sur IDLE_SLOWDOWN) : la
+        // lame doit tourner dès qu'il y a un arbre devant, carburant ou non.
+        boolean able = !outputFull() && findTrunk(world) != null;
         setWorking(able);
         if (able && world.getTime() % 40 == 0) {
             world.playSound(null, pos, SoundEvents.BLOCK_WOOD_HIT,

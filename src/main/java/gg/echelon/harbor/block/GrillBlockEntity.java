@@ -103,6 +103,16 @@ public class GrillBlockEntity extends MachineBlockEntity {
             }
             return;
         }
+        // cuisson terminée mais sortie pleine : le plat reste au chaud SANS
+        // continuer à brûler du carburant (sinon la réserve partait en fumée
+        // pour rien, silencieusement, tant que le joueur ne venait pas vider).
+        if (timer >= COOK_TICKS && !canAcceptOutput(result)) {
+            if (world.getTime() % 200 == 0) {
+                world.spawnParticles(ParticleTypes.SMOKE,
+                        pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, 1, 0.05, 0.02, 0.05, 0.0);
+            }
+            return;
+        }
         fuel--;
         timer++;
         if (timer % 20 == 0) {

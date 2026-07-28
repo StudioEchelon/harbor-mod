@@ -86,7 +86,17 @@ public class CrucibleBlockEntity extends MachineBlockEntity {
 
         // 3) fonte (logique d'origine)
         if (be.solid <= 0) return;
-        if (!wood && !heated(world, pos)) return;
+        if (!wood && !heated(world, pos)) {
+            // EXCEPTION LÉGITIME au mode veilleuse : un creuset de pierre sans feu
+            // n'a aucun sens physique. Mais le blocage était MUET — le joueur
+            // voyait sa pierre avalée et plus rien se passer. Filet de fumée
+            // froide toutes les 10 s : « il me manque une source de chaleur ».
+            if (world.getTime() % 200 == 0 && world instanceof ServerWorld sw) {
+                sw.spawnParticles(ParticleTypes.SMOKE,
+                        pos.getX() + 0.5, pos.getY() + 0.9, pos.getZ() + 0.5, 2, 0.15, 0.02, 0.15, 0.0);
+            }
+            return;
+        }
         be.heat += 20;
         if (be.heat >= (wood ? 300 : 200)) {
             be.heat = 0;

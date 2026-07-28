@@ -29,6 +29,8 @@ public final class WailaOptions {
     public static Pos pos = Pos.TOP;
     /** opacité globale du panneau, 0.2 → 1.0. */
     public static float opacity = 1.0f;
+    /** échelle du panneau, 0.6 → 1.8 (1.0 = taille de référence). */
+    public static float scale = 1.0f;
 
     private static boolean loaded = false;
 
@@ -49,6 +51,7 @@ public final class WailaOptions {
             int p = (int) num(json, "pos", 0);
             pos = Pos.values()[MathHelper.clamp(p, 0, Pos.values().length - 1)];
             opacity = (float) MathHelper.clamp(num(json, "opacity", 1.0), 0.2, 1.0);
+            scale = (float) MathHelper.clamp(num(json, "scale", 1.0), 0.6, 1.8);
         } catch (IOException | RuntimeException ignored) {}
     }
 
@@ -56,7 +59,8 @@ public final class WailaOptions {
         String json = "{\n"
                 + "  \"enabled\": " + (enabled ? 1 : 0) + ",\n"
                 + "  \"pos\": " + pos.ordinal() + ",\n"
-                + "  \"opacity\": " + String.format(java.util.Locale.ROOT, "%.3f", opacity) + "\n"
+                + "  \"opacity\": " + String.format(java.util.Locale.ROOT, "%.3f", opacity) + ",\n"
+                + "  \"scale\": " + String.format(java.util.Locale.ROOT, "%.3f", scale) + "\n"
                 + "}\n";
         try {
             SafeIO.writeString(file(), json);

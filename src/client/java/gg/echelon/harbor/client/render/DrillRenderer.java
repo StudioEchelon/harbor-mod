@@ -42,12 +42,21 @@ public class DrillRenderer implements BlockEntityRenderer<DrillBlockEntity> {
         // léger va-et-vient vertical pendant le forage (la tête « mord »)
         float bob = on ? MathHelper.sin(ms * 0.006f) * 0.035f : 0f;
 
-        VertexConsumer bit = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_BIT));
-        VertexConsumer steel = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_SIDE));
+        // ⚠️ NE JAMAIS tenir deux VertexConsumer à la fois sur un provider
+        // Immediate : demander un second layer FERME le tampon du premier
+        // (Immediate.getBuffer vide le layer courant quand on en demande un autre).
+        // Écrire ensuite dans la référence périmée lève « Not building! » et fait
+        // planter le rendu — c'est exactement ce qui est arrivé ici. On demande
+        // donc chaque tampon JUSTE AVANT de s'en servir, et on ne revient jamais
+        // à un layer déjà quitté.
 
-        // ── mandrin fixe, dans le carter ──────────────────────────────────
+        // ── mandrin fixe, dans le carter (acier) ──────────────────────────
+        VertexConsumer steel = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_SIDE));
         MachineParts.cylinder(matrices, steel, 0.5f, 0.5f, 0.30f, 0.52f, 0.15f, 8,
                 255, 255, 255, 255, light, overlay);
+
+        // ── à partir d'ici tout est en texture de tête de forage ──────────
+        VertexConsumer bit = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(TEX_BIT));
 
         matrices.push();
         matrices.translate(0.5f, bob, 0.5f);

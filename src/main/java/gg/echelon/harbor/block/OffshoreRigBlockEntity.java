@@ -39,6 +39,8 @@ public class OffshoreRigBlockEntity extends BlockEntity {
     private static final int[] UPGRADE_COST = {2000, 5000, 12000, 28000};
     /** valeur de conversion : 1 baril = 2 CoinZ à la récolte. */
     public static final int COIN_PER_BARREL = 2;
+    /** barils nécessaires pour sortir UN bidon de brut marin physique. */
+    public static final int BARRELS_PER_OIL = 25;
 
     private int level = 1;
     private double stock = 0;             // barils accumulés (fraction interne)
@@ -131,6 +133,13 @@ public class OffshoreRigBlockEntity extends BlockEntity {
         }
         long gain = (long) barrels * COIN_PER_BARREL;
         Gold.add(pl.getUuid(), gain);
+
+        // BRUT MARIN physique : la plateforme ne se contente pas de fabriquer de
+        // l'argent, elle remonte un carburant qu'on tient en main (1 bidon pour
+        // BARRELS_PER_OIL barils). Le reste part en CoinZ comme avant.
+        int oil = barrels / BARRELS_PER_OIL;
+        if (oil > 0) giveOil(pl, oil);
+
         stock -= barrels;                 // garde la fraction en cours
         lastHudBarrels = -1;              // force un refresh HUD au prochain tick
         markDirty();
@@ -139,9 +148,21 @@ public class OffshoreRigBlockEntity extends BlockEntity {
         world.spawnParticles(ParticleTypes.HAPPY_VILLAGER,
                 pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, 12, 0.5, 0.4, 0.5, 0.02);
         pl.sendMessage(Text.literal("§a⛽ " + barrels + " barils récoltés → ")
-                .append(Gold.display(gain)), true);
+                .append(Gold.display(gain))
+                .append(Text.literal(oil > 0 ? " §7+ §f" + oil + " brut marin" : "")), true);
         broadcastHud(world, barrels(), false);
         openFor(pl);
+    }
+
+    /** donne {@code n} bidons de brut ; ce qui déborde de l'inventaire tombe au sol. */
+    private void giveOil(ServerPlayerEntity pl, int n) {
+        while (n > 0) {
+            int batch = Math.min(64, n);
+            n -= batch;
+            var stack = new net.minecraft.item.ItemStack(
+                    gg.echelon.harbor.HarborNewItems.MARINE_OIL, batch);
+            if (!pl.getInventory().insertStack(stack)) pl.dropItem(stack, false);
+        }
     }
 
     public void upgrade(ServerPlayerEntity pl) {

@@ -235,6 +235,7 @@ public class Harbor implements ModInitializer {
                 gg.echelon.harbor.network.OceanEventPayload.CODEC);
         gg.echelon.harbor.game.OceanEvents.init();
         gg.echelon.harbor.game.RaftSiege.init();         // assaut en vagues + cloche d'alarme
+        gg.echelon.harbor.game.PirateRaid.init();        // raid pirate : navire en blocs + pavillon noir
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.LightningPayload.ID,
                 gg.echelon.harbor.network.LightningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WeatherPayload.ID,

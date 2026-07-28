@@ -1120,6 +1120,10 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.FireFx.add(payload.x(), payload.y(), payload.z(), payload.durationTicks())));
         ClientPerf.translucent("OCEAN", gg.echelon.harbor.client.fx.OceanRenderer::render);
+        // armure zircon : l'icône d'inventaire prend la couleur du thème porté
+        ZirconDyeClient.init();
+        // bâton zircon : le RAYON (hitscan — rien à rendre sans ce paquet)
+        gg.echelon.harbor.client.fx.ZirconBeamFx.init();
         // lumières colorées : scan + auras additives
         gg.echelon.harbor.client.fx.ColoredLightFx.init();
         ClientPerf.translucent("colored-light", gg.echelon.harbor.client.fx.ColoredLightFx::render);

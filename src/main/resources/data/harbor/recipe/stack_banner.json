@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "CCC",
+  "CEC",
+  " S "
+ ],
+ "key": {
+  "C": { "item": "harbor:sailcloth" },
+  "E": { "item": "harbor:echelonium" },
+  "S": { "item": "minecraft:stick" }
+ },
+ "result": { "id": "harbor:stack_banner" }
+}

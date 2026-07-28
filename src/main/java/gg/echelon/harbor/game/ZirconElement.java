@@ -2,6 +2,7 @@ package gg.echelon.harbor.game;
 
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.DyedColorComponent;
 import net.minecraft.component.type.NbtComponent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -38,9 +39,50 @@ public final class ZirconElement {
 
     private static final Set<Item> THEMED = new HashSet<>();
 
+    /**
+     * Items dont le thème doit AUSSI se voir : leur {@code DYED_COLOR} suit le
+     * thème. Le matériau d'armure zircon déclare sa couche {@code dyeable=true}
+     * (HarborBlocks:366-367), donc la pièce PORTÉE se teinte réellement sur le
+     * corps du joueur ; l'icône d'inventaire est teintée côté client par le
+     * fournisseur de couleur de {@code ZirconDyeClient}.
+     */
+    private static final Set<Item> DYED = new HashSet<>();
+
     /** un item en zircon qui supporte le thème s'enregistre ici (une fois, à l'init). */
     public static void registerThemed(Item item) {
         THEMED.add(item);
+    }
+
+    /** en plus du thème : la pièce CHANGE DE COULEUR (armure). */
+    public static void registerDyed(Item item) {
+        DYED.add(item);
+    }
+
+    public static boolean isDyed(Item item) { return DYED.contains(item); }
+
+    /** teinte associée à un thème — la même à l'écran et sur le corps. */
+    public static int color(El el) {
+        return switch (el) {
+            case FIRE -> 0xE2542B;   // braise
+            case ICE -> 0x4FC3E8;    // glace
+            case MAGIC -> 0xB559E0;  // arcane
+        };
+    }
+
+    /**
+     * (Ré)aligne la teinte d'une pièce sur son thème. Idempotent et sans écriture
+     * si rien ne change — appelé au cycle ET par le tick d'aura, pour rattraper
+     * les pièces fabriquées avant l'existence de la teinte.
+     *
+     * @return true si la pile a été modifiée
+     */
+    public static boolean syncDye(ItemStack stack) {
+        if (!DYED.contains(stack.getItem())) return false;
+        int want = color(get(stack));
+        DyedColorComponent cur = stack.get(DataComponentTypes.DYED_COLOR);
+        if (cur != null && cur.rgb() == want && !cur.showInTooltip()) return false;
+        stack.set(DataComponentTypes.DYED_COLOR, new DyedColorComponent(want, false));
+        return true;
     }
 
     public static El get(ItemStack stack) {
@@ -70,6 +112,7 @@ public final class ZirconElement {
             case MAGIC -> El.FIRE;
         };
         set(stack, next);
+        syncDye(stack);           // l'armure change VISIBLEMENT de couleur
         return next;
     }
 

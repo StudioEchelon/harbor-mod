@@ -38,6 +38,8 @@ public final class HarborNewItems {
     public static Item NET_SHOTGUN;
     /** jeton de laboratoire : épique, brillant, clic droit = crédit gratuit. */
     public static Item LAB_TOKEN;
+    /** BRUT MARIN — le produit PHYSIQUE de la plateforme offshore. */
+    public static Item MARINE_OIL;
     /** l'écloserie : machine d'élevage marin du raft. */
     public static Block HATCHERY;
     public static Item HATCHERY_ITEM;
@@ -75,6 +77,16 @@ public final class HarborNewItems {
                 new gg.echelon.harbor.item.LabTokenItem(new Item.Settings()
                         .rarity(Rarity.EPIC)
                         .component(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)));
+
+        // ── BRUT MARIN — ce que la PLATEFORME OFFSHORE remonte vraiment.
+        //    La plateforme convertissait tout en CoinZ : on « récupérait du
+        //    pétrole » sans jamais en tenir un seul baril. Ce bidon est le
+        //    produit tangible : sorti à la récolte (1 pour 25 barils) et brûlé
+        //    comme carburant haut de gamme (phare, phare d'ombre, four). ──
+        MARINE_OIL = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "marine_oil"),
+                new Item(new Item.Settings().rarity(Rarity.UNCOMMON)));
+        net.fabricmc.fabric.api.registry.FuelRegistry.INSTANCE.add(MARINE_OIL, 3200); // 2× le charbon
 
         // ── ÉCLOSERIE — bloc-machine unique (modèle en textures vanilla,
         //    pattern lab/emerald_anvil) ──
@@ -134,6 +146,7 @@ public final class HarborNewItems {
                 Identifier.of(Harbor.MOD_ID, "harbor"))).register(entries -> {
             entries.add(NET_SHOTGUN);
             entries.add(LAB_TOKEN);
+            entries.add(MARINE_OIL);
             entries.add(HATCHERY_ITEM);
             entries.add(LIGHTHOUSE_ITEM);
             entries.add(DARK_BEACON_ITEM);

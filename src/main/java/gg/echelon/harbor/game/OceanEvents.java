@@ -87,7 +87,7 @@ public final class OceanEvents {
      * événements « instantanés » du métronome raft — pas d'Active, délégués à
      * {@link SeaEvents} ou à {@link RaftSiege}.
      */
-    private static final int SHARK_VISIT = 4, MAELSTROM = 5, SIEGE = 6;
+    private static final int SHARK_VISIT = 4, MAELSTROM = 5, SIEGE = 6, RAID = 7;
     /** grâce onboarding : 30 min douces (même pattern que le croquage requin). */
     private static final long GRACE_PLAY_TICKS = 30L * 60 * 20;
     /** au-delà de 2 h de jeu, la mer se réveille vraiment. */
@@ -265,7 +265,12 @@ public final class OceanEvents {
                     int id = raft ? pickRaft(pl, clock) : pickWeighted(clock);
                     if (id == SHARK_VISIT) SeaEvents.sharkVisit(pl);
                     else if (id == MAELSTROM) SeaEvents.raftMaelstrom(pl);
-                    else if (id == SIEGE) RaftSiege.tryStart(pl, "la mer");
+                    // VERROU : un raid pirate tient déjà la mer (navire + 15 hommes)
+                    // → on ne lui superpose jamais un assaut en vagues.
+                    else if (id == SIEGE) {
+                        if (!PirateRaid.isActive(pl.getUuid())) RaftSiege.tryStart(pl, "la mer");
+                    }
+                    else if (id == RAID) PirateRaid.tryStart(pl, "la mer");
                     else start(pl, id);
                 } else {
                     NEXT.put(pl.getUuid(), left);
@@ -358,21 +363,23 @@ public final class OceanEvents {
             return MERCHANT;                    // 10 %
         }
         if (play < VETERAN_PLAY_TICKS) {        // pool complet, danger contenu
-            if (r < 30) return DEBRIS;          // 30 %
-            if (r < 58) return FRENZY;          // 28 %
-            if (r < 76) return SHARK_VISIT;     // 18 %
-            if (r < 88) return MERCHANT;        // 12 %
-            if (r < 95) return WAVE;            //  7 %
-            if (r < 98) return SIEGE;           //  3 %  (assaut en vagues)
-            return MAELSTROM;                   //  2 %
+            if (r < 29) return DEBRIS;          // 29 %
+            if (r < 57) return FRENZY;          // 28 %
+            if (r < 75) return SHARK_VISIT;     // 18 %
+            if (r < 87) return MERCHANT;        // 12 %
+            if (r < 94) return WAVE;            //  7 %
+            if (r < 97) return SIEGE;           //  3 %  (assaut en vagues)
+            if (r < 99) return MAELSTROM;       //  2 %
+            return RAID;                        //  1 %  (raid pirate : le plus rare)
         }
-        if (r < 26) return DEBRIS;              // vétéran : la mer se réveille
-        if (r < 50) return FRENZY;              // 24 %
-        if (r < 70) return SHARK_VISIT;         // 20 %
-        if (r < 80) return MERCHANT;            // 10 %
-        if (r < 90) return WAVE;                // 10 %
-        if (r < 96) return SIEGE;               //  6 %  (assaut en vagues)
-        return MAELSTROM;                       //  4 %
+        if (r < 25) return DEBRIS;              // vétéran : la mer se réveille
+        if (r < 49) return FRENZY;              // 24 %
+        if (r < 69) return SHARK_VISIT;         // 20 %
+        if (r < 79) return MERCHANT;            // 10 %
+        if (r < 89) return WAVE;                // 10 %
+        if (r < 95) return SIEGE;               //  6 %  (assaut en vagues)
+        if (r < 98) return MAELSTROM;           //  3 %
+        return RAID;                            //  3 %  (raid pirate)
     }
 
     private static Active byPlayer(UUID player) {
@@ -814,6 +821,11 @@ public final class OceanEvents {
                     + "la lune de sang attend son tour."), false);
             return 0;
         }
+        if (PirateRaid.isActive(pl.getUuid())) {  // VERROU : un raid pirate tient la mer
+            pl.sendMessage(Text.literal("§8☠ §cUn raid pirate est en cours — "
+                    + "la lune de sang attend son tour."), false);
+            return 0;
+        }
         Blood b = BLOOD.computeIfAbsent(pl.getUuid(), u -> new Blood());
         if (!b.active) startBlood(pl, b);
         return 1;
@@ -835,6 +847,7 @@ public final class OceanEvents {
                 // retentera sa chance).
                 if (!b.active && playTicks(pl) >= GRACE_PLAY_TICKS
                         && !RaftSiege.isActive(pl.getUuid())
+                        && !PirateRaid.isActive(pl.getUuid())
                         && w.random.nextInt(BLOOD_CHANCE) == 0) {
                     startBlood(pl, b);
                 }

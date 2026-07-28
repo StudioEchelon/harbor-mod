@@ -3,8 +3,12 @@ package gg.echelon.harbor.game;
 import gg.echelon.harbor.Harbor;
 import gg.echelon.harbor.HarborBlocks;
 import gg.echelon.harbor.entity.ZirconBoltEntity;
+import gg.echelon.harbor.network.ZirconBeamPayload;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -18,12 +22,16 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 
 /**
@@ -44,7 +52,13 @@ import net.minecraft.world.World;
  *       sous cooldown, projectile {@link ZirconBoltEntity}.</li>
  *   <li><b>Bâton</b> ({@code zircon_staff}) — nécessite du zircon en inventaire.
  *       Clic simple = incantation (selon thème du bâton) ; SNEAK+clic = bascule
- *       de thème (intercepté par {@link ZirconElement} AVANT ce {@code use()}).</li>
+ *       de thème (intercepté par {@link ZirconElement} AVANT ce {@code use()}).
+ *       Trois incantations DISTINCTES : feu = boule de feu, glace = éclat de
+ *       glace (deux projectiles {@link ZirconBoltEntity}), magie = <b>RAYON</b>
+ *       — un hitscan instantané, perçant par construction (il ne s'arrête qu'au
+ *       premier bloc plein) et réellement DESSINÉ chez les clients proches via
+ *       {@link ZirconBeamPayload} ; un hitscan n'a aucune entité à rendre, donc
+ *       sans ce paquet il n'y aurait rien à voir.</li>
  * </ul>
  */
 public final class ZirconGear {
@@ -61,6 +75,8 @@ public final class ZirconGear {
     private static final int STAFF_COOLDOWN_MAGIC = 100;    // 5 s
 
     public static void init() {
+        PayloadTypeRegistry.playS2C().register(ZirconBeamPayload.ID, ZirconBeamPayload.CODEC);
+
         ToolMaterial mat = ZirconWeapons.material();
 
         ZIRCON_PICKAXE = register("zircon_pickaxe", new PickaxeItem(mat,
@@ -184,16 +200,96 @@ public final class ZirconGear {
             if (user.getItemCooldownManager().isCoolingDown(this)) return TypedActionResult.fail(stack);
 
             ZirconElement.El el = ZirconElement.get(stack);
-            float dmg; int pierce; int cooldown; float speed;
             switch (el) {
-                case FIRE -> { dmg = 6.0f; pierce = 0; cooldown = STAFF_COOLDOWN_FIRE_ICE; speed = 1.4f; }
-                case ICE -> { dmg = 5.0f; pierce = 0; cooldown = STAFF_COOLDOWN_FIRE_ICE; speed = 1.4f; }
-                default -> { dmg = 9.0f; pierce = 3; cooldown = STAFF_COOLDOWN_MAGIC; speed = 2.4f; } // tir céleste
+                // FEU : boule de feu ── GLACE : éclat de glace (projectiles)
+                case FIRE -> {
+                    shoot(world, user, el, 6.0f, 0, 1.4f);
+                    user.getItemCooldownManager().set(this, STAFF_COOLDOWN_FIRE_ICE);
+                }
+                case ICE -> {
+                    shoot(world, user, el, 5.0f, 0, 1.4f);
+                    user.getItemCooldownManager().set(this, STAFF_COOLDOWN_FIRE_ICE);
+                }
+                // MAGIE : le RAYON — pas un projectile, un trait instantané qui
+                // traverse tout ce qu'il rencontre jusqu'au premier bloc plein.
+                default -> {
+                    castBeam((ServerWorld) world, user, el);
+                    user.getItemCooldownManager().set(this, STAFF_COOLDOWN_MAGIC);
+                }
             }
-            shoot(world, user, el, dmg, pierce, speed);
-            user.getItemCooldownManager().set(this, cooldown);
             return TypedActionResult.success(stack);
         }
+    }
+
+    // ── LE RAYON (thème magie du bâton) ─────────────────────────────────
+
+    /** portée du rayon, en blocs. */
+    private static final double BEAM_RANGE = 26.0;
+    /** rayon du cylindre de touche autour du trait. */
+    private static final double BEAM_WIDTH = 0.85;
+    /** dégâts infligés à CHAQUE cible traversée. */
+    private static final float BEAM_DAMAGE = 8.0f;
+
+    /**
+     * RAYON — hitscan : on lance un raycast de bloc pour trouver où le trait
+     * s'arrête, puis on frappe TOUTES les entités vivantes dont le centre est à
+     * moins de {@link #BEAM_WIDTH} du segment (donc perçant par construction :
+     * la première cible n'arrête pas le trait). Le visuel est poussé aux clients
+     * qui suivent le tireur — un hitscan n'a aucune entité à rendre.
+     */
+    private static void castBeam(ServerWorld sw, PlayerEntity user, ZirconElement.El el) {
+        Vec3d from = user.getEyePos();
+        Vec3d look = user.getRotationVec(1.0f);
+        Vec3d far = from.add(look.multiply(BEAM_RANGE));
+
+        BlockHitResult hit = sw.raycast(new RaycastContext(from, far,
+                RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, user));
+        Vec3d to = hit.getType() == HitResult.Type.MISS ? far : hit.getPos();
+
+        double len = to.subtract(from).length();
+        int hits = 0;
+        if (len > 0.1) {
+            Box sweep = new Box(from, to).expand(BEAM_WIDTH + 0.5);
+            for (LivingEntity target : sw.getEntitiesByClass(LivingEntity.class, sweep,
+                    e -> e != user && e.isAlive())) {
+                if (distanceToSegment(target.getBoundingBox().getCenter(), from, to)
+                        > BEAM_WIDTH + target.getWidth() * 0.5) continue;
+                target.timeUntilRegen = 0;   // le rayon ne se fait pas manger par l'i-frame
+                if (user instanceof ServerPlayerEntity sp) {
+                    target.damage(sw.getDamageSources().playerAttack(sp), BEAM_DAMAGE);
+                } else {
+                    target.damage(sw.getDamageSources().magic(), BEAM_DAMAGE);
+                }
+                hits++;
+            }
+        }
+
+        // traînée de particules le long du trait (visible même hors portée du paquet)
+        for (double d = 0.5; d < len; d += 0.7) {
+            Vec3d p = from.add(look.multiply(d));
+            sw.spawnParticles(ParticleTypes.END_ROD, p.x, p.y, p.z, 1, 0.02, 0.02, 0.02, 0.0);
+        }
+
+        ZirconBeamPayload payload = new ZirconBeamPayload(from.x, from.y, from.z,
+                to.x, to.y, to.z, el.ordinal());
+        for (ServerPlayerEntity pl : PlayerLookup.tracking(user)) {
+            ServerPlayNetworking.send(pl, payload);
+        }
+        if (user instanceof ServerPlayerEntity sp) {
+            ServerPlayNetworking.send(sp, payload);      // le tireur ne se « suit » pas lui-même
+            sp.sendMessage(Text.literal("§d✦ Rayon§7 — " + hits + " cible(s) transpercée(s)"), true);
+        }
+        sw.playSound(null, user.getBlockPos(), SoundEvents.ENTITY_ILLUSIONER_CAST_SPELL,
+                SoundCategory.PLAYERS, 0.9f, 1.4f);
+    }
+
+    /** distance d'un point au SEGMENT [a,b] (pas à la droite). */
+    private static double distanceToSegment(Vec3d p, Vec3d a, Vec3d b) {
+        Vec3d ab = b.subtract(a);
+        double l2 = ab.lengthSquared();
+        if (l2 < 1e-6) return p.distanceTo(a);
+        double t = Math.max(0, Math.min(1, p.subtract(a).dotProduct(ab) / l2));
+        return p.distanceTo(a.add(ab.multiply(t)));
     }
 
     /** émet un {@link ZirconBoltEntity} depuis le regard du joueur. */

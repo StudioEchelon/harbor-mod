@@ -38,10 +38,12 @@ public final class ZirconAura {
     private static final double ICE_RADIUS = 3.0;
 
     public static void init() {
-        ZirconElement.registerThemed(HarborBlocks.ZIRCON_HELMET);
-        ZirconElement.registerThemed(HarborBlocks.ZIRCON_CHESTPLATE);
-        ZirconElement.registerThemed(HarborBlocks.ZIRCON_LEGGINGS);
-        ZirconElement.registerThemed(HarborBlocks.ZIRCON_BOOTS);
+        for (var piece : new net.minecraft.item.Item[]{
+                HarborBlocks.ZIRCON_HELMET, HarborBlocks.ZIRCON_CHESTPLATE,
+                HarborBlocks.ZIRCON_LEGGINGS, HarborBlocks.ZIRCON_BOOTS}) {
+            ZirconElement.registerThemed(piece);
+            ZirconElement.registerDyed(piece);   // la pièce CHANGE DE COULEUR avec son thème
+        }
 
         Perf.tick("zircon_aura", srv -> {
             if (srv.getOverworld().getTime() % 40 != 0) return;
@@ -50,6 +52,9 @@ public final class ZirconAura {
                 for (EquipmentSlot slot : SLOTS) {
                     ItemStack st = pl.getEquippedStack(slot);
                     if (!isZirconArmor(st)) continue;
+                    // rattrapage : une pièce forgée avant la teinte (ou /give brut)
+                    // reçoit ici la couleur de son thème — visible sur le corps.
+                    ZirconElement.syncDye(st);
                     switch (ZirconElement.get(st)) {
                         case FIRE -> anyFire = true;
                         case ICE -> anyIce = true;

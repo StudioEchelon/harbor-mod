@@ -1,0 +1,49 @@
+{
+ "ambientocclusion": false,
+ "textures": {
+  "pole": "harbor:block/stack_banner_pole",
+  "cloth": "harbor:block/stack_banner_cloth",
+  "particle": "harbor:block/stack_banner_cloth"
+ },
+ "elements": [
+  {
+   "__comment": "mât",
+   "from": [7, 0, 7],
+   "to": [9, 16, 9],
+   "faces": {
+    "north": { "uv": [7, 0, 9, 16], "texture": "#pole" },
+    "south": { "uv": [7, 0, 9, 16], "texture": "#pole" },
+    "west":  { "uv": [7, 0, 9, 16], "texture": "#pole" },
+    "east":  { "uv": [7, 0, 9, 16], "texture": "#pole" },
+    "up":    { "uv": [7, 7, 9, 9], "texture": "#pole" },
+    "down":  { "uv": [7, 7, 9, 9], "texture": "#pole" }
+   }
+  },
+  {
+   "__comment": "traverse haute qui tient la toile",
+   "from": [2, 14, 7.5],
+   "to": [14, 15, 8.5],
+   "faces": {
+    "north": { "uv": [2, 1, 14, 2], "texture": "#pole" },
+    "south": { "uv": [2, 1, 14, 2], "texture": "#pole" },
+    "west":  { "uv": [7, 1, 8, 2], "texture": "#pole" },
+    "east":  { "uv": [7, 1, 8, 2], "texture": "#pole" },
+    "up":    { "uv": [2, 7, 14, 8], "texture": "#pole" },
+    "down":  { "uv": [2, 7, 14, 8], "texture": "#pole" }
+   }
+  },
+  {
+   "__comment": "toile",
+   "from": [2.5, 3, 7.75],
+   "to": [13.5, 14, 8.25],
+   "faces": {
+    "north": { "uv": [0, 0, 16, 16], "texture": "#cloth" },
+    "south": { "uv": [16, 0, 0, 16], "texture": "#cloth" },
+    "west":  { "uv": [7, 0, 8, 16], "texture": "#cloth" },
+    "east":  { "uv": [7, 0, 8, 16], "texture": "#cloth" },
+    "up":    { "uv": [0, 7, 16, 8], "texture": "#cloth" },
+    "down":  { "uv": [0, 7, 16, 8], "texture": "#cloth" }
+   }
+  }
+ ]
+}

@@ -68,9 +68,10 @@ public class LighthouseBlock extends BlockWithEntity {
         return (w, p, s, be) -> ((LighthouseBlockEntity) be).tickServer();
     }
 
-    /** un item est-il du combustible de phare ? */
+    /** un item est-il du combustible de phare ? (le brut marin de la plateforme en est) */
     private static boolean isFuel(ItemStack stack) {
-        return stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL) || stack.isOf(Items.BLAZE_POWDER);
+        return stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL) || stack.isOf(Items.BLAZE_POWDER)
+                || (HarborNewItems.MARINE_OIL != null && stack.isOf(HarborNewItems.MARINE_OIL));
     }
 
     @Override

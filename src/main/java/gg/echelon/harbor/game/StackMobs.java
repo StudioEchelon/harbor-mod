@@ -143,6 +143,76 @@ public final class StackMobs {
         return false;
     }
 
+    /**
+     * FUSION DE ZONE — le moteur de la BANNIÈRE DE STACK
+     * ({@link gg.echelon.harbor.block.StackBannerBlockEntity}).
+     *
+     * <p>Différence essentielle avec {@link #spawnOrMerge} : celui-ci ne fait
+     * apparaître personne et ne travaille pas que sur des mobs déjà stickés — il
+     * prend les mobs <b>déjà présents</b> (quelle que soit leur origine :
+     * spawn naturel, œuf, vague d'événement) et les rassemble par type en une
+     * seule entité porteuse d'un compteur. C'est ce qui permet à une bannière
+     * posée de nettoyer un attroupement, là où le spawner ne sait qu'empiler
+     * ce qu'il a lui-même produit.</p>
+     *
+     * <h3>Ce qui est épargné</h3>
+     * Tout ce dont la disparition serait une perte pour le joueur ou un bug :
+     * mobs NOMMÉS (plaquette d'inscription incluse), mobs apprivoisés/montés,
+     * mobs qui portent un passager, et tout ce qui n'est pas un {@link MobEntity}
+     * (joueurs, objets, barques, entités custom non-mob).
+     *
+     * @param radius rayon de la zone, en blocs
+     * @param cap    taille maximale d'une pile
+     * @return nombre d'entités RETIRÉES du monde par la fusion
+     */
+    public static int mergeArea(ServerWorld world, Vec3d pos, double radius, int cap) {
+        int safeCap = Math.max(1, Math.min(HARD_CAP, cap));
+        Box box = Box.of(pos, radius * 2, radius * 2, radius * 2);
+
+        List<MobEntity> candidates = world.getEntitiesByClass(MobEntity.class, box,
+                StackMobs::stackable);
+        if (candidates.size() < 2) return 0;
+
+        // regroupement par type — LinkedHashMap : ordre stable = résultat déterministe
+        java.util.Map<EntityType<?>, List<MobEntity>> byType = new java.util.LinkedHashMap<>();
+        for (MobEntity m : candidates) {
+            byType.computeIfAbsent(m.getType(), k -> new java.util.ArrayList<>()).add(m);
+        }
+
+        int removed = 0;
+        for (List<MobEntity> group : byType.values()) {
+            if (group.size() < 2) continue;
+
+            // le porteur = la plus grosse pile déjà constituée (sinon le premier venu),
+            // pour éviter de casser une pile existante en la fusionnant dans un solo.
+            MobEntity holder = group.get(0);
+            for (MobEntity m : group) if (stackOf(m) > stackOf(holder)) holder = m;
+
+            int total = Math.max(1, stackOf(holder));
+            for (MobEntity m : group) {
+                if (m == holder) continue;
+                if (total >= safeCap) break;                  // pile pleine : on laisse le reste vivre
+                total += Math.max(1, stackOf(m));
+                m.discard();                                  // absorbé, pas tué : aucun drop, aucun XP
+                removed++;
+            }
+            if (removed > 0 || total > stackOf(holder)) {
+                holder.setPersistent();                       // une pile ne doit pas despawn
+                setStack(holder, Math.min(safeCap, total));
+            }
+        }
+        return removed;
+    }
+
+    /** un mob que la bannière a le droit d'absorber. */
+    private static boolean stackable(MobEntity m) {
+        if (!m.isAlive() || m.isRemoved()) return false;
+        if (m.hasCustomName()) return false;             // nommé = voulu tel quel par le joueur
+        if (m.hasPassengers() || m.hasVehicle()) return false;
+        if (m instanceof net.minecraft.entity.passive.TameableEntity t && t.isTamed()) return false;
+        return true;
+    }
+
     // ── interne ─────────────────────────────────────────────────────────
 
     private static void respawnRemainder(ServerWorld world, LivingEntity dead, int remainder) {

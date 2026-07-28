@@ -96,6 +96,9 @@ public final class HarborBlocks {
     public static Block STACK_SPAWNER;
     public static Item STACK_SPAWNER_ITEM;
     public static BlockEntityType<gg.echelon.harbor.block.StackSpawnerBlockEntity> STACK_SPAWNER_BE;
+    public static Block STACK_BANNER;
+    public static Item STACK_BANNER_ITEM;
+    public static BlockEntityType<gg.echelon.harbor.block.StackBannerBlockEntity> STACK_BANNER_BE;
     // ── laboratoire de recherche (améliorations à niveaux, façon CoC) ──
     public static Block LAB;
     public static Item LAB_ITEM;
@@ -501,6 +504,19 @@ public final class HarborBlocks {
                 FabricBlockEntityTypeBuilder.create(
                         gg.echelon.harbor.block.StackSpawnerBlockEntity::new, STACK_SPAWNER).build());
 
+        // ── bannière de stack : rassemble les mobs DÉJÀ là (ne spawne rien) ──
+        STACK_BANNER = Registry.register(Registries.BLOCK,
+                Identifier.of(Harbor.MOD_ID, "stack_banner"),
+                new gg.echelon.harbor.block.StackBannerBlock(AbstractBlock.Settings.create()
+                        .strength(1.5f).sounds(BlockSoundGroup.WOOD).nonOpaque()));
+        STACK_BANNER_ITEM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "stack_banner"),
+                new BlockItem(STACK_BANNER, new Item.Settings().rarity(net.minecraft.util.Rarity.UNCOMMON)));
+        STACK_BANNER_BE = Registry.register(Registries.BLOCK_ENTITY_TYPE,
+                Identifier.of(Harbor.MOD_ID, "stack_banner"),
+                FabricBlockEntityTypeBuilder.create(
+                        gg.echelon.harbor.block.StackBannerBlockEntity::new, STACK_BANNER).build());
+
         RegistryKey<ItemGroup> groupKey = RegistryKey.of(RegistryKeys.ITEM_GROUP,
                 Identifier.of(Harbor.MOD_ID, "harbor"));
         Registry.register(Registries.ITEM_GROUP, groupKey, FabricItemGroup.builder()
@@ -555,6 +571,7 @@ public final class HarborBlocks {
                     entries.add(CRATE_ITEM);
                     entries.add(CRATE_KEY);
                     entries.add(STACK_SPAWNER_ITEM);
+                    entries.add(STACK_BANNER_ITEM);
                     entries.add(LAB_ITEM);
                     // PHASE 5 « endgame & prestige »
                     entries.add(RESEARCH_TABLE_ITEM);

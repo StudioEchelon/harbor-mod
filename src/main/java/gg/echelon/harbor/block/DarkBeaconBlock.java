@@ -81,6 +81,8 @@ public class DarkBeaconBlock extends BlockWithEntity {
         if (stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL)) return 1;
         if (HarborArmor.ABYSS_BONE != null && stack.isOf(HarborArmor.ABYSS_BONE)) return 2;
         if (stack.isOf(Items.GHAST_TEAR)) return 4;
+        // brut marin : ça vient bien du fond de la mer, et ça brûle longtemps
+        if (HarborNewItems.MARINE_OIL != null && stack.isOf(HarborNewItems.MARINE_OIL)) return 4;
         return 0;
     }
 

@@ -106,8 +106,10 @@ public final class SeaEvents {
         float w = Math.min(0.6f, 0.08f * cargoCount);   // pression croissante, bornée
         // requin plus fréquent (borné par le voisinage, comme l'ambiant)
         if (world.random.nextFloat() < w * 0.5f) {
-            // idem : rayon de comptage = rayon de despawn (64 blocs), toutes espèces
-            if (sharksNear(pl) < 4) spawnShark(world, pl);
+            // idem : rayon de comptage = rayon de despawn (64 blocs), toutes espèces.
+            // CAP DUR = 3, comme partout ailleurs : un < 4 laissait passer un
+            // QUATRIÈME requin par la voie « menace de cargaison ».
+            if (sharksNear(pl) < SHARK_CAP) spawnShark(world, pl);
         }
         // vague scélérate / maelström : rare, un seul évènement à la fois
         if (EVENTS.isEmpty() && world.random.nextFloat() < w / 22f) {
@@ -123,7 +125,7 @@ public final class SeaEvents {
      * ne peut jamais dépasser les caps de l'ambiant.
      */
     public static void sharkVisit(ServerPlayerEntity pl) {
-        if (sharksNear(pl) < 3) spawnShark(pl.getServerWorld(), pl);
+        if (sharksNear(pl) < SHARK_CAP) spawnShark(pl.getServerWorld(), pl);
     }
 
     /** maelström commandé par le métronome raft ; ignoré si un événement de mer court déjà. */
@@ -404,10 +406,10 @@ public final class SeaEvents {
                 if (world.random.nextFloat() > chance) continue;
                 // rayon de comptage aligné sur le rayon de despawn de SharkEntity
                 // (64 blocs, SharkEntity:107-108) : les requins entre 48 et 64 blocs
-                // ne comptaient pas mais ne despawnaient pas.
-                int near = pl.getServerWorld().getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class,
-                        pl.getBoundingBox().expand(64), e2 -> true).size();
-                if (near < 3) spawnShark(pl.getServerWorld(), pl);
+                // ne comptaient pas mais ne despawnaient pas. Et le comptage passe
+                // par sharksNear() — TOUTES espèces — sinon la voie ambiante (la
+                // plus fréquente) rouvrait le trou du « 3× trop de requins ».
+                if (sharksNear(pl) < SHARK_CAP) spawnShark(pl.getServerWorld(), pl);
             }
         }
 
@@ -429,6 +431,8 @@ public final class SeaEvents {
      * ignoraient deux tiers de la population et le patron voyait des bancs de
      * requins malgré la règle « jamais plus de 3 au même endroit ».
      */
+    public static final int SHARK_CAP = 3;
+
     private static int sharksNear(ServerPlayerEntity pl) {
         var box = pl.getBoundingBox().expand(64);
         ServerWorld w = pl.getServerWorld();

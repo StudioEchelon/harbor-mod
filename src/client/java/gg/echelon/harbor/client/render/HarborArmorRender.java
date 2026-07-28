@@ -47,6 +47,9 @@ public final class HarborArmorRender {
         reg("krakenplate", HarborArmor.KRAKENPLATE_SET);
         reg("captain", HarborArmor.CAPTAIN_SET);
         reg("wetsuit", HarborArmor.WETSUIT_SET);
+        // Panoplie du Mécène (récompense du lucky block Nitro) — même famille
+        // de rendu que les autres sets, silhouette « diadème + épaulettes ».
+        reg(gg.echelon.harbor.HarborNitro.MECENE_SET_ID, gg.echelon.harbor.HarborNitro.MECENE_SET);
         reg("zircon", new net.minecraft.item.Item[]{HarborBlocks.ZIRCON_HELMET,
                 HarborBlocks.ZIRCON_CHESTPLATE, HarborBlocks.ZIRCON_LEGGINGS, HarborBlocks.ZIRCON_BOOTS});
     }
@@ -174,6 +177,18 @@ public final class HarborArmorRender {
                         .cuboid(-4f, -3f, -2.5f, 5, 2, 5), ModelTransform.NONE);
                 lArm.addChild("epaulette", ModelPartBuilder.create().uv(16, 32)
                         .cuboid(-1f, -3f, -2.5f, 5, 2, 5), ModelTransform.NONE);
+            }
+            case "mecene" -> {
+                // diadème surélevé + épaulettes fines : la silhouette du
+                // bienfaiteur, reconnaissable de loin sans être encombrante
+                head.addChild("diadem", ModelPartBuilder.create().uv(0, 32)
+                        .cuboid(-4.5f, -9.6f, -4.5f, 9, 1, 9), ModelTransform.NONE);
+                head.addChild("spire", ModelPartBuilder.create().uv(0, 32)
+                        .cuboid(-1f, -12.6f, -1f, 2, 3, 2), ModelTransform.NONE);
+                rArm.addChild("epaulette", ModelPartBuilder.create().uv(16, 32)
+                        .cuboid(-4f, -3.2f, -2.5f, 4, 2, 5), ModelTransform.NONE);
+                lArm.addChild("epaulette", ModelPartBuilder.create().uv(16, 32)
+                        .cuboid(0f, -3.2f, -2.5f, 4, 2, 5), ModelTransform.NONE);
             }
             case "wetsuit" -> {
                 // casque bulle + bouteille d'air dans le dos

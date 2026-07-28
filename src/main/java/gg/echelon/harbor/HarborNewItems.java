@@ -74,9 +74,9 @@ public final class HarborNewItems {
         // ── JETON DE LABORATOIRE — épique + glint forcé (« brillant ») ──
         LAB_TOKEN = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "lab_token"),
-                new gg.echelon.harbor.item.LabTokenItem(new Item.Settings()
-                        .rarity(Rarity.EPIC)
-                        .component(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true)));
+                new gg.echelon.harbor.item.LabTokenItem(gg.echelon.harbor.item.HarborGlint.tint(
+                        new Item.Settings().rarity(Rarity.EPIC),
+                        gg.echelon.harbor.item.HarborGlint.PRESTIGE)));
 
         // ── BRUT MARIN — ce que la PLATEFORME OFFSHORE remonte vraiment.
         //    La plateforme convertissait tout en CoinZ : on « récupérait du

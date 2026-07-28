@@ -41,7 +41,11 @@
     "GunCameraMixin",
     "MeleeCameraMixin",
     "MouseClickMixin",
-    "WandWheelMixin"
+    "WandWheelMixin",
+    "GlintLayerMixin",
+    "GlintItemRendererMixin",
+    "GlintArmorFeatureMixin",
+    "GlintBufferAllocMixin"
   ],
   "injectors": {
     "defaultRequire": 1

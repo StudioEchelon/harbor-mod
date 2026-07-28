@@ -29,9 +29,13 @@ public final class HarborAccessories {
 
     public static void init() {
         for (Accessories.Effect eff : Accessories.Effect.values()) {
-            Item item = new AccessoryItem(eff, new Item.Settings()
+            Item.Settings settings = new Item.Settings()
                     .maxCount(1)
-                    .rarity(eff.lootable ? Rarity.RARE : Rarity.UNCOMMON));
+                    .rarity(eff.lootable ? Rarity.RARE : Rarity.UNCOMMON);
+            // les 10 amulettes de loot rare scintillent en violet « prestige »
+            if (eff.lootable) gg.echelon.harbor.item.HarborGlint.tint(settings,
+                    gg.echelon.harbor.item.HarborGlint.PRESTIGE);
+            Item item = new AccessoryItem(eff, settings);
             Registry.register(Registries.ITEM, Identifier.of(Harbor.MOD_ID, eff.id), item);
             Accessories.ITEMS.put(eff, item);
         }

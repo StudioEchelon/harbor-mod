@@ -231,6 +231,10 @@ public final class JobRelics {
         int t = MathHelper.clamp(tierValue, 1, MAX_TIER);
         NbtComponent.set(DataComponentTypes.CUSTOM_DATA, stack, nbt -> nbt.putInt(TIER_KEY, t));
         stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(t));
+        // palier MAX : glint doré (cf. gg.echelon.harbor.item.HarborGlint)
+        if (t >= MAX_TIER) gg.echelon.harbor.item.HarborGlint.tint(stack, gg.echelon.harbor.item.HarborGlint.GOLD);
+        else if (gg.echelon.harbor.item.HarborGlint.tintOf(stack) != 0)
+            gg.echelon.harbor.item.HarborGlint.clear(stack);
     }
 
     /**

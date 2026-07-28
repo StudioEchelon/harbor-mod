@@ -30,6 +30,14 @@ public class HarborPauseScreen extends Screen {
     private static final Identifier TEX_BG = Identifier.of("harbor", "textures/gui/harbor/background.png");
     private static final Identifier TEX_LOGO = Identifier.of("harbor", "textures/gui/harbor/logo.png");
     private static final Identifier TEX_SHADOW = Identifier.of("harbor", "textures/gui/harbor/shadow.png");
+    /**
+     * LE bouton de la DA (celui fourni par la direction, déjà utilisé par le loto),
+     * et non le bouton chanfreiné dessiné au shader par {@code HarborLayout.button}.
+     * On le blitte ici plutôt que de toucher au kit partagé : {@code HarborLayout}
+     * sert 36 écrans, le basculer d'un coup serait un effet de bord global.
+     */
+    private static final Identifier TEX_BTN = Identifier.of("harbor", "textures/gui/loto/button.png");
+    private static final int BTN_W = 513, BTN_H = 180;
     private static final int BG_W = 1111, BG_H = 1187;
     private static final int LOGO_W = 626, LOGO_H = 497;
     private static final int SHADOW_W = 1194, SHADOW_H = 648;
@@ -109,6 +117,29 @@ public class HarborPauseScreen extends Screen {
         ctx.drawTexture(TEX_SHADOW, x, y, w, h, 0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
     }
 
+    /**
+     * bouton de la DA (texture {@link #TEX_BTN}), même traitement que le loto :
+     * socle shadow.png, enfoncement d'1 px au survol, voile clair au survol, et
+     * libellé mis à l'échelle pour ne jamais déborder de la plaque.
+     */
+    private void drawDaButton(DrawContext ctx, int bx, int by, int bw, int bh,
+                              String label, boolean hov) {
+        int y = by + (hov ? 1 : 0);
+        int padX = Math.max(4, bw / 20);
+        ctx.drawTexture(TEX_SHADOW, bx - padX, y - 2, bw + padX * 2, bh + 6,
+                0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+        ctx.drawTexture(TEX_BTN, bx, y, bw, bh, 0, 0, BTN_W, BTN_H, BTN_W, BTN_H);
+        if (hov) HarborShaders.rrect(ctx, bx + 2, y + 2, bw - 4, bh - 4, bh / 3f, 0x2EFFFFFF);
+        Text t = HarborUi.bold(HarborUi.t(label));
+        float sc = Math.min(1f, (bw - 16) / (float) Math.max(1, textRenderer.getWidth(t)));
+        ctx.getMatrices().push();
+        ctx.getMatrices().translate(bx + bw / 2f, y + bh / 2f, 0);
+        ctx.getMatrices().scale(sc, sc, 1f);
+        ctx.drawText(textRenderer, t, -textRenderer.getWidth(t) / 2, -textRenderer.fontHeight / 2,
+                0xFFF3F8FF, false);
+        ctx.getMatrices().pop();
+    }
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         FrostedBackground.draw(ctx, width, height);
@@ -144,9 +175,11 @@ public class HarborPauseScreen extends Screen {
             Entry e = entries.get(i);
             int by = contentTop + i * (bh + gap);
             boolean hov = HarborLayout.hit(mouseX, mouseY, lx, by, bw, bh);
-            HarborLayout.button(ctx, textRenderer, lx, by, bw, bh, e.label(), hov, true, e.color());
+            drawDaButton(ctx, lx, by, bw, bh, e.label(), hov);
             _zones.add(new int[]{lx, by, lx + bw, by + bh, i});
         }
+
+        ctx.draw();   // les boutons sont texturés : on scelle la passe avant le reste
 
         // ══ colonne droite vivante : traversée / vocal / à bord (panneaux timbre) ══
         int rx = lx + bw + 20, rw = x + W - HarborLayout.PAD - rx;

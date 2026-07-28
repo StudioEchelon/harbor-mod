@@ -4,7 +4,10 @@ import gg.echelon.harbor.game.LuckyDrift;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -28,6 +31,30 @@ public class LuckyBlock extends Block {
 
     public LuckyBlock(Settings settings) {
         super(settings);
+    }
+
+    /**
+     * CLIC DROIT — ouvre le CATALOGUE des issues. On inspecte avant de frapper.
+     *
+     * <p>Aucun conflit possible avec le tirage : celui-ci part de
+     * {@link #onBreak}, c'est-à-dire à la CASSE du bloc, jamais au clic. Cette
+     * méthode ne touche ni à {@code LuckyDrift.trigger} ni à la file d'attente
+     * des issues, et ne révèle rien d'un tirage en cours — elle liste ce qui est
+     * possible, point.</p>
+     *
+     * <p>Conflit avec la POSE d'un bloc en main : réglé à la vanilla, comme un
+     * coffre. Clic droit accroupi = le bloc ne réagit pas, l'item en main
+     * s'utilise / se pose normalement. Debout = catalogue. C'est le geste que le
+     * joueur connaît déjà sur tous les blocs interactifs.</p>
+     */
+    @Override
+    protected ActionResult onUse(BlockState state, World world, BlockPos pos,
+                                 PlayerEntity player, BlockHitResult hit) {
+        // accroupi : on rend la main à l'item tenu (pose de bloc, seau, etc.)
+        if (player.isSneaking()) return ActionResult.PASS;
+        if (world.isClient) return ActionResult.SUCCESS;
+        if (player instanceof ServerPlayerEntity sp) LuckyDrift.openCatalog(sp);
+        return ActionResult.SUCCESS;
     }
 
     @Override

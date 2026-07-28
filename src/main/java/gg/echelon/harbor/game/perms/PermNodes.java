@@ -65,6 +65,14 @@ public final class PermNodes {
     public static final String COINZ_ADMIN = "harbor.coinz.admin";
     public static final String GOLD_ADMIN = "harbor.gold.admin";
 
+    // ── LUCKY BLOCK NITRO ──────────────────────────────────────────────
+    /** octroie des lucky blocks Nitro : {@code /nitro give <joueur> [n]}.
+     *  C'est le nœud que porte le compte console/RCON du bot Discord. */
+    public static final String NITRO_ADMIN = "harbor.nitro.admin";
+    /** porté par le grade « booster » : donne droit à l'octroi périodique
+     *  automatique (cf. {@code HarborNitro.BOOSTER_PERIOD_TICKS}). */
+    public static final String NITRO_BOOSTER = "harbor.nitro.booster";
+
     // confort : contourne le gating par grade des commandes de confort (/back, /near, /top, /hat)
     public static final String COMFORT_BYPASS = "harbor.command.comfort";
 
@@ -123,6 +131,8 @@ public final class PermNodes {
                     new Node(PERMS_MANAGE, "Gérer les permissions /perm /perms"),
                     new Node(COINZ_ADMIN, "Gérer les CoinZ (premium) /coinz give|take|set"),
                     new Node(GOLD_ADMIN, "Gérer l'Or (jeu) /or give|take|set"),
+                    new Node(NITRO_ADMIN, "Donner des Lucky Blocks Nitro /nitro give"),
+                    new Node(NITRO_BOOSTER, "Booster : lucky block Nitro périodique"),
                     new Node(COMFORT_BYPASS, "Commandes de confort sans grade (/back /near /top /hat)"),
                     new Node(BOTS_ADMIN, "Gérer les faux joueurs /bots"),
                     new Node(ALL, "★ TOUT (wildcard)"))),

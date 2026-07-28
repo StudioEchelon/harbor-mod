@@ -66,12 +66,20 @@ public class LuckySlotScreen extends Screen {
 
     /** bandes pré-allouées : AUCUNE allocation pendant le rendu. */
     private final ItemStack[][] strip = new ItemStack[3][STRIP];
-    private final Text nameText, kindText, hintText;
+    private final Text nameText, kindText, hintText, catalogText;
 
     private long openedAt;
     private final boolean[] stopped = new boolean[3];
     private boolean revealed;
     private long lastClickMs;
+    /** le joueur a touché au bouton catalogue : on annule la fermeture auto. */
+    private boolean sticky;
+
+    // ── bouton « Catalogue », dans la bande dorée EN HAUT À GAUCHE du cadre.
+    // x 600..930 : à gauche du wordmark (dont l'encre commence à x=963), donc
+    // jamais recouvert par la passe 4 qui re-blitte le graffiti. ──
+    private static final int BTN_X = 600, BTN_Y = 498, BTN_W = 330, BTN_H = 70;
+    private int btnX, btnY, btnW, btnH;
 
     public LuckySlotScreen(LuckySpinPayload p) {
         super(Text.literal("Lucky Block"));
@@ -97,6 +105,17 @@ public class LuckySlotScreen extends Screen {
         this.nameText = HarborUi.bold(HarborUi.t(LuckyDrift.NAMES[outcome]));
         this.kindText = HarborUi.t(troll ? "troll" : good ? "JACKPOT" : "ÇA PIQUE");
         this.hintText = HarborUi.t("La récompense est déjà à toi — tu peux fermer.");
+        this.catalogText = HarborUi.t("Catalogue");
+    }
+
+    /** rectangle écran du bouton catalogue — recalculé en place, zéro allocation. */
+    private void catalogRect() {
+        float s = Math.min(0.84f * height / IMG_H, 0.90f * width / IMG_W);
+        int dx = (width - (int) (IMG_W * s)) / 2, dy = (height - (int) (IMG_H * s)) / 2;
+        btnX = dx + (int) (BTN_X * s);
+        btnY = dy + (int) (BTN_Y * s);
+        btnW = (int) (BTN_W * s);
+        btnH = Math.max(12, (int) (BTN_H * s));
     }
 
     @Override protected void init() { if (openedAt == 0) openedAt = Util.getMeasuringTimeMs(); }
@@ -137,6 +156,23 @@ public class LuckySlotScreen extends Screen {
                     Math.max(2, cellH / 6f), (a << 24) | (GOLD & 0xFFFFFF));
         }
         ctx.draw();
+
+        // ═══ PASSE 3bis — bouton « Catalogue » (SEULEMENT une fois révélé) ═══
+        // avant la révélation il n'apparaît pas : on ne donne aucune occasion de
+        // quitter les rouleaux pour aller lire la table pendant que ça tourne.
+        if (t >= REVEAL_MS) {
+            catalogRect();
+            boolean hover = mouseX >= btnX && mouseX <= btnX + btnW
+                    && mouseY >= btnY && mouseY <= btnY + btnH;
+            if (hover) sticky = true;                 // la fermeture auto est annulée
+            HarborShaders.rrect(ctx, btnX, btnY, btnW, btnH, btnH / 2f,
+                    hover ? 0xFF6A4326 : OUTLINE);
+            ctx.draw();
+            ctx.drawText(textRenderer, catalogText,
+                    btnX + btnW / 2 - textRenderer.getWidth(catalogText) / 2,
+                    btnY + (btnH - textRenderer.fontHeight) / 2, GOLD_HI, false);
+            ctx.draw();
+        }
 
         // ═══ PASSE 4 — LE WORDMARK, RE-BLITTÉ EN DERNIER ═══
         // il déborde au-dessus du cadre ET mord sur le haut des rouleaux :
@@ -248,8 +284,29 @@ public class LuckySlotScreen extends Screen {
                 sfx(SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE, 1.2f, 0.8f);
             }
         }
-        // on rend la main tout seul : l'écran n'est pas un piège
-        if (t > spinMs + 2600f && client != null) client.setScreen(null);
+        // on rend la main tout seul : l'écran n'est pas un piège. Sauf si le
+        // joueur vise le bouton catalogue — lui claquer l'écran au nez pendant
+        // qu'il tend la souris serait pire que le piège.
+        if (!sticky && t > spinMs + 2600f && client != null) client.setScreen(null);
+    }
+
+    /**
+     * SECONDE ENTRÉE DU CATALOGUE — juste après un tirage. On ouvre avec les
+     * poids déjà connus du client (ceux du serveur s'il en a reçu, la table
+     * locale sinon) : pas d'aller-retour réseau pour un écran de consultation.
+     */
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (revealed) {
+            catalogRect();
+            if (mx >= btnX && mx <= btnX + btnW && my >= btnY && my <= btnY + btnH) {
+                sfx(SoundEvents.UI_BUTTON_CLICK.value(), 1.4f, 0.5f);
+                if (client != null)
+                    client.setScreen(new LuckyCatalogScreen(LuckyCatalogScreen.knownWeights()));
+                return true;
+            }
+        }
+        return super.mouseClicked(mx, my, button);
     }
 
     private void sfx(SoundEvent e, float pitch, float vol) {

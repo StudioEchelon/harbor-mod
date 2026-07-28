@@ -103,6 +103,10 @@ public final class Cosmetics {
         add("cape_crimson", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFFB02A2A, 800, 0, "harbor:cape/cape_crimson.png");
         add("cape_royal", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF3550C8, 2400, 1, "harbor:cape/cape_royal.png"); // premium
         add("cape_echelon", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF312E81, 1800, 0, "harbor:cape/cape_echelon.png"); // couleurs Echelon
+        // Cape du Mécène : NON ACHETABLE (prix 0 + rang max), elle ne s'obtient
+        // qu'en récompense du lucky block Nitro (cf. NitroLucky issues 0 et 2).
+        // Le nom évite « Nitro » : la marque Discord n'entre pas dans le monde.
+        add("cape_mecene", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF8B49A5, 0, 99, "harbor:cape/cape_mecene.png");
 
     }
 

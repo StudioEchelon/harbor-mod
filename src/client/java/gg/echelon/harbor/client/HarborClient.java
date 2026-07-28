@@ -561,6 +561,22 @@ public class HarborClient implements ClientModInitializer {
                         ctx.client().setScreen(new LuckySlotScreen(payload));
                 }));
 
+        // lucky block NITRO : jumeau à CINQ rouleaux, paquet séparé du doré.
+        // Même invariant : l'issue est déjà tirée serveur, l'écran ne fait que
+        // la révéler, et l'effet s'applique même si on n'ouvre pas l'écran.
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.NitroSpinPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen == null)
+                        ctx.client().setScreen(new NitroSlotScreen(payload));
+                }));
+
+        // lucky block : CATALOGUE des issues (clic droit sur le bloc posé). Le
+        // paquet ne transporte QUE les poids — jamais l'issue en cours, donc
+        // aucun spoiler possible même en plein tirage.
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LuckyCatalogPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() ->
+                        ctx.client().setScreen(new LuckyCatalogScreen(payload.weights()))));
+
         // boutique du serveur (/shop) : catalogue complet → ouvre l'écran ;
         // résultat de transaction → solde faisant autorité + retour sonore
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ShopDataPayload.ID,

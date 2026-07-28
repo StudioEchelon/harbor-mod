@@ -123,6 +123,58 @@ public final class LuckyDrift {
             "Arnaque du bazar",           // 39
     };
 
+    /**
+     * DESCRIPTION COURTE de chaque issue — même indexation que {@link #NAMES}.
+     * Sert au CATALOGUE consultable ({@code LuckyCatalogScreen}) : le joueur doit
+     * pouvoir lire ce qu'il risque avant de frapper le bloc. Une ligne, pas de
+     * chiffre inventé : les valeurs collent à ce que fait vraiment {@link #apply}.
+     */
+    public static final String[] DESCS = {
+            // ── BONNES (0-18) ──
+            "260 à 620 Or, plus des pépites qui pleuvent.",
+            "1400 à 2300 Or, trésor doré et blocs d'or.",
+            "Set diamant enchanté, épée et totem d'immortalité.",
+            "1 à 2 jetons de laboratoire.",
+            "7 à 12 diamants tombent au-dessus de toi.",
+            "4 à 8 Échelonium et 2 minerais bruts.",
+            "3 à 6 lingots de zircon.",
+            "Un cheval apprivoisé rien qu'à toi, avec sa selle.",
+            "3 potions Harbor tirées au hasard.",
+            "420 à 940 xp dans un métier au hasard, +12 niveaux.",
+            "Planches, fer, verre, ficelle et Échelonium.",
+            "Une rune ancienne au hasard.",
+            "Un accessoire rare au hasard.",
+            "Une arme à feu, plus balles légères, lourdes et cartouches.",
+            "3 min de vitesse, résistance, régén, apnée, ignifuge, vision.",
+            "16 à 24 poissons crus et cuits éparpillés autour.",
+            "2 à 4 lucky blocks de plus. Rejoue.",
+            "Pommes d'or, carottes dorées, viande, gâteau, saturation.",
+            "Carte au trésor, carte de donjon et clés rouillées.",
+            // ── TRÈS CHIANTES (19-35) ──
+            "4 à 6 noyés surgissent et te prennent pour cible.",
+            "3 monstres te tombent dessus de 9 blocs de haut.",
+            "Emmuré dans une cage de verre pendant 12 s.",
+            "Demi-tour forcé, nausée 21 s et lenteur II.",
+            "Ténèbres et cécité, plus 3 momies dans le noir.",
+            "On te vole 15 % de ton Or, 500 au maximum.",
+            "Tout ton inventaire est mélangé, case par case.",
+            "Éjecté en l'air, chute lente et nausée au retour.",
+            "Téléporté 6 à 13 blocs plus loin, au hasard.",
+            "Faim vidée à 1, faim II et faiblesse.",
+            "Toute ta hotbar tombe au sol — ramassable sur place.",
+            "5 « piranhas » agressifs te foncent dessus.",
+            "Neige poudreuse sous les pieds, gel et lenteur III.",
+            "Bloqué dans des toiles d'araignée pendant 11 s.",
+            "Un zombie invisible et rapide se met à te traquer.",
+            "Ton armure est éjectée au sol autour de toi.",
+            "Un mimic déguisé en baril te saute dessus.",
+            // ── TROLL / NEUTRES (36-39) ──
+            "Rien. Absolument rien.",
+            "Un œuf. Un seul.",
+            "Une poule apparaît. Cot.",
+            "Un objet sans valeur : bâton, buisson mort, papier…",
+    };
+
     /** poids du tirage — jackpots à 2, moyennes à 5-9. Somme = 198. */
     private static final int[] WEIGHTS = {
             9, 2, 2, 5, 5, 4, 5, 3, 6, 5, 7, 3, 2, 4, 7, 6, 4, 6, 4,   // bonnes  → 89
@@ -142,6 +194,9 @@ public final class LuckyDrift {
         if (WEIGHTS.length != NAMES.length)
             throw new IllegalStateException("LuckyDrift : " + NAMES.length
                     + " issues mais " + WEIGHTS.length + " poids");
+        if (DESCS.length != NAMES.length)
+            throw new IllegalStateException("LuckyDrift : " + NAMES.length
+                    + " issues mais " + DESCS.length + " descriptions");
         int s = 0;
         for (int w : WEIGHTS) s += w;
         TOTAL_WEIGHT = s;
@@ -152,6 +207,31 @@ public final class LuckyDrift {
     /** bon / chiant / troll — sert aussi au son et à la couleur de l'annonce. */
     public static boolean isGood(int outcome)  { return outcome < FIRST_BAD; }
     public static boolean isTroll(int outcome) { return outcome >= FIRST_TROLL; }
+    public static boolean isBad(int outcome)   { return outcome >= FIRST_BAD && outcome < FIRST_TROLL; }
+
+    /** catégorie d'une issue : 0 bonne · 1 chiante · 2 troll. */
+    public static int category(int outcome) {
+        return outcome < FIRST_BAD ? 0 : outcome < FIRST_TROLL ? 1 : 2;
+    }
+
+    // ═══════════════ TABLE DES POIDS — LECTURE PUBLIQUE (catalogue) ════════
+    // Le catalogue N'A PAS le droit de recopier des pourcentages à la main :
+    // ils divergeraient au premier rééquilibrage. Il lit ces accesseurs, et
+    // le serveur lui envoie SA copie à l'ouverture (LuckyCatalogPayload) pour
+    // qu'un client d'une autre version n'affiche jamais des cotes fausses.
+
+    /** copie défensive des poids — le tableau interne n'est jamais exposé. */
+    public static int[] weightsCopy() { return WEIGHTS.clone(); }
+
+    public static int weight(int outcome) { return WEIGHTS[outcome]; }
+
+    public static int totalWeight() { return TOTAL_WEIGHT; }
+
+    /** envoie au joueur la table des poids et lui ouvre le CATALOGUE. */
+    public static void openCatalog(ServerPlayerEntity sp) {
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(sp,
+                new gg.echelon.harbor.network.LuckyCatalogPayload(weightsCopy()));
+    }
 
     // ═══════════════ BLOCS TEMPORAIRES (cage / toile / neige) ═════════════
 
@@ -194,6 +274,9 @@ public final class LuckyDrift {
         net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C()
                 .register(gg.echelon.harbor.network.LuckySpinPayload.ID,
                           gg.echelon.harbor.network.LuckySpinPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C()
+                .register(gg.echelon.harbor.network.LuckyCatalogPayload.ID,
+                          gg.echelon.harbor.network.LuckyCatalogPayload.CODEC);
 
         ServerTickEvents.END_SERVER_TICK.register(srv -> {
             tick++;

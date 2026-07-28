@@ -220,6 +220,7 @@ public class Harbor implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        gg.echelon.harbor.item.HarborGlint.init();      // composant harbor:glint_tint — AVANT tout enregistrement d'item
         HarborSounds.init();
         gg.echelon.harbor.game.SeaFloorRelief.init();   // relief du fond en tâche de fond (gen flat instantanée)
         gg.echelon.harbor.game.Waila.init();            // réponses au HUD d'identification (bloc visé)
@@ -351,6 +352,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
         HarborLuckyBlock.init();                        // lucky block cassable + machine à sous (40 issues)
+        HarborNitro.init();                             // lucky block NITRO (5 rouleaux) + Panoplie du Mécène + /nitro
         gg.echelon.harbor.item.HarborKeys.init();       // clé rouillée (ouvre les barils verrouillés) — AVANT Crates
         gg.echelon.harbor.game.DriftStats.init();       // compteur de débris ramassés (scoreboard)
         gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets

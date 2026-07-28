@@ -1,15 +1,10 @@
 {
  "type": "minecraft:crafting_shapeless",
  "ingredients": [
-  {
-   "item": "minecraft:bone"
-  },
-  {
-   "item": "minecraft:bone"
-  },
-  {
-   "item": "minecraft:ink_sac"
-  }
+  {"item": "minecraft:bone"},
+  {"item": "minecraft:bone"},
+  {"item": "minecraft:ink_sac"},
+  {"item": "minecraft:prismarine_shard"}
  ],
  "result": {
   "id": "harbor:abyss_bone",

@@ -4,7 +4,8 @@
  "ingredients": [
   {"item": "harbor:zircon_ingot"},
   {"item": "harbor:zircon_ingot"},
-  {"item": "harbor:sphene"}
+  {"item": "harbor:sphene"},
+  {"item": "minecraft:pufferfish"}
  ],
  "result": {"id": "harbor:rune_water_breath", "count": 2}
 }

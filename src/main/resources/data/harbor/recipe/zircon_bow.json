@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [" ZS", "Z S", " ZS"],
+ "key": {
+  "Z": {"item": "harbor:zircon_ingot"},
+  "S": {"item": "minecraft:string"}
+ },
+ "result": {"id": "harbor:zircon_bow"}
+}

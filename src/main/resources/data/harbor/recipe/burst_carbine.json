@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["III", "REP", " P "],
+ "key": {
+  "I": {"item": "minecraft:iron_ingot"},
+  "R": {"item": "minecraft:redstone"},
+  "E": {"item": "harbor:echelonium"},
+  "P": {"tag": "minecraft:planks"}
+ },
+ "result": {"id": "harbor:burst_carbine"}
+}

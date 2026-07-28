@@ -10,6 +10,16 @@
   "harbor:amber_ore",
   "harbor:amber_block",
   "harbor:sphene_ore",
-  "harbor:sphene_block"
+  "harbor:sphene_block",
+  "harbor:echelonium_ore",
+  "harbor:emerald_anvil",
+  "harbor:crate",
+  "harbor:stack_spawner",
+  "harbor:larimar_spike",
+  "harbor:rhodonite_spike",
+  "harbor:malachite_spike",
+  "harbor:amber_spike",
+  "harbor:sphene_spike",
+  "harbor:echelonium_spike"
  ]
 }

@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["PGP", "GGG", "PGP"],
+ "key": {
+  "P": {"tag": "minecraft:planks"},
+  "G": {"item": "minecraft:gunpowder"}
+ },
+ "result": {"id": "harbor:explosive_barrel"}
+}

@@ -3,7 +3,7 @@
  "pattern": ["ACA", "IEI", "DDD"],
  "key": {
   "A": {"item": "minecraft:amethyst_shard"},
-  "C": {"item": "minecraft:crying_obsidian"},
+  "C": {"item": "minecraft:obsidian"},
   "I": {"item": "minecraft:iron_ingot"},
   "E": {"item": "harbor:echelonium"},
   "D": {"item": "minecraft:polished_deepslate"}

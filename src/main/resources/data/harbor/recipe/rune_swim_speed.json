@@ -4,7 +4,8 @@
  "ingredients": [
   {"item": "harbor:zircon_ingot"},
   {"item": "harbor:zircon_ingot"},
-  {"item": "harbor:amber"}
+  {"item": "harbor:amber"},
+  {"item": "harbor:shark_leather"}
  ],
  "result": {"id": "harbor:rune_swim_speed", "count": 2}
 }

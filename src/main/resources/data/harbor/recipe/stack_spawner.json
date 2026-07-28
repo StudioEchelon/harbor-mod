@@ -8,7 +8,7 @@
  "key": {
   "I": { "item": "minecraft:iron_bars" },
   "E": { "item": "harbor:echelonium" },
-  "C": { "item": "minecraft:spawner" }
+  "C": { "item": "harbor:ritual_bone" }
  },
  "result": { "id": "harbor:stack_spawner" }
 }

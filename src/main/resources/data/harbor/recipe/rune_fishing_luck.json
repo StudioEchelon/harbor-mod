@@ -4,7 +4,8 @@
  "ingredients": [
   {"item": "harbor:zircon_ingot"},
   {"item": "harbor:zircon_ingot"},
-  {"item": "harbor:larimar"}
+  {"item": "harbor:larimar"},
+  {"item": "harbor:nacre"}
  ],
  "result": {"id": "harbor:rune_fishing_luck", "count": 2}
 }

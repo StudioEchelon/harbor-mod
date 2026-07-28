@@ -1,0 +1,10 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["III", "PEP", " P "],
+ "key": {
+  "I": {"item": "minecraft:iron_ingot"},
+  "P": {"tag": "minecraft:planks"},
+  "E": {"item": "harbor:echelonium"}
+ },
+ "result": {"id": "harbor:espingole"}
+}

@@ -1,4 +1,4 @@
 {"type": "minecraft:crafting_shaped",
  "pattern": ["P P", "PSP", "PPP"],
- "key": {"P": {"item": "minecraft:spruce_planks"}, "S": {"item": "minecraft:sand"}},
+ "key": {"P": {"tag": "minecraft:planks"}, "S": {"item": "minecraft:sand"}},
  "result": {"id": "harbor:sea_cane_bed", "count": 1}}

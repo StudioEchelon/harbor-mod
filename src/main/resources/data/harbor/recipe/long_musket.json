@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["III", "EEG", " P "],
+ "key": {
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:echelonium"},
+  "G": {"item": "minecraft:spyglass"},
+  "P": {"tag": "minecraft:planks"}
+ },
+ "result": {"id": "harbor:long_musket"}
+}

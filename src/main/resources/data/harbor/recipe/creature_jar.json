@@ -1,0 +1,9 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["G G", "GKG", "GGG"],
+ "key": {
+  "G": {"item": "minecraft:glass"},
+  "K": {"item": "minecraft:kelp"}
+ },
+ "result": {"id": "harbor:creature_jar", "count": 4}
+}

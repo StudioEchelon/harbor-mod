@@ -2,11 +2,14 @@
  "type": "minecraft:crafting_shaped",
  "pattern": [
   "X X",
-  "X X"
+  "XKX"
  ],
  "key": {
   "X": {
    "item": "harbor:shark_leather"
+  },
+  "K": {
+   "item": "minecraft:kelp"
   }
  },
  "result": {

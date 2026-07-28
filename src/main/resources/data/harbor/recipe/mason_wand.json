@@ -2,11 +2,12 @@
  "type": "minecraft:crafting_shaped",
  "pattern": [
   "  D",
-  " S ",
+  " E ",
   "S  "
  ],
  "key": {
   "D": { "item": "minecraft:diamond" },
+  "E": { "item": "harbor:echelonium" },
   "S": { "item": "minecraft:stick" }
  },
  "result": { "id": "harbor:mason_wand" }

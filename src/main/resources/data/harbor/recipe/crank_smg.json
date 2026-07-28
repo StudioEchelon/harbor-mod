@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["ICI", "REP", "IPI"],
+ "key": {
+  "I": {"item": "minecraft:iron_ingot"},
+  "C": {"item": "minecraft:copper_ingot"},
+  "R": {"item": "minecraft:redstone"},
+  "E": {"item": "harbor:echelonium"},
+  "P": {"tag": "minecraft:planks"}
+ },
+ "result": {"id": "harbor:crank_smg"}
+}

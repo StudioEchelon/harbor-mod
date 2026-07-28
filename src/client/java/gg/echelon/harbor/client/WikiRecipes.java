@@ -53,7 +53,10 @@ import java.util.Set;
  * allocation au survol ou au défilement.</p>
  *
  * <h2>Coût de construction</h2>
- * <p>Un seul balayage des ~1 700 recettes (vanilla + les 222 du mod). Pour
+ * <p>Un seul balayage des ~1 700 recettes (vanilla + les ~350 du mod ; le
+ * catalogue est ENTIÈREMENT générique — aucune liste figée d'items, tout ce que
+ * le {@code RecipeManager} sert apparaît, donc un nouveau JSON dans
+ * {@code data/harbor/recipe/} suffit pour qu'il s'affiche). Pour
  * chacune : 1 entrée dans {@link #byResult}, et 1 entrée dans
  * {@link #byIngredient} par item distinct consommé (dédoublonné par un
  * {@code Set} réutilisé). Les deux index sont donc bâtis dans la même passe.

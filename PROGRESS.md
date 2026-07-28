@@ -1,51 +1,53 @@
-# PROGRESS — Harbor (28/07/2026, nuit — session autonome pendant que le patron dort)
+# PROGRESS — Harbor (28/07/2026, ~03h — nuit autonome terminée)
 
-## Objectif
-Vider la file des ~27 chantiers demandés, en vagues d'agents à périmètres disjoints.
-Build + push après chaque vague. **Test visuel par le patron au réveil : rien n'a été vu à l'écran.**
+## État
+**Toute la file du patron est vidée** (53 chantiers). 6 commits poussés sur `master`.
+Build vert à froid. `build/libs/harbor-1.0.0.jar` (24 Mo) prêt à tester.
+⚠️ **RIEN n'a été vu à l'écran** — aucune validation visuelle (règle projet).
 
-## Poussé sur GitHub
-- `7cc2045` v3 : shop Builder (110 art.), lune de sang, phare défensif, 12 mobs aquatiques,
-  pêcheur enrichi, pâturages+laine, grue. Fix mixin appâts (yarn 1.21.1 : `luckOfTheSeaLevel`→
-  `luckBonus`, `lureLevel`→`waitTimeReductionTicks`).
-- `aff9080` v4 : potions + alambic (sphène — « spinelle » n'existe pas au repo), zircon
-  feu/glace/magie, 20 types d'îles, table de runes (20), passe textures/modèles.
-- `a977971` v5 : arsenal (3 marteaux 2 mains à onde de choc, 3 lances, 2 fouets, 3 arcs,
-  4 pistolets, bombe d'encre), accessoires Curios (5 slots, 17 items, `/accessoires`),
-  agriculture (arrosoir/totem/corbeaux/épouvantail) + tracteur 3D conduisible.
-- `34b08d7` v6 : machines Create (foreuse/concasseur/scie, pièces animées BER), morts-vivants
-  marins + 3 mini-boss + lanterne de nécromancien, structures flottantes (ponton-maison/taverne/
-  cabane), grottes aquatiques, cailloux à minerais (14 variantes).
+## Commits de la nuit
+`7cc2045` v3 · `aff9080` v4 · `a977971` v5 · `34b08d7` v6 · `d2a224b` v7 · + audit crafts.
 
-## Correctifs notables de cette nuit
-- **Phare** : exigeait du carburant pour même scanner → muet à la pose, perçu comme cassé.
-  Tire maintenant en veilleuse sans carburant ; le carburant est un boost. ⚠️ Le diagnostic
-  « horloge Fantasy figée » est FAUX : `RuntimeWorldProperties` hérite de
-  `UnmodifiableLevelProperties` sans redéfinir `getTime()` — seul `getTimeOfDay()` est figé.
-  Ne PAS remplacer les gates `world.getTime() % n` ailleurs, ce n'est pas une source de bug.
-- **Grue** : `rendersOutsideBoundingBox` manquant → le mât disparaissait dès qu'on levait les
-  yeux. Boîte de sélection ramenée de 5 blocs à 2.
-- **Cap requins** : ne comptait que `SharkEntity`, ignorait végétarien et taureau (3× trop).
-- **Shop** : 7e catégorie ÉQUIPEMENT (19 art.), résolution par identifiant (survit aux renommages).
+## Bugs RÉELS trouvés et corrigés (le plus important de la nuit)
+1. **Donjons PARTAGÉS entre joueurs** — portail à adresse fixe (`Portals.java:181`), carte à
+   `(joueur.X, Y-45, joueur.Z)`. La salve de A tombait pendant que B nettoyait, deux boss dans une
+   arène, le coffre de B écrasait celui de A. → `DungeonInstances.java` : allocateur en spirale
+   (séparation 80 blocs, plafond 8), libération en un point unique, purge au `SERVER_STOPPING`
+   (les mobs `setPersistent()` survivaient à un `/stop` à vie).
+2. **`echelonium_ore` INMINABLE** — `requiresTool()` sans tag `mineable/pickaxe` ⇒ `canHarvest`
+   faux ⇒ la table de butin ne se déclenche jamais. Le minerai signature du mod. Idem
+   `emerald_anvil`, `crate`, `stack_spawner`, les 6 pointes.
+3. **Canons coulaient le raft du propriétaire** (`createExplosion` TNT) → dégâts manuels.
+4. **Arc vanilla refusait les flèches modées** — tag `data/minecraft/tags/item/arrows.json` absent.
+5. **Purificateur produisait de l'eau douce à partir de rien** — l'eau salée n'existait pas.
+6. **8 collisions de recettes** (signatures identiques : 3 pièces de combi + 5 paires de runes
+   inaccessibles). **Ingrédients inobtenables** : `minecraft:spawner`, `crying_obsidian` (pas de
+   Nether). **Chaîne morte** : `net_shotgun` exigeait l'espingole, qui n'avait aucune obtention.
+7. **Phare muet à la pose** (exigeait du carburant pour même scanner) → veilleuse sans carburant.
+8. **Grue** : `rendersOutsideBoundingBox` manquant, le mât disparaissait. Perf : **scoreboard**
+   réallouait à chaque frame. **Tour de combat** : `ConcurrentModificationException` à la 1re mort.
+9. **Cap requins** ne comptait que `SharkEntity` (végétarien et taureau ignorés, 3× trop).
 
-## En vol
-quêtes quotidiennes + firestreak + voteparty · bestiaire Pokédex + tour de combat infinie ·
-barils verrouillés/mimics/luckyblocks + scoreboard enrichi · reliques de métier + 15 flèches ·
-phare sombre + soif retravaillée · baguette de construction + canons à visée libre.
-Assaut par vagues (`RaftSiege`) livré, verrou bidirectionnel avec la lune de sang.
+## Piège à NE PAS « recorriger »
+`world.getTime()` FONCTIONNE dans les mondes-radeau Fantasy : `RuntimeWorldProperties` hérite de
+`UnmodifiableLevelProperties` sans redéfinir `getTime()`. Seul `getTimeOfDay()` est figé.
+Les gates `world.getTime() % n` ne sont PAS une source de bug (diagnostic erroné écarté cette nuit).
 
-## Reste
-Audit des crafts (#35) — gardé pour la fin, une fois que tous les agents ont fini d'ajouter
-des recettes.
+## Par où commencer les tests
+1. `/give @s harbor:lighthouse` + charbon + `/summon minecraft:drowned ~5 ~ ~5` — **le bug signalé
+   par le patron** : le phare doit enfin faire des dégâts (flammes + END_ROD sur la cible).
+2. `/tour` (tour infinie), `/quetes`, `/creatures` (bestiaire), `/assaut` (vagues), `/accessoires`.
+3. Deux comptes, même portail de donjon → deux salles distinctes.
+4. Miner de l'échelonium (il était inminable).
 
 ## Règles à maintenir
-- Build : `./gradlew build -x test -x remapSourcesJar -x sourcesJar -q` (le jar de sources
-  échoue toujours, c'est cosmétique). Avant un build central : `./gradlew --stop`, `rm -rf build`,
-  vérifier `tasklist | grep java` — les builds concurrents corrompent le jar.
+- Build : `./gradlew build -x test -x remapSourcesJar -x sourcesJar -q` (le jar de sources échoue,
+  c'est cosmétique). Avant un build central : `./gradlew --stop`, `rm -rf build`, vérifier qu'aucun
+  autre java ne tourne — les builds concurrents corrompent le jar.
 - Échelle écrans : `s = min(0.84f*h/IMG_H, 0.90f*w/IMG_W)` ; wordmark re-blitté EN DERNIER.
 - Identifiers de textures en minuscules. Passes formes→items→texte avec `ctx.draw()` entre.
 - Vente < achat structurel au shop (clamp buy−1).
 - **Ne jamais annoncer un rendu comme validé sans l'avoir vu.**
 
 ## Prochaine action
-Attendre les 6 agents → build central propre → push → audit des crafts.
+Session de test visuel avec le patron. Rien de nouveau à coder tant que ce n'est pas fait.

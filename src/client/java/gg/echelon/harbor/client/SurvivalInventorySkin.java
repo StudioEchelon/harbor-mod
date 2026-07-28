@@ -96,6 +96,16 @@ public final class SurvivalInventorySkin {
     public static final int PLATE = 0xE0693F22;
     public static final int RED = 0xFFD64538, BLUE = 0xFF3D9BE8, STEEL = 0xFFB9C4CC;
 
+    /** APLAT DE CASE — brun de l'asset à 30 % sur l'or : #FEB545 → ≈ #C38935.
+     *  Une seule valeur pour TOUTES les familles (armure, main secondaire,
+     *  accessoires, craft, sac, barre d'action) : l'habillage est identique
+     *  partout, seules la teinte du liseré d'accent et le contenu changent. */
+    public static final int CASE = 0x4D3A2410;
+    /** liseré d'accent des accessoires — une seule couleur, aucun relief. */
+    public static final int CASE_ACCENT = 0x66C77E1F;
+    /** survol : voile clair, même valeur que LotoScreen. */
+    public static final int HOVER = 0x2EFFFFFF;
+
     // ══ LIBELLÉS (préalloués : zéro allocation par frame) ═════════════════
     public static final Text[] ACC_LABELS = {
             HarborUi.t("Amulette"), HarborUi.t("Gants"), HarborUi.t("Anneau"),
@@ -132,6 +142,26 @@ public final class SurvivalInventorySkin {
         return hit(mx, my, px + TOG_X, py + TOG_Y, TOG_W, TOG_H);
     }
 
+    // ══ LA CASE ══════════════════════════════════════════════════════════
+
+    /**
+     * CASE PLATE — un seul aplat, zéro relief.
+     *
+     * <p>Alignée sur {@code KitsScreen} (grille de contenu :
+     * {@code rrect(cx, cy, cell, cell, 3, 0x4400121E)}) et {@code LotoScreen}
+     * (cases de ticket : {@code rrect(…, 2, PAPER_LINE)}) — les deux écrans
+     * validés : <b>un</b> rectangle arrondi translucide plus sombre que le
+     * fond, rien d'autre. Pas de biseau, pas de dégradé, pas de double liseré.
+     *
+     * <p>La case fait 17 px dans un pas de 18 : le pixel restant fait une
+     * GOUTTIÈRE dorée entre cases voisines. Sans elle, le sac 3×9 (cases
+     * jointives) se lirait comme un seul bloc sombre — c'est cette gouttière
+     * qui sépare, pas un relief.</p>
+     */
+    public static void flatCase(DrawContext ctx, int bx, int by) {
+        HarborShaders.rrect(ctx, bx + 0.5f, by + 0.5f, 17, 17, 3, CASE);
+    }
+
     // ══ DESSIN ═══════════════════════════════════════════════════════════
 
     /**
@@ -159,15 +189,18 @@ public final class SurvivalInventorySkin {
         //    (l'asset est un aplat doré : sans ça, aucune case ne se voit)
         for (Slot s : slots) {
             if (s.x < -1000) continue;                 // craft replié : hors écran
-            HarborUi.slot(ctx, px + s.x - 1, py + s.y - 1, 18);
+            flatCase(ctx, px + s.x - 1, py + s.y - 1);
         }
 
         // ── 4. cases des accessoires (voie « case dessinée », cf. mixin) ──
+        //    MÊME aplat que les slots vanilla ; la famille se signale par un
+        //    liseré d'accent d'UNE seule couleur, jamais par du relief.
+        int hovAcc = accessoryAt(px, py, mouseX, mouseY);
         for (int i = 0; i < ACC_BX.length; i++) {
             int bx = px + ACC_BX[i], by = py + ACC_BY;
-            HarborUi.slot(ctx, bx, by, 18);
-            HarborShaders.outline(ctx, bx, by, 18, 18, 4, 1.1f,
-                    AccessoriesClientState.equipped(i).isEmpty() ? INK_FAINT : 0xC0C77E1F);
+            flatCase(ctx, bx, by);
+            HarborShaders.outline(ctx, bx + 0.5f, by + 0.5f, 17, 17, 3, 1f, CASE_ACCENT);
+            if (i == hovAcc) HarborShaders.rrect(ctx, bx + 0.5f, by + 0.5f, 17, 17, 3, HOVER);
         }
 
         // ── 5. bloc de craft : la flèche, ou la plaque d'état si replié ──

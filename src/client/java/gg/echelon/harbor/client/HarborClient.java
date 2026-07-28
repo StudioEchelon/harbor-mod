@@ -1160,6 +1160,7 @@ public class HarborClient implements ClientModInitializer {
         gg.echelon.harbor.client.fx.ZirconBeamFx.init();
         // lumières colorées : scan + auras additives
         gg.echelon.harbor.client.fx.ColoredLightFx.init();
+        gg.echelon.harbor.client.fx.GreenRedstoneColors.init();   // fil vert : rampe de teinte 0→15
         ClientPerf.translucent("colored-light", gg.echelon.harbor.client.fx.ColoredLightFx::render);
         // lampe de plongée : détection tenu/immergé + faisceau (fog+lightmap via mixins)
         gg.echelon.harbor.client.fx.DivingLampFx.init();

@@ -1,12 +1,27 @@
 {
+ "__comment": "TEXTURES VANILLA REFERENCEES, PAS COPIEES. Les textures de poussiere de redstone sont en NIVEAUX DE GRIS et coloriees a l'execution (cf. RedstoneWireBlock.getWireColor) : on reprend le meme principe en vert via GreenRedstoneColors. Consequence voulue : ce fil herite AUTOMATIQUEMENT du pack de textures du joueur (Faithful, vanilla, autre). Copier un PNG figerait l'apparence pour tout le monde et jurerait chez ceux qui utilisent un autre pack.",
  "ambientocclusion": false,
- "textures": {"particle": "harbor:block/green_redstone", "wire": "harbor:block/green_redstone"},
- "elements": [{
-  "from": [0, 0.25, 0], "to": [16, 0.25, 16],
-  "shade": false,
-  "faces": {
-   "up":   {"uv": [0, 0, 16, 16], "texture": "#wire"},
-   "down": {"uv": [0, 0, 16, 16], "texture": "#wire"}
+ "textures": {
+  "particle": "minecraft:block/redstone_dust_dot",
+  "dot": "minecraft:block/redstone_dust_dot",
+  "line": "minecraft:block/redstone_dust_line0"
+ },
+ "elements": [
+  {
+   "from": [0, 0.25, 0], "to": [16, 0.25, 16],
+   "shade": false,
+   "faces": {
+    "up":   {"uv": [0, 0, 16, 16], "texture": "#dot", "tintindex": 0},
+    "down": {"uv": [0, 0, 16, 16], "texture": "#dot", "tintindex": 0}
+   }
+  },
+  {
+   "from": [0, 0.26, 0], "to": [16, 0.26, 16],
+   "shade": false,
+   "faces": {
+    "up":   {"uv": [0, 0, 16, 16], "texture": "#line", "tintindex": 0},
+    "down": {"uv": [0, 0, 16, 16], "texture": "#line", "tintindex": 0}
+   }
   }
- }]
+ ]
 }

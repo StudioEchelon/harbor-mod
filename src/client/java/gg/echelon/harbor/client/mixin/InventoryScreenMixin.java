@@ -56,12 +56,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * après la boucle de slots, donc par-dessus tout le contenu).
  */
 @Mixin(InventoryScreen.class)
-public abstract class InventoryScreenMixin {
+public abstract class InventoryScreenMixin
+        extends net.minecraft.client.gui.screen.ingame.AbstractInventoryScreen<
+                net.minecraft.screen.PlayerScreenHandler> {
 
-    @Shadow protected int x;
-    @Shadow protected int y;
-    @Shadow protected int backgroundWidth;
-    @Shadow protected int backgroundHeight;
+    /**
+     * ⚠️ {@code x}, {@code y}, {@code backgroundWidth} et {@code backgroundHeight}
+     * NE sont PAS déclarés par {@code InventoryScreen} mais par son ancêtre
+     * {@code HandledScreen}. Les {@code @Shadow} échouaient donc au chargement
+     * (« field x was not located in the target class ») et le client refusait de
+     * démarrer. On déclare la hiérarchie réelle du mixin : les champs protégés
+     * sont alors hérités normalement, sans ombre.
+     */
+    private InventoryScreenMixin() {
+        super(null, null, null);   // jamais appelé : le corps du mixin est fusionné
+    }
     @Shadow @Final private RecipeBookWidget recipeBook;
 
     /** état de repli réellement APPLIQUÉ aux slots (évite de relayouter chaque frame). */

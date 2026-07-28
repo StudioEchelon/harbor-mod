@@ -40,8 +40,23 @@ public final class HarborSidebar {
     private static final int ACCENT = 0xB33D2A1C;     // filet sous le titre
     private static final int NAME = 0xFF262A2E;       // texte de ligne (presque noir)
     private static final int SCORE = 0xFF7A4A22;      // score à droite (brun chaud)
-    private static final int MAX_ROWS = 15;
+    /**
+     * 9 lignes maximum. La zone de texte de {@code scoreboard.png} est FIXE
+     * (sous le logo, au-dessus du bas de carte) : au-delà de 9 lignes, l'échelle
+     * calculée dans {@link #draw} rétrécit tout le panneau pour faire tenir le
+     * texte, et la sidebar devient minuscule. Le producteur côté serveur
+     * ({@code ScoreboardHud}) respecte le même plafond.
+     */
+    private static final int MAX_ROWS = 9;
     private static final int ROW_H = 10;
+    /**
+     * Période de reconstruction du texte (ms). Le contenu vient du serveur à
+     * 1 Hz au plus : le relire à chaque frame ne fait qu'allouer une collection
+     * d'entrées, un stream, un tri et deux tableaux de {@link Text} pour un
+     * résultat identique. On rebâtit 5×/s, les autres frames DESSINENT le cache
+     * — zéro allocation.
+     */
+    private static final long REBUILD_MS = 200;
     /** panneau semi-transparent (le PNG source est opaque) : le monde reste visible en filigrane. */
     private static final float PANEL_ALPHA = 0.78f;
 
@@ -55,10 +70,31 @@ public final class HarborSidebar {
     /** boîte écran {x,y,w,h} du dernier rendu (réel ou aperçu) — lue par l'éditeur de HUD. */
     public static final float[] LAST_BOX = new float[4];
 
+    // ── CACHE DE LIGNES (règle « zéro allocation par frame ») ──
+    private static Text cachedTitle = Text.empty();
+    private static Text[] cachedNames = new Text[0];
+    private static Text[] cachedScores = new Text[0];
+    private static ScoreboardObjective cachedFor;
+    private static long lastBuildMs;
+
     public static void render(DrawContext ctx, ScoreboardObjective objective) {
         if (!HudOptions.sidebar.visible) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         TextRenderer tr = mc.textRenderer;
+
+        long now = System.currentTimeMillis();
+        // objectif changé = nouveau tableau : on rebâtit tout de suite, sinon
+        // au plus 5×/s. Entre deux, on redessine le cache tel quel.
+        if (objective != cachedFor || now - lastBuildMs >= REBUILD_MS) {
+            rebuild(objective);
+            cachedFor = objective;
+            lastBuildMs = now;
+        }
+        draw(ctx, tr, cachedTitle, cachedNames, cachedScores);
+    }
+
+    /** relit le scoreboard vanilla et remplit le cache (appelé ~5×/s, pas par frame). */
+    private static void rebuild(ScoreboardObjective objective) {
         Scoreboard scoreboard = objective.getScoreboard();
         NumberFormat fmt = objective.getNumberFormatOr(StyledNumberFormat.RED);
 
@@ -68,31 +104,40 @@ public final class HarborSidebar {
                 .limit(MAX_ROWS)
                 .toArray(ScoreboardEntry[]::new);
 
-        Text title = objective.getDisplayName();
-
-        // ── mesure : nom décoré par l'équipe + score formaté, par ligne ──
-        Text[] names = new Text[entries.length];
-        Text[] scores = new Text[entries.length];
+        cachedTitle = objective.getDisplayName();
+        // les tableaux ne sont réalloués QUE si le nombre de lignes bouge
+        if (cachedNames.length != entries.length) {
+            cachedNames = new Text[entries.length];
+            cachedScores = new Text[entries.length];
+        }
         for (int i = 0; i < entries.length; i++) {
             ScoreboardEntry e = entries[i];
             Team team = scoreboard.getScoreHolderTeam(e.owner());
-            names[i] = Team.decorateName(team, e.name());
-            scores[i] = e.formatted(fmt);
+            cachedNames[i] = Team.decorateName(team, e.name());
+            cachedScores[i] = e.formatted(fmt);
         }
-        draw(ctx, tr, title, names, scores);
     }
+
+    // aperçu de l'éditeur : lignes factices bâties UNE fois (elles ne changent
+    // jamais) — l'éditeur redessine à chaque frame, il ne doit rien allouer.
+    private static Text previewTitle;
+    private static Text[] previewNames, previewScores;
 
     /** aperçu pour l'éditeur de HUD : titre + lignes factices, retourne la boîte écran. */
     public static float[] renderPreview(DrawContext ctx) {
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-        Text title = Text.translatable("harbor.ui.hudedit.sample.sidebar_title").setStyle(HarborUi.BOLD);
-        Text[] names = {
-                HarborUi.t("Grade"), HarborUi.t("Doublons"), HarborUi.t("Clan"), HarborUi.t("Île"),
-        };
-        Text[] scores = {
-                HarborUi.t("Matelot"), HarborUi.t("1 250"), HarborUi.t("Échelon"), HarborUi.t("Nord"),
-        };
-        draw(ctx, tr, title, names, scores);
+        if (previewNames == null) {
+            previewTitle = Text.translatable("harbor.ui.hudedit.sample.sidebar_title").setStyle(HarborUi.BOLD);
+            previewNames = new Text[]{
+                    HarborUi.t("Or"), HarborUi.t("Métier"), HarborUi.t("Débris"),
+                    HarborUi.t("Série"), HarborUi.t("Zone"), HarborUi.t("En ligne"),
+            };
+            previewScores = new Text[]{
+                    HarborUi.t("⛃ 1 250"), HarborUi.t("PÊCHEUR 21"), HarborUi.t("38"),
+                    HarborUi.t("×4"), HarborUi.t("Nord"), HarborUi.t("12"),
+            };
+        }
+        draw(ctx, tr, previewTitle, previewNames, previewScores);
         return new float[]{LAST_BOX[0], LAST_BOX[1], LAST_BOX[2], LAST_BOX[3]};
     }
 

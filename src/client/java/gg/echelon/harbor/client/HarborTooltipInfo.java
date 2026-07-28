@@ -201,9 +201,24 @@ public final class HarborTooltipInfo {
         if (stack.getItem() instanceof JuiceItem juice) {
             add(tr("harbor.tooltip.hydration", fmt(juice.hydration())), STAT);
         } else if (stack.getItem() instanceof CanteenItem canteen) {
-            add(tr("harbor.tooltip.sips", CanteenItem.water(stack), canteen.capacity()), STAT);
-            if (shift) add(tr("harbor.tooltip.sips.detail"), BODY);
-            else hasHidden = true;
+            // gourde : on distingue TOUJOURS l'eau douce de l'eau salée — se
+            // tromper de gourde en pleine mer doit être impossible.
+            if (CanteenItem.isSalt(stack)) {
+                add(tr("harbor.tooltip.sips.salt", CanteenItem.water(stack), canteen.capacity()), GOLD);
+                add(tr("harbor.tooltip.salt.fix"), BODY);
+            } else {
+                add(tr("harbor.tooltip.sips", CanteenItem.water(stack), canteen.capacity()), STAT);
+                if (shift) add(tr("harbor.tooltip.sips.detail"), BODY);
+                else hasHidden = true;
+            }
+        } else if (stack.getItem() instanceof gg.echelon.harbor.item.WaterFlaskItem flask) {
+            if (flask.salty()) {
+                add(tr("harbor.tooltip.saltwater"), GOLD);
+                add(tr("harbor.tooltip.salt.fix"), BODY);
+            } else {
+                add(tr("harbor.tooltip.hydration", fmt(flask.hydration())), STAT);
+                add(tr("harbor.tooltip.freshwater"), BODY);
+            }
         }
     }
 
@@ -295,6 +310,7 @@ public final class HarborTooltipInfo {
         d.accept(HarborRaftItems.RAIN_COLLECTOR_ITEM, "rain_collector");
         d.accept(HarborRaftItems.HAMMOCK_ITEM, "hammock");
         d.accept(HarborBlocks.PURIFIER_ITEM, "purifier");
+        d.accept(gg.echelon.harbor.HarborNewItems.DARK_BEACON_ITEM, "dark_beacon");
         d.accept(HarborBlocks.COLLECTOR_ITEM, "collector");
         d.accept(HarborExNihilo.SIEVE_ITEM, "sieve");
         d.accept(HarborExNihilo.CRUCIBLE_ITEM, "crucible");

@@ -44,6 +44,9 @@ public class RainCollectorBlockEntity extends MachineBlockEntity {
         if (world.getTime() % 20 != 0 || water <= 0) return;
         ItemStack in = input(0);
         if (!(in.getItem() instanceof CanteenItem canteen) || in.getCount() != 1) return;
+        // le bac ne DESSALE pas : une gourde salée reste telle quelle (le
+        // joueur doit passer par le purificateur, et le bloc le lui dit au clic)
+        if (CanteenItem.isSalt(in)) return;
         if (canteen.isFull(in)) {
             if (canAcceptOutput(in)) {
                 insertOutput(in.copy());

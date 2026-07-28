@@ -1,0 +1,20 @@
+{
+ "replace": false,
+ "values": [
+  "harbor:explosive_arrow",
+  "harbor:fire_arrow",
+  "harbor:frost_arrow",
+  "harbor:venom_arrow",
+  "harbor:storm_arrow",
+  "harbor:piercing_arrow",
+  "harbor:ricochet_arrow",
+  "harbor:harpoon_arrow",
+  "harbor:weighted_arrow",
+  "harbor:smoke_arrow",
+  "harbor:mending_arrow",
+  "harbor:warp_arrow",
+  "harbor:magnet_arrow",
+  "harbor:marking_arrow",
+  "harbor:lure_arrow"
+ ]
+}

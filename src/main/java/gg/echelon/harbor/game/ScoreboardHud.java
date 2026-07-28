@@ -59,10 +59,16 @@ import java.util.UUID;
 public final class ScoreboardHud {
 
     private static final String OBJECTIVE_NAME = "harbor_board";
-    private static final int MAX_LINES = 7;   // +1 : l'Or et les CoinZ coexistent
+    /**
+     * Plafond de lignes. 9 max, jamais plus : au-delà le panneau
+     * ({@code HarborSidebar}, zone de texte fixe sous le logo) devient illisible
+     * et se met à écraser sa propre carte. Toutes les lignes ne sont pas
+     * toujours actives (voyage/réputation/métier/étage sont conditionnelles).
+     */
+    private static final int MAX_LINES = 9;
 
     /** identités de "porteur de score" fictives — jamais affichées (le champ display du paquet les remplace). */
-    private static final String[] ROW = {"§0", "§1", "§2", "§3", "§4", "§5", "§6"};
+    private static final String[] ROW = {"§0", "§1", "§2", "§3", "§4", "§5", "§6", "§7", "§8"};
 
     /** scoreboard hôte JAMAIS attaché au serveur : sert uniquement à construire {@link #OBJECTIVE}. */
     private static final Scoreboard HOST = new Scoreboard();
@@ -128,7 +134,8 @@ public final class ScoreboardHud {
     private record State(long gold, long coinz, int pr, int branch,
                          int voyType, int voyProg, int voyTarget,
                          int repFaction, int repTier,
-                         int online, int region) {}
+                         int online, int region,
+                         int job, int jobLevel, int drifts, int streak) {}
 
     private static State build(ServerPlayerEntity pl, int online) {
         UUID id = pl.getUuid();
@@ -152,7 +159,15 @@ public final class ScoreboardHud {
 
         int region = SeaRegions.regionId(pl.getX(), pl.getZ());
 
-        return new State(gold, coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier, online, region);
+        // MÉTIER PRINCIPAL : le plus haut niveau (à égalité, le premier de l'enum).
+        int job = -1, jobLevel = 0;
+        for (Jobs.Job j : Jobs.Job.values()) {
+            int lv = Jobs.level(id, j);
+            if (lv > jobLevel) { jobLevel = lv; job = j.ordinal(); }
+        }
+
+        return new State(gold, coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier,
+                online, region, job, jobLevel, DriftStats.collected(id), Logbook.streak(id));
     }
 
     /** branche-métier la mieux avancée (plus grand nombre de nœuds débloqués), -1 = aucune. */
@@ -185,7 +200,14 @@ public final class ScoreboardHud {
         }
         out[n++] = line("harbor.hud.board.research", research);
 
-        if (s.voyType() >= 0 && s.voyType() < Voyages.Type.values().length) {
+        // ── LIGNES OPTIONNELLES ────────────────────────────────────────────
+        // Elles sont toutes gardées par `n < OPT_CAP` : les DEUX dernières
+        // lignes (zone + joueurs en ligne) sont inconditionnelles, il faut donc
+        // leur réserver leur place, sinon on déborde de `out` et le panneau
+        // dépasse la zone de texte de scoreboard.png.
+        final int OPT_CAP = MAX_LINES - 2;
+
+        if (n < OPT_CAP && s.voyType() >= 0 && s.voyType() < Voyages.Type.values().length) {
             MutableText voyage = Text.translatable("harbor.voyage.type."
                     + Voyages.Type.values()[s.voyType()].name().toLowerCase()).formatted(Formatting.GOLD);
             if (s.voyTarget() > 1) {
@@ -194,12 +216,32 @@ public final class ScoreboardHud {
             out[n++] = line("harbor.hud.board.voyage", voyage);
         }
 
-        if (s.repFaction() >= 0 && s.repFaction() < Reputation.Faction.values().length) {
+        if (n < OPT_CAP && s.repFaction() >= 0 && s.repFaction() < Reputation.Faction.values().length) {
             Reputation.Faction f = Reputation.Faction.values()[s.repFaction()];
             MutableText rep = Text.translatable(Reputation.nameKey(f)).formatted(Formatting.LIGHT_PURPLE)
                     .append(Text.literal("  ").formatted(Formatting.LIGHT_PURPLE))
                     .append(Text.translatable(Reputation.tierKey(s.repTier())).formatted(Formatting.LIGHT_PURPLE));
             out[n++] = line("harbor.hud.board.reputation", rep);
+        }
+
+        // MÉTIER PRINCIPAL + NIVEAU — masqué tant que le joueur n'a aucun niveau
+        // (afficher « Métier: — » sur un débutant ne dit rien à personne).
+        if (n < OPT_CAP && s.job() >= 0 && s.job() < Jobs.Job.values().length) {
+            out[n++] = line("harbor.hud.board.job",
+                    Text.literal(Jobs.displayName(Jobs.Job.values()[s.job()]) + "  " + s.jobLevel())
+                            .formatted(Formatting.GOLD));
+        }
+
+        // DÉBRIS RAMASSÉS depuis la connexion — la boucle de jeu du mod, chiffrée
+        if (n < OPT_CAP && s.drifts() > 0) {
+            out[n++] = line("harbor.hud.board.drifts",
+                    Text.literal(String.valueOf(s.drifts())).formatted(Formatting.AQUA));
+        }
+
+        // SÉRIE DE CONNEXION (Logbook) — n'apparaît qu'à partir de 2 jours
+        if (n < OPT_CAP && s.streak() > 1) {
+            out[n++] = line("harbor.hud.board.streak",
+                    Text.literal("×" + s.streak()).formatted(Formatting.LIGHT_PURPLE));
         }
 
         int region = MathHelper.clamp(s.region(), 0, SeaRegions.COUNT - 1);

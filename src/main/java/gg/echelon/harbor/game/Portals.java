@@ -161,24 +161,31 @@ public final class Portals {
             return;
         }
 
+        // INSTANCE PAR JOUEUR : l'arène du portail n'est plus qu'un point
+        // d'ancrage. Dungeons.begin() réserve une emprise propre au joueur,
+        // la creuse et l'y téléporte — deux joueurs qui franchissent le même
+        // portail en même temps ne partagent plus la salle (ni les salves, ni
+        // le boss, ni le coffre). Le pré-contrôle évite d'allumer la mise en
+        // scène pour rien quand le plafond d'instances est atteint.
+        if (!Dungeons.hasRoom(pl)) return;
+
         world.spawnParticles(ParticleTypes.REVERSE_PORTAL,
                 p.pos.getX() + 0.5, p.pos.getY() + 1.2, p.pos.getZ() + 0.5, 90, 0.5, 1.0, 0.5, 0.12);
         world.playSound(null, p.pos, SoundEvents.BLOCK_END_PORTAL_SPAWN, SoundCategory.BLOCKS, 0.7f, 1.25f);
 
-        pl.teleport(world, p.dest.getX() + 0.5, p.dest.getY(), p.dest.getZ() + 0.5, pl.getYaw(), pl.getPitch());
+        BlockPos back = p.pos.offset(net.minecraft.util.math.Direction.fromRotation(p.yaw), 2);
+        BlockPos anchor = p.arena != null ? p.arena : p.dest;
+        if (!Dungeons.begin(pl, p.name, p.difficulty, anchor, back, p.dungeonType)) return;
 
         world.spawnParticles(ParticleTypes.REVERSE_PORTAL,
-                p.dest.getX() + 0.5, p.dest.getY() + 1.2, p.dest.getZ() + 0.5, 90, 0.5, 1.0, 0.5, 0.12);
-        world.playSound(null, p.dest, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.7f, 0.9f);
+                pl.getX(), pl.getY() + 1.2, pl.getZ(), 90, 0.5, 1.0, 0.5, 0.12);
+        world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP,
+                SoundCategory.PLAYERS, 0.7f, 0.9f);
 
         pl.networkHandler.sendPacket(new TitleFadeS2CPacket(8, 45, 12));
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§b⚔ DONJON ⚔")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§f" + p.name.toUpperCase() + "  §6" + "✦".repeat(Math.max(1, p.difficulty)))));
-
-        // lance la run : salves de mobs + barils, retour devant le portail à la fin
-        BlockPos back = p.pos.offset(net.minecraft.util.math.Direction.fromRotation(p.yaw), 2);
-        Dungeons.start(pl, p.name, p.difficulty, p.arena != null ? p.arena : p.dest, back, p.dungeonType);
         var dt = gg.echelon.harbor.game.DungeonTypes.ALL[p.dungeonType];
         pl.sendMessage(Text.literal("§6☠ " + dt.name() + " §7— " + dt.slogan()), false);
     }

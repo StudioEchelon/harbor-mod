@@ -1,0 +1,10 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "ingredients": [
+  { "item": "minecraft:flint" },
+  { "item": "minecraft:stick" },
+  { "item": "minecraft:feather" },
+  { "item": "minecraft:pufferfish" }
+ ],
+ "result": { "id": "harbor:venom_arrow", "count": 4 }
+}

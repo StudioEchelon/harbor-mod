@@ -20,8 +20,37 @@ public final class DriftVariantRender {
 
     private DriftVariantRender() {}
 
+    /**
+     * Variantes prises en charge ici plutôt que par un bloc vanilla.
+     * 1 (baril), 10 (baril verrouillé), 11 (luckyblock) et 12 (mimic dormant)
+     * passent par {@link DriftProps} : VRAIS modèles 3D texturés.
+     * <p><b>1 et 12 doivent rendre EXACTEMENT la même chose</b> — un mimic
+     * repérable à l'œil ne serait plus un piège.</p>
+     */
+    public static boolean handles(int variant) {
+        return variant >= 4 || variant == 1;
+    }
+
     public static void render(int variant, MatrixStack matrices,
                               VertexConsumerProvider consumers, int light) {
+        // ── modèles TEXTURÉS (atlas drift_props.png) ──
+        switch (variant) {
+            case 1, 12 -> {   // baril standard ET mimic dormant : indiscernables
+                DriftProps.barrel(matrices, DriftProps.buffer(consumers), light);
+                return;
+            }
+            case 10 -> {
+                DriftProps.lockedBarrel(matrices, DriftProps.buffer(consumers), light);
+                return;
+            }
+            case 11 -> {
+                float pulse = (float) (0.5 + 0.5 * Math.sin(System.nanoTime() / 2.2e8));
+                DriftProps.luckyBlock(matrices, DriftProps.buffer(consumers), light, pulse);
+                return;
+            }
+            default -> { }
+        }
+        // ── anciennes variantes low-poly non texturées (4-9) ──
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(WHITE));
         switch (variant) {
             case 4 -> bottle(matrices, vc, light);

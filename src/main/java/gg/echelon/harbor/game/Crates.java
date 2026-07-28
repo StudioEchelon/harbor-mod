@@ -60,6 +60,8 @@ public final class Crates {
         add(HarborBlocks.HARPOON, 1, 1, 6);
         add(HarborBlocks.PIRATE_PISTOL, 1, 1, 6);
         add(HarborBlocks.TREASURE_MAP, 1, 1, 5);
+        // rare — clé rouillée : ouvre les BARILS VERROUILLÉS dérivants
+        add(gg.echelon.harbor.item.HarborKeys.RUSTY_KEY, 1, 1, 6);
         // rare — jeton de laboratoire ~3 % (3/103) : une amélioration gratuite
         // et instantanée au labo (clic droit pour créditer)
         add(gg.echelon.harbor.HarborNewItems.LAB_TOKEN, 1, 1, 3);

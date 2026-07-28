@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "harbor:block/tower_exit_top",
+  "side": "harbor:block/tower_exit_side",
+  "bottom": "harbor:block/tower_exit_side"
+ }
+}

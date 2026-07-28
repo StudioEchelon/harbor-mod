@@ -73,8 +73,15 @@ public final class Dungeons {
         final Set<UUID> mobs = new HashSet<>();
         final Set<BlockPos> barrels = new HashSet<>();
         final List<Pending> pending = new ArrayList<>();
-        /** coffres de salve posés en cours de run — retirés si la run échoue. */
+        /** coffres de salve posés en cours de run — retirés à la fermeture. */
         final List<BlockPos> chests = new ArrayList<>();
+        /**
+         * Blocs de TERRAIN posés par une mécanique de type (l'eau qui monte de
+         * la Cale Inondée). Sans ce suivi ils survivaient à la run : l'arène
+         * finissait noyée pour l'instance suivante qui réutilise l'emprise.
+         * Borné — au-delà on arrête d'en poser plutôt que de faire enfler le set.
+         */
+        final Set<BlockPos> terrain = new HashSet<>();
         // boss
         UUID bossId;
         ServerBossBar bossBar;
@@ -103,6 +110,21 @@ public final class Dungeons {
 
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(srv -> Perf.time("donjons", () -> tick(srv)));
+
+        // ── ARRÊT SERVEUR : les mobs de donjon sont setPersistent(). Sans cette
+        // passe, un /stop en pleine run les sauvegarde dans le chunk et ils
+        // rouvrent les yeux au redémarrage, dans une arène sans run — hors de
+        // portée de tout cleanup() puisque la Run, elle, ne survit pas.
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(srv -> {
+            for (Run r : RUNS.values()) {
+                ServerWorld w = r.worldId != null ? Rafts.worldById(srv, r.worldId) : null;
+                if (w == null) w = srv.getOverworld();
+                cleanup(r, w);
+                removeChests(r, w);
+            }
+            RUNS.clear();
+            DungeonInstances.clear();
+        });
 
         // ── KILLSTREAK : chaque mob de la run tué par le joueur nourrit la série
         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
@@ -197,6 +219,59 @@ public final class Dungeons {
     public static int activeType(ServerPlayerEntity pl) {
         Run r = pl == null ? null : RUNS.get(pl.getUuid());
         return r == null ? -1 : r.type;
+    }
+
+    /**
+     * Pré-contrôle appelable AVANT toute mise en scène (particules de départ,
+     * consommation d'un ticket…) : le joueur peut-il ouvrir un donjon ?
+     * Prévient lui-même en cas de refus.
+     */
+    public static boolean hasRoom(ServerPlayerEntity pl) {
+        if (RUNS.containsKey(pl.getUuid())) {
+            pl.sendMessage(Text.literal("§c⚓ Tu es déjà dans un donjon."), true);
+            return false;
+        }
+        if (DungeonInstances.full()) {
+            pl.sendMessage(Text.literal("§c⚓ Trop de donjons ouverts en ce moment ("
+                    + DungeonInstances.live() + "/" + DungeonInstances.MAX + ") — réessaie dans un instant."), false);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * OUVERTURE D'UN DONJON — le SEUL point d'entrée à utiliser.
+     *
+     * <p>Réserve une emprise propre au joueur ({@link DungeonInstances}), y
+     * creuse une arène neuve, téléporte le joueur dedans et lance la run. Deux
+     * joueurs qui ouvrent un donjon au même endroit et au même instant se
+     * retrouvent dans deux salles distinctes, séparées d'assez de roche pour
+     * que ni les salves, ni le boss, ni le coffre ne se mélangent.</p>
+     *
+     * <p>Le scaling d'équipe reste intact : {@code teamCount()} compte les
+     * joueurs à 30 blocs du centre, donc un ami téléporté DANS l'instance
+     * durcit bien les mobs. Ce qui disparaît, c'est le passant qui nettoyait la
+     * salve d'autrui sans le savoir.</p>
+     *
+     * @param anchor point souhaité pour l'arène (sous le portail, sous les
+     *               pieds du joueur…) — l'allocateur s'en écarte si l'emprise
+     *               est déjà prise.
+     * @return {@code false} si aucune instance n'a pu être ouverte (le joueur
+     *         n'a alors PAS été déplacé : l'appelant peut annuler sans frais).
+     */
+    public static boolean begin(ServerPlayerEntity pl, String name, int difficulty,
+                                BlockPos anchor, BlockPos returnPos, int type) {
+        if (!hasRoom(pl)) return false;
+        ServerWorld world = pl.getServerWorld();
+        BlockPos center = DungeonInstances.claim(world, anchor, pl.getUuid());
+        if (center == null) {
+            pl.sendMessage(Text.literal("§c⚓ Aucune emprise libre pour creuser ce donjon."), false);
+            return false;
+        }
+        BlockPos spawn = DungeonBuilder.buildPirate(world, center, type);
+        pl.teleport(world, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, pl.getYaw(), pl.getPitch());
+        start(pl, name, difficulty, center.up(), returnPos, type);
+        return true;
     }
 
     public static void start(ServerPlayerEntity pl, String name, int difficulty, BlockPos arenaCenter, BlockPos returnPos) {
@@ -367,12 +442,23 @@ public final class Dungeons {
                             pl.getYaw(), pl.getPitch());
                     world.playSound(null, r.returnPos, SoundEvents.BLOCK_END_PORTAL_SPAWN,
                             SoundCategory.BLOCKS, 0.5f, 1.6f);
+                    // le délai avait une valeur d'annonce mais aucune dent : les
+                    // coffres restaient à vie dans l'arène (butin gratuit pour
+                    // qui revenait, et blocs orphelins dans l'emprise rendue).
+                    removeChests(r, world);
                     done.add(r.player);
                 }
             }
             if (r.phase == 1 || r.phase == 2) special(r, pl, world);
         }
-        for (UUID id : done) RUNS.remove(id);
+        // POINT UNIQUE de fermeture : quelle que soit la sortie (victoire,
+        // échec, abandon, déconnexion, changement de monde), l'emprise est
+        // rendue ici et nulle part ailleurs — impossible d'oublier une branche
+        // et de fuir un slot jusqu'au plafond.
+        for (UUID id : done) {
+            RUNS.remove(id);
+            DungeonInstances.release(id);
+        }
     }
 
     /** mécaniques signatures des 10 donjons. */
@@ -387,8 +473,9 @@ public final class Dungeons {
                         double rr = world.random.nextDouble() * 12;
                         BlockPos wp = new BlockPos(r.center.getX() + (int) (Math.cos(a) * rr), level,
                                 r.center.getZ() + (int) (Math.sin(a) * rr));
-                        if (world.getBlockState(wp).isAir()) {
+                        if (world.getBlockState(wp).isAir() && r.terrain.size() < 600) {
                             world.setBlockState(wp, net.minecraft.block.Blocks.WATER.getDefaultState(), 2 | 16);
+                            r.terrain.add(wp.toImmutable());
                         }
                     }
                 }
@@ -918,9 +1005,8 @@ public final class Dungeons {
         // point d'accroche si un drop hors-coffre devient nécessaire.
     }
 
-    private static void fail(Run r, ServerPlayerEntity pl, ServerWorld world) {
-        cleanup(r, world);
-        // les coffres de salve non vidés disparaissent avec le donjon
+    /** retire les coffres (salve + Capitaine) encore posés dans l'arène. */
+    private static void removeChests(Run r, ServerWorld world) {
         for (BlockPos cp : r.chests) {
             if (world.getBlockState(cp).isOf(Blocks.CHEST)) {
                 world.removeBlockEntity(cp);
@@ -928,6 +1014,11 @@ public final class Dungeons {
             }
         }
         r.chests.clear();
+    }
+
+    private static void fail(Run r, ServerPlayerEntity pl, ServerWorld world) {
+        cleanup(r, world);
+        removeChests(r, world);   // les coffres non vidés partent avec le donjon
         if (pl != null) {
             pl.networkHandler.sendPacket(new TitleFadeS2CPacket(4, 40, 10));
             pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4☠ DONJON ÉCHOUÉ ☠")));
@@ -967,5 +1058,13 @@ public final class Dungeons {
             }
         }
         r.barrels.clear();
+        // l'eau montée par la Cale Inondée : rendue à l'air, sinon l'emprise
+        // repart noyée pour la run suivante qui la réutilise.
+        for (BlockPos wp : r.terrain) {
+            if (world.getBlockState(wp).isOf(Blocks.WATER)) {
+                world.setBlockState(wp, Blocks.AIR.getDefaultState(), 2 | 16);
+            }
+        }
+        r.terrain.clear();
     }
 }

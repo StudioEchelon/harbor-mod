@@ -1,0 +1,13 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "B B",
+  " C ",
+  "B B"
+ ],
+ "key": {
+  "B": { "item": "harbor:shot_round" },
+  "C": { "item": "minecraft:chain" }
+ },
+ "result": { "id": "harbor:shot_chain", "count": 2 }
+}

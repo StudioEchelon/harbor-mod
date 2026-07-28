@@ -1,4 +1,9 @@
 {
+  "entity.harbor.mimic": "Mimic",
+  "item.harbor.rusty_key": "Rusty Key",
+  "harbor.hud.board.job": "Job",
+  "harbor.hud.board.drifts": "Debris",
+  "harbor.hud.board.streak": "Streak",
   "entity.harbor.grave": "Sailor's Grave",
   "toast.harbor.grave.sea": "Your grave drifts at sea",
   "toast.harbor.grave.coast": "Your grave rests on the coast",

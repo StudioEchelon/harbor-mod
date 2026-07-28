@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " S ",
+  "SBS",
+  " L "
+ ],
+ "key": {
+  "B": { "item": "harbor:shot_round" },
+  "S": { "item": "minecraft:string" },
+  "L": { "item": "minecraft:lava_bucket" }
+ },
+ "result": { "id": "harbor:shot_fire", "count": 2 }
+}

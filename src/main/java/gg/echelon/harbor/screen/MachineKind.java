@@ -51,10 +51,12 @@ public enum MachineKind {
             s -> s.getItem() instanceof CanteenItem,
             new String[]{}),
 
-    /** purificateur : slot 0 = gourde, slot 1 = CARBURANT (planches/charbon). */
+    /** purificateur : slot 0 = récipient (gourde OU fiole d'eau salée),
+     *  slot 1 = CARBURANT (planches/charbon). Le salé y est dessalé. */
     PURIFIER("purifier", 2, 1,
-            s -> s.getItem() instanceof CanteenItem,
-            new String[]{}),
+            s -> s.getItem() instanceof CanteenItem
+                    || s.isOf(gg.echelon.harbor.HarborNewItems.SALT_WATER_BOTTLE),
+            new String[]{"harbor:canteen", "harbor:salt_water_bottle"}),
 
     FISHING_NET("fishing_net", 0, 4,
             s -> false,

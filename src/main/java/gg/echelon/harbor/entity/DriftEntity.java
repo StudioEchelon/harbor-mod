@@ -32,6 +32,47 @@ public class DriftEntity extends Entity {
     public static final TrackedData<Byte> VARIANT =
             DataTracker.registerData(DriftEntity.class, TrackedDataHandlerRegistry.BYTE);
 
+    // ── index de variantes (les 0-9 historiques gardent leur numéro) ──
+    public static final int V_CRATE = 0, V_BARREL = 1, V_POWDER = 6, V_BUOY = 9;
+    /** 10 · BARIL VERROUILLÉ — cerclé de fer, gros cadenas : il faut une clé. */
+    public static final int V_LOCKED = 10;
+    /** 11 · LUCKYBLOCK AQUATIQUE — bloc doré au « ? » en relief, 20 issues. */
+    public static final int V_LUCKY = 11;
+    /** 12 · MIMIC DORMANT — RENDU IDENTIQUE au baril (1). C'est tout le piège. */
+    public static final int V_MIMIC = 12;
+
+    /**
+     * VARIANTES INTERDITES AUX AUTOMATES — convention posée par la grue
+     * ({@code CraneBlockEntity}, lecture seule) qui filtre déjà {@code variant() != 6
+     * && variant() != 9} : poudre = ça pète, bouée = ça appelle les requins.
+     *
+     * <p>Les trois nouvelles variantes dangereuses/gatées prolongent cette
+     * convention, mais la grue étant figée, l'exclusion est appliquée ICI, des
+     * deux côtés à la fois :</p>
+     * <ol>
+     *   <li>{@link #loot(int, net.minecraft.util.math.random.Random)} rend une liste VIDE pour 10/11/12 —
+     *       aucune machine ne peut donc extraire leur butin (une clé, un tirage
+     *       de luckyblock et une morsure de mimic sont des interactions
+     *       JOUEUR) ;</li>
+     *   <li>{@link #avoidMachines()} : une fois par seconde, les variantes 10/11/12
+     *       repèrent grue et collecteur dans 18 blocs et repartent au large —
+     *       hors du rayon de scan (16) de la grue. L'exclusion se joue donc
+     *       AVANT le scan, ce qui est la seule façon de l'appliquer sans
+     *       toucher au fichier de la grue ({@code Entity.discard()} et
+     *       {@code setRemoved()} sont {@code final} en 1.21). Une grue ne peut
+     *       pas se faire piéger par un mimic : elle n'en voit jamais.</li>
+     * </ol>
+     * Toute nouvelle variante dangereuse doit être ajoutée ici ET, si le
+     * fichier redevient modifiable un jour, au filtre de la grue.
+     */
+    public static final int[] MACHINE_EXCLUDED = {V_POWDER, V_BUOY, V_LOCKED, V_LUCKY, V_MIMIC};
+
+    /** vrai si un automate a le droit de ramasser cette variante. */
+    public static boolean isMachineSafe(int variant) {
+        for (int v : MACHINE_EXCLUDED) if (v == variant) return false;
+        return true;
+    }
+
     /** courant marin global : déterministe par l'heure du monde (client = serveur, zéro sync). */
     public static Vec3d current(World world) {
         double a = 0.8 + 0.5 * Math.sin(world.getTime() * 0.00025);
@@ -103,10 +144,55 @@ public class DriftEntity extends Entity {
     public int variant() { return dataTracker.get(VARIANT); }
     public void setVariant(int v) { dataTracker.set(VARIANT, (byte) v); }
 
+    /**
+     * Fige la variante : ce débris ne passera PAS par le tirage
+     * mimic/verrouillé/luckyblock de {@link #tick()}. Utilisé par les spawns
+     * scénarisés (onboarding {@code FirstCatch}, récompenses) — mordre le tout
+     * premier baril d'un joueur serait un très mauvais accueil.
+     */
+    public void lockVariant() { this.rolled = true; }
+
     @Override
     public void tick() {
         super.tick();
         if (getWorld().isClient) return;
+
+        // ── TIRAGE DE SPÉCIALISATION, une seule fois dans la vie du débris ──
+        // Les spawners (SeaEvents/OceanEvents) ne connaissent que les variantes
+        // historiques : plutôt que d'y toucher, un baril fraîchement né peut se
+        // révéler verrouillé, doré… ou vivant. Le drapeau est persisté pour
+        // qu'un rechargement de chunk ne relance JAMAIS le dé.
+        if (!rolled) {
+            rolled = true;
+            if (variant() == V_BARREL || variant() == V_CRATE) {
+                float r = random.nextFloat();
+                // barils ≈ 38-62 % des spawns → ces seuils donnent ~1 mimic tous
+                // les 12 débris, ~1 baril verrouillé sur 30, ~1 luckyblock sur 40.
+                if (r < 0.18f) setVariant(V_MIMIC);
+                else if (r < 0.25f) setVariant(V_LOCKED);
+                else if (r < 0.30f) setVariant(V_LUCKY);
+            }
+        }
+
+        // ── MIMIC : révélation à ~3 blocs (le harpon la déclenche aussi, cf. damage) ──
+        if (variant() == V_MIMIC && this.age % 5 == 0) {
+            PlayerEntity prey = getWorld().getClosestPlayer(this, 3.0);
+            if (prey != null && !prey.isSpectator() && !prey.isCreative()) { reveal(prey); return; }
+        }
+
+        // ── ÉVITEMENT DES AUTOMATES (1×/s, uniquement pour les variantes exclues) ──
+        if (!isMachineSafe(variant()) && this.age % 20 == 7) avoidMachines();
+
+        // ── LUCKYBLOCK : il se signale, c'est un appât assumé ──
+        if (variant() == V_LUCKY && this.age % 12 == 0) {
+            ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.END_ROD,
+                    getX(), getY() + 0.9, getZ(), 1, 0.25, 0.15, 0.25, 0.005);
+        }
+        // ── BARIL VERROUILLÉ : le cadenas grince et cliquette ──
+        if (variant() == V_LOCKED && this.age % 90 == 0) {
+            getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_CHAIN_STEP,
+                    SoundCategory.NEUTRAL, 0.35f, 0.6f);
+        }
 
         // flotte à la surface.
         // PERF : getTopY() est un accès heightmap/chunk, ici à 20 Hz sur jusqu'à
@@ -184,6 +270,7 @@ public class DriftEntity extends Entity {
                         "§c⚠ §7Ce tonneau suinte la poudre… (sneak pour le désamorcer, ou frappe-le de loin)"), true);
                 return ActionResult.SUCCESS;
             }
+            if (variant() == V_MIMIC) { reveal(player); return ActionResult.SUCCESS; }
             collect(player);
         }
         return ActionResult.SUCCESS;
@@ -201,11 +288,64 @@ public class DriftEntity extends Entity {
             }
             return true;
         }
+        // MIMIC : le frapper ou le harponner, c'est le réveiller. Jamais le ramasser.
+        if (variant() == V_MIMIC) {
+            reveal(source.getAttacker() instanceof PlayerEntity pl ? pl
+                    : getWorld().getClosestPlayer(this, 24));
+            return true;
+        }
         if (source.getAttacker() instanceof PlayerEntity pl) {
             collect(pl);
             return true;
         }
         return false;
+    }
+
+    // ── MIMIC : le débris meurt, la bestiole naît ─────────────────────
+    /**
+     * Le baril dormant se supprime et laisse la place à un {@link MimicEntity}
+     * hostile, gueule ouverte. À partir de cet instant ce n'est PLUS un
+     * {@code DriftEntity} : aucun automate (grue, collecteur) ne peut le voir,
+     * ni s'y piéger — la traque ne concerne que le joueur.
+     */
+    private void reveal(PlayerEntity prey) {
+        if (getWorld().isClient || revealed) return;
+        revealed = true;
+        ServerWorld w = (ServerWorld) getWorld();
+        MimicEntity m = gg.echelon.harbor.Harbor.MIMIC.create(w);
+        if (m != null) {
+            m.setMimicked(V_BARREL);
+            m.refreshPositionAndAngles(getX(), getY(), getZ(), getYaw(), 0);
+            w.spawnEntity(m);
+            if (prey != null) m.setTarget(prey);
+            m.playReveal(w);
+        }
+        discard();
+    }
+
+    /**
+     * BARIL VERROUILLÉ : sans clé, il ne s'ouvre pas et RESTE en mer.
+     * Rend vrai si le baril a été ouvert (la clé est consommée).
+     */
+    private boolean tryUnlock(PlayerEntity pl) {
+        if (!gg.echelon.harbor.item.HarborKeys.has(pl)) {
+            pl.sendMessage(net.minecraft.text.Text.literal(
+                    "§6🔒 §7Baril verrouillé — il te faut une §eclé rouillée§7 "
+                    + "(butin rare des caisses, ou craft à l'établi)."), true);
+            getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_CHAIN_HIT,
+                    SoundCategory.PLAYERS, 0.8f, 0.7f);
+            return false;
+        }
+        gg.echelon.harbor.item.HarborKeys.consume(pl);
+        getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_IRON_DOOR_OPEN,
+                SoundCategory.PLAYERS, 1f, 0.9f);
+        getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_CHEST_OPEN,
+                SoundCategory.PLAYERS, 0.9f, 1.1f);
+        ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.END_ROD,
+                getX(), getY() + 0.6, getZ(), 22, 0.35, 0.3, 0.35, 0.03);
+        pl.sendMessage(net.minecraft.text.Text.literal(
+                "§6🔓 §7Le cadenas cède — §ele baril était bien garni§7."), true);
+        return true;
     }
 
     /** tonneau de poudre : BOUM (pas de casse de blocs, juste les dégâts + le souffle). */
@@ -275,11 +415,35 @@ public class DriftEntity extends Entity {
             case 9 -> {   // bouée d'echelonium : jackpot… avec dents
                 out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM, 2 + rnd.nextInt(3)));
             }
+            // ── 10 · BARIL VERROUILLÉ : NETTEMENT au-dessus d'un baril normal.
+            //    L'Or et le jeton de labo sont ajoutés dans collect() (il faut le
+            //    joueur). Ici, la matière : rare, dense, garantie.
+            case V_LOCKED -> {
+                out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.ECHELONIUM, 4 + rnd.nextInt(5)));
+                out.add(new ItemStack(Items.GOLD_INGOT, 3 + rnd.nextInt(4)));
+                out.add(new ItemStack(Items.DIAMOND, 1 + rnd.nextInt(3)));
+                out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.ZIRCON_INGOT, 1 + rnd.nextInt(3)));
+                if (rnd.nextFloat() < 0.55f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.TREASURE_MAP, 1));
+                if (rnd.nextFloat() < 0.40f) out.add(new ItemStack(Items.GOLDEN_APPLE, 1 + rnd.nextInt(2)));
+                if (rnd.nextFloat() < 0.25f) out.add(new ItemStack(gg.echelon.harbor.HarborBlocks.GOLDEN_TREASURE, 1));
+                if (rnd.nextFloat() < 0.20f) out.add(new ItemStack(gg.echelon.harbor.item.HarborKeys.RUSTY_KEY, 1));
+            }
+            // ── 11/12 · LUCKYBLOCK et MIMIC DORMANT : AUCUN butin par table.
+            //    Voir MACHINE_EXCLUDED : ce sont des interactions JOUEUR (un
+            //    tirage d'issue / une bagarre), pas des ressources qu'une grue
+            //    ou un collecteur pourrait extraire.
+            case V_LUCKY, V_MIMIC -> { }
             default -> {  // caisse : planches + ferraille
                 out.add(new ItemStack(Items.OAK_PLANKS, 6 + rnd.nextInt(6)));
                 out.add(new ItemStack(Items.IRON_NUGGET, 3 + rnd.nextInt(4)));
                 if (rnd.nextFloat() < 0.25f) out.add(new ItemStack(Items.EMERALD, 1));
             }
+        }
+        // clé rouillée : ~4 % sur N'IMPORTE quel débris ordinaire — la source
+        // « butin rare » qui n'oblige pas à passer par les caisses ou le craft.
+        if (variant != V_LOCKED && variant != V_LUCKY && variant != V_MIMIC
+                && rnd.nextFloat() < 0.04f) {
+            out.add(new ItemStack(gg.echelon.harbor.item.HarborKeys.RUSTY_KEY, 1));
         }
         return out;
     }
@@ -319,6 +483,23 @@ public class DriftEntity extends Entity {
 
     private void collect(PlayerEntity pl) {
         var rnd = getWorld().random;
+
+        // ── MIMIC : on ne « ramasse » pas un mimic, on le réveille ──
+        if (variant() == V_MIMIC) { reveal(pl); return; }
+
+        // ── BARIL VERROUILLÉ : la clé, sinon rien (le baril reste en mer) ──
+        if (variant() == V_LOCKED && !tryUnlock(pl)) return;
+
+        // ── LUCKYBLOCK : pas de table de butin, un TIRAGE parmi 20 issues ──
+        if (variant() == V_LUCKY) {
+            gg.echelon.harbor.game.LuckyDrift.open(pl, (ServerWorld) getWorld(), getPos());
+            gg.echelon.harbor.game.DriftStats.onCollected(pl.getUuid());
+            gg.echelon.harbor.game.Achievements.onDriftCollected(pl, variant());
+            ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.TOTEM_OF_UNDYING,
+                    getX(), getY() + 0.5, getZ(), 24, 0.4, 0.3, 0.4, 0.15);
+            discard();
+            return;
+        }
 
         // bouteille à message : le vrai loot, c'est l'histoire
         if (variant() == 4) {
@@ -364,6 +545,18 @@ public class DriftEntity extends Entity {
             if (dup != null) give(pl, dup);
         }
         if (labDouble) pl.sendMessage(net.minecraft.text.Text.literal("§6✦ §fButin doublé !"), true);
+
+        // BARIL VERROUILLÉ : la prime qui justifie la clé — Or garanti + jeton
+        // de labo une fois sur quatre (le baril normal n'en donne jamais).
+        if (variant() == V_LOCKED) {
+            long gold = 180 + rnd.nextInt(280);
+            gg.echelon.harbor.game.Gold.add(pl.getUuid(), gold);
+            if (rnd.nextFloat() < 0.25f) give(pl, new ItemStack(gg.echelon.harbor.HarborNewItems.LAB_TOKEN, 1));
+            pl.sendMessage(net.minecraft.text.Text.literal(
+                    "§6⛃ §7+" + gold + " Or §8· §7butin de baril verrouillé"), true);
+        }
+
+        gg.echelon.harbor.game.DriftStats.onCollected(pl.getUuid());
         gg.echelon.harbor.game.FirstCatch.onCollect(pl);   // onboarding « premier butin »
         gg.echelon.harbor.game.Achievements.onDriftCollected(pl, variant());
         ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SPLASH,
@@ -373,6 +566,63 @@ public class DriftEntity extends Entity {
         getWorld().playSound(null, getBlockPos(), SoundEvents.BLOCK_WOOD_BREAK,
                 SoundCategory.PLAYERS, 0.8f, 0.85f);
         discard();
+    }
+
+    // ── ÉVITEMENT DES AUTOMATES (cf. MACHINE_EXCLUDED) ────────────────
+    /** le dé « verrouillé / doré / vivant » n'est lancé qu'une fois (persisté). */
+    private boolean rolled;
+    /** évite une double révélation (harpon + proximité au même tick). */
+    private boolean revealed;
+
+    /** rayon d'évitement : la grue scanne à 16, on se tient au large de 18. */
+    private static final int MACHINE_AVOID = 18;
+
+    /**
+     * Les variantes exclues FUIENT les automates au lieu d'attendre d'être
+     * ramassées : à chaque seconde, si une grue ou un collecteur se trouve dans
+     * {@value #MACHINE_AVOID} blocs, le débris repart au large (le scan de la
+     * grue porte à 16 : il n'est donc jamais dans sa liste de candidats).
+     *
+     * <p>C'est l'application de la convention d'exclusion {@code variant != 6 &&
+     * variant != 9} du côté du DÉBRIS, la grue étant figée : ni
+     * {@code Entity.discard()} ni {@code setRemoved()} ne sont surchargeables
+     * en 1.21 (les deux sont {@code final}), donc l'exclusion se joue AVANT le
+     * scan, pas après. Un mimic ne peut pas piéger une grue puisqu'il ne se
+     * laisse jamais approcher par une.</p>
+     */
+    private void avoidMachines() {
+        ServerWorld w = (ServerWorld) getWorld();
+        int cx = getBlockPos().getX() >> 4, cz = getBlockPos().getZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                var chunk = w.getChunkManager().getWorldChunk(cx + dx, cz + dz, false);
+                if (chunk == null) continue;
+                for (var be : chunk.getBlockEntities().values()) {
+                    if (!(be instanceof gg.echelon.harbor.block.CraneBlockEntity)
+                            && !(be instanceof gg.echelon.harbor.block.CollectorBlockEntity)) continue;
+                    if (be.getPos().getSquaredDistance(getX(), getY(), getZ())
+                            > (double) MACHINE_AVOID * MACHINE_AVOID) continue;
+                    slipAway();
+                    return;
+                }
+            }
+        }
+    }
+
+    /** repart au large, à ~28 blocs en aval du courant (mais dans la zone atteignable). */
+    private void slipAway() {
+        Vec3d dir = current(getWorld());
+        double d = 26 + getWorld().random.nextDouble() * 6;
+        double nx = getX() + dir.x * d, nz = getZ() + dir.z * d;
+        Vec3d in = clampToReach(getWorld(), nx, nz, nx, nz, 0);
+        if (in != null) { nx = in.x; nz = in.z; }
+        setPosition(nx, getY(), nz);
+        cachedSurf = Integer.MIN_VALUE;
+        harpoonPulled = false;
+        reelTicks = 0;
+        reeler = null;
+        ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.SPLASH,
+                nx, getY() + 0.3, nz, 10, 0.4, 0.2, 0.4, 0.06);
     }
 
     private static void give(PlayerEntity pl, ItemStack stack) {
@@ -438,6 +688,7 @@ public class DriftEntity extends Entity {
         Vec3d to = reeler.getPos().subtract(getPos());
         if (to.length() < 1.6) {
             if (variant() == 6) explode();   // tirer un tonneau de poudre jusqu'à soi : mauvaise idée
+            else if (variant() == V_MIMIC) reveal(reeler);   // …tirer un mimic jusqu'à soi : PIRE idée
             else collect(reeler);
             return;
         }
@@ -452,6 +703,15 @@ public class DriftEntity extends Entity {
     @Override public boolean isCollidable() { return false; }
     @Override public boolean canHit() { return true; }
 
-    @Override protected void readCustomDataFromNbt(NbtCompound nbt) { setVariant(nbt.getByte("Variant")); }
-    @Override protected void writeCustomDataToNbt(NbtCompound nbt) { nbt.putByte("Variant", (byte) variant()); }
+    @Override protected void readCustomDataFromNbt(NbtCompound nbt) {
+        setVariant(nbt.getByte("Variant"));
+        // sans ce drapeau, un rechargement de chunk relancerait le dé
+        // « verrouillé / doré / mimic » à chaque fois (cf. tick()).
+        rolled = nbt.getBoolean("Rolled");
+    }
+
+    @Override protected void writeCustomDataToNbt(NbtCompound nbt) {
+        nbt.putByte("Variant", (byte) variant());
+        nbt.putBoolean("Rolled", rolled);
+    }
 }

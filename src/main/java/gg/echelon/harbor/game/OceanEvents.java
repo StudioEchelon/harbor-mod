@@ -83,8 +83,11 @@ public final class OceanEvents {
     // ~5-8 min (cooldown 4-6,5 min + durée d'event), contre 8-15 min sur
     // l'océan partagé — ET la planification n'exige plus d'être À l'eau :
     // dans un monde-radeau, tout est mer.
-    /** événements « instantanés » du métronome raft — pas d'Active, délégués à SeaEvents. */
-    private static final int SHARK_VISIT = 4, MAELSTROM = 5;
+    /**
+     * événements « instantanés » du métronome raft — pas d'Active, délégués à
+     * {@link SeaEvents} ou à {@link RaftSiege}.
+     */
+    private static final int SHARK_VISIT = 4, MAELSTROM = 5, SIEGE = 6;
     /** grâce onboarding : 30 min douces (même pattern que le croquage requin). */
     private static final long GRACE_PLAY_TICKS = 30L * 60 * 20;
     /** au-delà de 2 h de jeu, la mer se réveille vraiment. */
@@ -262,6 +265,7 @@ public final class OceanEvents {
                     int id = raft ? pickRaft(pl, clock) : pickWeighted(clock);
                     if (id == SHARK_VISIT) SeaEvents.sharkVisit(pl);
                     else if (id == MAELSTROM) SeaEvents.raftMaelstrom(pl);
+                    else if (id == SIEGE) RaftSiege.tryStart(pl, "la mer");
                     else start(pl, id);
                 } else {
                     NEXT.put(pl.getUuid(), left);
@@ -358,15 +362,17 @@ public final class OceanEvents {
             if (r < 58) return FRENZY;          // 28 %
             if (r < 76) return SHARK_VISIT;     // 18 %
             if (r < 88) return MERCHANT;        // 12 %
-            if (r < 98) return WAVE;            // 10 %
+            if (r < 95) return WAVE;            //  7 %
+            if (r < 98) return SIEGE;           //  3 %  (assaut en vagues)
             return MAELSTROM;                   //  2 %
         }
         if (r < 26) return DEBRIS;              // vétéran : la mer se réveille
         if (r < 50) return FRENZY;              // 24 %
         if (r < 70) return SHARK_VISIT;         // 20 %
         if (r < 80) return MERCHANT;            // 10 %
-        if (r < 94) return WAVE;                // 14 %
-        return MAELSTROM;                       //  6 %
+        if (r < 90) return WAVE;                // 10 %
+        if (r < 96) return SIEGE;               //  6 %  (assaut en vagues)
+        return MAELSTROM;                       //  4 %
     }
 
     private static Active byPlayer(UUID player) {
@@ -788,9 +794,26 @@ public final class OceanEvents {
     // ══════════════════════════════════════════════════════════════════
     //  LUNE DE SANG (nuit rare des mondes-radeau)
     // ══════════════════════════════════════════════════════════════════
+    /**
+     * VERROU ANTI-COLLISION avec l'{@link RaftSiege assaut du raft} — côté lecture.
+     * L'assaut refuse de démarrer tant que ceci renvoie vrai ; réciproquement, le
+     * tirage du crépuscule et {@code /ocean sang} se refusent tant qu'un assaut
+     * tourne ({@link RaftSiege#isActive}). Les deux événements ne se recouvrent
+     * donc jamais, et leurs caps de mobs ne s'additionnent pas.
+     */
+    public static boolean bloodMoonActive(UUID player) {
+        Blood b = BLOOD.get(player);
+        return b != null && b.active;
+    }
+
     /** test admin : /ocean sang — force le lever immédiat (même de jour). */
     private static int forceBlood(ServerPlayerEntity pl) {
         if (pl == null || !inRaftWorld(pl)) return 0;
+        if (RaftSiege.isActive(pl.getUuid())) {   // VERROU : un assaut tient la mer
+            pl.sendMessage(Text.literal("§c⚔ Un assaut du raft est en cours — "
+                    + "la lune de sang attend son tour."), false);
+            return 0;
+        }
         Blood b = BLOOD.computeIfAbsent(pl.getUuid(), u -> new Blood());
         if (!b.active) startBlood(pl, b);
         return 1;
@@ -806,8 +829,12 @@ public final class OceanEvents {
         if (night != b.night) {
             b.night = night;
             if (night) {
-                // tirage AU CRÉPUSCULE uniquement : ~1 nuit sur 8, jamais en grâce
+                // tirage AU CRÉPUSCULE uniquement : ~1 nuit sur 8, jamais en grâce,
+                // et JAMAIS pendant un assaut du raft (verrou anti-collision : les
+                // deux populations de mobs ne se cumulent pas — la nuit suivante
+                // retentera sa chance).
                 if (!b.active && playTicks(pl) >= GRACE_PLAY_TICKS
+                        && !RaftSiege.isActive(pl.getUuid())
                         && w.random.nextInt(BLOOD_CHANCE) == 0) {
                     startBlood(pl, b);
                 }

@@ -1,0 +1,15 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "LLL",
+  "NBN",
+  "LGL"
+ ],
+ "key": {
+  "L": { "item": "minecraft:leather" },
+  "N": { "item": "minecraft:iron_nugget" },
+  "B": { "item": "harbor:shot_round" },
+  "G": { "item": "minecraft:gunpowder" }
+ },
+ "result": { "id": "harbor:shot_grape", "count": 3 }
+}

@@ -1,0 +1,10 @@
+{
+ "parent": "minecraft:item/handheld",
+ "textures": {
+  "layer0": "harbor:item/tracker_claw_1"
+ },
+ "overrides": [
+  { "predicate": { "custom_model_data": 2 }, "model": "harbor:item/tracker_claw_2" },
+  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/tracker_claw_3" }
+ ]
+}

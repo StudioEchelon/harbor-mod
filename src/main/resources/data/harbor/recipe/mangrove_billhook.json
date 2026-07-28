@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " EI",
+  "E I",
+  "S  "
+ ],
+ "key": {
+  "E": { "item": "harbor:echelonium" },
+  "I": { "item": "minecraft:iron_ingot" },
+  "S": { "item": "minecraft:stick" }
+ },
+ "result": { "id": "harbor:mangrove_billhook" }
+}

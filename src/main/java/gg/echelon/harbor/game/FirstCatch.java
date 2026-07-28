@@ -90,6 +90,7 @@ public final class FirstCatch {
             if (drift == null) return false;
             drift.setVariant(1);                 // baril : l'emblème du jeu, lisible de loin
                                                  // (la caisse-cube de planches a été retirée)
+            drift.lockVariant();                 // onboarding : PAS de tirage mimic/verrouillé/lucky
             drift.setGlowing(true);              // contour visible dans les vagues, même de nuit
             drift.refreshPositionAndAngles(x, top - 0.3, z, w.random.nextFloat() * 360f, 0);
             w.spawnEntity(drift);

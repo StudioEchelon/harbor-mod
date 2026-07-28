@@ -13,6 +13,8 @@ public class HarborClient implements ClientModInitializer {
 
     /** niveau de soif 0-20 sync serveur (HUD gouttes). */
     public static volatile float clientThirst = 20f;
+    /** sel dans le sang (0-20) : teinte les gouttes en vert saumâtre. */
+    public static volatile float clientSalt = 0f;
     /** jauge affichée : glisse vers clientThirst pour animer la perte. */
     private static float shownThirst = 20f;
     /** timestamp de la dernière perte (flash du HUD). */
@@ -325,6 +327,7 @@ public class HarborClient implements ClientModInitializer {
         HarborRanchClient.init();     // BER du vivier (créatures qui nagent, sans entité) — Phase 1 ranch
         HarborAgricultureClient.init();  // renderers corbeau + tracteur (modèles 3D faits main)
         HarborLighthouseClient.init(); // BER du phare défensif (tour + lanterne rotative + faisceau)
+        HarborDarkBeaconClient.init(); // BER du phare d'ombre (tour deepslate + cristal + nappe au sol)
         gg.echelon.harbor.client.HarborRaidersClient.initClient();   // rendus mouette/glouton
         // Codex du marin (équivalent NEI) : touche H
         var codexKey = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(
@@ -386,6 +389,8 @@ public class HarborClient implements ClientModInitializer {
         ClientPerf.world("drift-waypoint", gg.echelon.harbor.client.fx.WaypointFx::render);
         gg.echelon.harbor.client.fx.GraveWaypointFx.init();   // faisceau + marqueur écran des tombes
         gg.echelon.harbor.client.fx.BuildCuiFx.init();   // CUI de l'outil de build (boîte de sélection 3D)
+        gg.echelon.harbor.client.fx.MasonWandFx.init();  // aperçu de pose de la baguette du charpentier
+        gg.echelon.harbor.client.fx.CannonAimFx.init();  // poste de tir : visée libre + parabole + GUI canon
         // GUI de l'outil de build : rafraîchie sur place si ouverte, sinon ouverte (drapeau open)
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
                 gg.echelon.harbor.network.BuildUiPayload.ID, (payload, context) ->
@@ -522,6 +527,13 @@ public class HarborClient implements ClientModInitializer {
                     else ctx.client().setScreen(new AchievementScreen(payload));
                 }));
 
+        // ── bestiaire des créatures : /bestiaire mobs ou /creatures ──
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MobDexDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof MobDexScreen ms) ms.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new MobDexScreen(payload));
+                }));
+
         // boussole hub → écran de raccourcis (grille de destinations)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.HubOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
@@ -610,6 +622,13 @@ public class HarborClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoteDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new VoteScreen(payload.votes()))));
+
+        // /quetes, /daily → objectifs du jour (open=false : simple refresh)
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.QuestsDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof QuestsScreen qs) qs.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new QuestsScreen(payload));
+                }));
 
         // /kits → caisses de ravitaillement
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.KitsDataPayload.ID,
@@ -705,6 +724,7 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> {
                     if (payload.thirst() < clientThirst - 0.01f) thirstLossAt = System.currentTimeMillis();
                     clientThirst = payload.thirst();
+                    clientSalt = payload.salt();
                 });
         ClientPerf.hud("hud-thirst", (ctx, tick) -> {
             var mc = net.minecraft.client.MinecraftClient.getInstance();
@@ -720,6 +740,15 @@ public class HarborClient implements ClientModInitializer {
             // flash blanc bref sur la goutte qui vient de se vider
             float flash = Math.max(0f, 1f - (System.currentTimeMillis() - thirstLossAt) / 600f);
 
+            // SEL : les gouttes virent au vert saumâtre proportionnellement à la
+            // salinité — le joueur voit d'un coup d'œil pourquoi sa jauge fond
+            // (et le repère 🧂 en bout de rangée nomme la cause).
+            float sal = Math.max(0f, Math.min(1f, clientSalt / 20f));
+            int dropR = (int) (0x3D + (0x55 - 0x3D) * sal);
+            int dropG = (int) (0x9B + (0x8C - 0x9B) * sal);
+            int dropB = (int) (0xE8 + (0x3A - 0xE8) * sal);
+            int drop = (dropR << 16) | (dropG << 8) | dropB;
+
             for (int i = 0; i < 10; i++) {
                 float x2 = sw2 / 2f + 91 - 8 - i * 8;
                 float lvl = Math.max(0f, Math.min(1f, shownThirst / 2f - i));   // 1 goutte = 2 points
@@ -732,7 +761,7 @@ public class HarborClient implements ClientModInitializer {
                     // remplissage : cercle qui rétrécit avec le niveau (perte lisible)
                     float s = 3f + 2f * lvl;                       // 3→5 px de corps
                     float off = (5f - s) / 2f;
-                    int body = lvl >= 1f ? 0xFF3D9BE8 : 0xC03D9BE8;
+                    int body = (lvl >= 1f ? 0xFF000000 : 0xC0000000) | drop;
                     HarborShaders.rrect(ctx, x2 + 1 + off, y + 1.5f + off, s, s, s / 2f, body, 0.6f, 0f);
                     if (lvl >= 1f) {   // pointe de la goutte, seulement pleine
                         HarborShaders.rrect(ctx, x2 + 2.5f, y - 0.5f, 2f, 3f, 1f, body);
@@ -747,6 +776,17 @@ public class HarborClient implements ClientModInitializer {
                     HarborShaders.outline(ctx, x2 + 0.5f, y - 1f, 6f, 8f, 3f, 1f, a);
                 }
             }
+
+            // repère SEL : petite pastille + jauge à gauche des gouttes, visible
+            // uniquement quand il y a du sel (aucun bruit visuel sinon)
+            if (clientSalt > 0.05f) {
+                // (pas de glyphe emoji ici : la police Harbor n'est pas garantie
+                //  de le porter — un carré de remplacement serait pire que rien)
+                float sx = sw2 / 2f + 91 - 8 - 10 * 8 - 9;
+                HarborShaders.rrect(ctx, sx, y + 0.5f, 6f, 6f, 3f, 0xFF22331A);
+                HarborShaders.rrect(ctx, sx + 1f, y + 5.5f - 4f * sal, 4f, 4f * sal, 1.5f, 0xFF7FA24A);
+                HarborShaders.outline(ctx, sx, y + 0.5f, 6f, 6f, 3f, 1f, 0xFF9ABF5C);
+            }
         });
 
         // faux joueur (bot) : rendu modèle joueur + skin Mojang
@@ -755,6 +795,7 @@ public class HarborClient implements ClientModInitializer {
                 gg.echelon.harbor.client.render.BotRenderer::new);
 
         gg.echelon.harbor.client.HarborArsenalClient.init();   // rendu de la bombe de calamar
+        gg.echelon.harbor.client.HarborArrowsClient.init();     // rendu des 15 flèches Harbor
 
         // boulet de canon : rendu item enflammé
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
@@ -1300,6 +1341,11 @@ public class HarborClient implements ClientModInitializer {
                     }
                 });
 
+        // mimic : le baril à dents (même modèle texturé que le débris + la gueule)
+        net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
+                gg.echelon.harbor.Harbor.MIMIC,
+                gg.echelon.harbor.client.render.MimicRenderer::new);
+
         // débris flottants : blocs vanilla qui tanguent sur l'eau
         net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry.register(
                 gg.echelon.harbor.Harbor.DRIFT,
@@ -1315,7 +1361,7 @@ public class HarborClient implements ClientModInitializer {
                         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(e.getId() * 47 % 360));
                         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotationDegrees((float) Math.sin(t * 1.2) * 5f));
                         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float) Math.sin(t * 1.5 + 1) * 5f));
-                        if (e.variant() >= 4) {   // nouvelles variantes : quads low-poly colorés
+                        if (gg.echelon.harbor.client.render.DriftVariantRender.handles(e.variant())) {
                             gg.echelon.harbor.client.render.DriftVariantRender.render(
                                     e.variant(), matrices, consumers, light);
                             matrices.pop();

@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "GGG",
+  "GBG",
+  "GTG"
+ ],
+ "key": {
+  "G": { "item": "minecraft:gunpowder" },
+  "B": { "item": "harbor:shot_round" },
+  "T": { "item": "minecraft:gold_ingot" }
+ },
+ "result": { "id": "harbor:shot_shell" }
+}

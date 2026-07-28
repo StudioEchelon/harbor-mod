@@ -42,7 +42,8 @@
     "GunCrosshairMixin",
     "GunCameraMixin",
     "MeleeCameraMixin",
-    "MouseClickMixin"
+    "MouseClickMixin",
+    "WandWheelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

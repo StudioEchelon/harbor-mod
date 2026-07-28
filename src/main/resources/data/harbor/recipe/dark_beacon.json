@@ -1,0 +1,12 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": ["ACA", "IEI", "DDD"],
+ "key": {
+  "A": {"item": "minecraft:amethyst_shard"},
+  "C": {"item": "minecraft:crying_obsidian"},
+  "I": {"item": "minecraft:iron_ingot"},
+  "E": {"item": "harbor:echelonium"},
+  "D": {"item": "minecraft:polished_deepslate"}
+ },
+ "result": {"id": "harbor:dark_beacon"}
+}

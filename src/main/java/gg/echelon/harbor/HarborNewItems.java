@@ -1,5 +1,7 @@
 package gg.echelon.harbor;
 
+import gg.echelon.harbor.block.DarkBeaconBlock;
+import gg.echelon.harbor.block.DarkBeaconBlockEntity;
 import gg.echelon.harbor.block.HatcheryBlock;
 import gg.echelon.harbor.block.HatcheryBlockEntity;
 import gg.echelon.harbor.block.LighthouseBlock;
@@ -44,6 +46,13 @@ public final class HarborNewItems {
     public static Block LIGHTHOUSE;
     public static Item LIGHTHOUSE_ITEM;
     public static BlockEntityType<LighthouseBlockEntity> LIGHTHOUSE_BE;
+    /** le phare d'ombre : nappe de zone qui draine et fige les hordes. */
+    public static Block DARK_BEACON;
+    public static Item DARK_BEACON_ITEM;
+    public static BlockEntityType<DarkBeaconBlockEntity> DARK_BEACON_BE;
+    /** circuit de soif : ce qu'on puise à la mer, et ce qui sort du purificateur. */
+    public static Item SALT_WATER_BOTTLE;
+    public static Item FRESH_WATER_BOTTLE;
 
     private HarborNewItems() {}
 
@@ -94,6 +103,31 @@ public final class HarborNewItems {
                 Identifier.of(Harbor.MOD_ID, "lighthouse"),
                 FabricBlockEntityTypeBuilder.create(LighthouseBlockEntity::new, LIGHTHOUSE).build());
 
+        // ── PHARE D'OMBRE — le pendant du phare défensif : même charpente
+        //    (bloc MODEL + tour au BER), mécanique OPPOSÉE (zone/contrôle au
+        //    lieu de cible unique/brûlure). Luminance 3 : il assombrit. ──
+        DARK_BEACON = Registry.register(Registries.BLOCK,
+                Identifier.of(Harbor.MOD_ID, "dark_beacon"),
+                new DarkBeaconBlock(AbstractBlock.Settings.create()
+                        .strength(3.0f).sounds(BlockSoundGroup.DEEPSLATE)
+                        .luminance(s -> 3).nonOpaque()));
+        DARK_BEACON_ITEM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "dark_beacon"),
+                new BlockItem(DARK_BEACON, new Item.Settings().rarity(Rarity.RARE)));
+        DARK_BEACON_BE = Registry.register(Registries.BLOCK_ENTITY_TYPE,
+                Identifier.of(Harbor.MOD_ID, "dark_beacon"),
+                FabricBlockEntityTypeBuilder.create(DarkBeaconBlockEntity::new, DARK_BEACON).build());
+
+        // ── SOIF : les deux fioles qui rendent le circuit visible ──
+        SALT_WATER_BOTTLE = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "salt_water_bottle"),
+                new gg.echelon.harbor.item.WaterFlaskItem(
+                        new Item.Settings().maxCount(16), true, 0f));
+        FRESH_WATER_BOTTLE = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "fresh_water_bottle"),
+                new gg.echelon.harbor.item.WaterFlaskItem(
+                        new Item.Settings().maxCount(16), false, 6f));
+
         // onglet créatif Harbor existant (pattern HarborWeapons : pas de retouche
         // du builder de HarborBlocks, fichier sous pression)
         ItemGroupEvents.modifyEntriesEvent(RegistryKey.of(RegistryKeys.ITEM_GROUP,
@@ -102,6 +136,9 @@ public final class HarborNewItems {
             entries.add(LAB_TOKEN);
             entries.add(HATCHERY_ITEM);
             entries.add(LIGHTHOUSE_ITEM);
+            entries.add(DARK_BEACON_ITEM);
+            entries.add(SALT_WATER_BOTTLE);
+            entries.add(FRESH_WATER_BOTTLE);
         });
     }
 }

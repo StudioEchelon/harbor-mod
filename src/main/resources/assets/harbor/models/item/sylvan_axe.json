@@ -1,0 +1,10 @@
+{
+ "parent": "minecraft:item/handheld",
+ "textures": {
+  "layer0": "harbor:item/sylvan_axe_1"
+ },
+ "overrides": [
+  { "predicate": { "custom_model_data": 2 }, "model": "harbor:item/sylvan_axe_2" },
+  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/sylvan_axe_3" }
+ ]
+}

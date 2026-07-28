@@ -1,0 +1,15 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "EEC",
+  "EST",
+  " S "
+ ],
+ "key": {
+  "E": { "item": "harbor:echelonium" },
+  "C": { "item": "minecraft:chain" },
+  "S": { "item": "minecraft:stick" },
+  "T": { "item": "minecraft:string" }
+ },
+ "result": { "id": "harbor:boarding_axe" }
+}

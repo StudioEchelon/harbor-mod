@@ -210,6 +210,14 @@ public class Harbor implements ModInitializer {
                             net.minecraft.entity.SpawnGroup.MISC).dimensions(0.6f, 1.8f)
                             .maxTrackingRange(48).build());
 
+    /** MIMIC : le baril à dents. Naît d'un DriftEntity de variante 12 qui se révèle. */
+    public static final net.minecraft.entity.EntityType<gg.echelon.harbor.entity.MimicEntity> MIMIC =
+            net.minecraft.registry.Registry.register(net.minecraft.registry.Registries.ENTITY_TYPE,
+                    net.minecraft.util.Identifier.of("harbor", "mimic"),
+                    net.minecraft.entity.EntityType.Builder.create(gg.echelon.harbor.entity.MimicEntity::new,
+                            net.minecraft.entity.SpawnGroup.MONSTER).dimensions(0.95f, 1.0f)
+                            .maxTrackingRange(10).build());
+
     @Override
     public void onInitialize() {
         HarborSounds.init();
@@ -226,6 +234,7 @@ public class Harbor implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.OceanEventPayload.ID,
                 gg.echelon.harbor.network.OceanEventPayload.CODEC);
         gg.echelon.harbor.game.OceanEvents.init();
+        gg.echelon.harbor.game.RaftSiege.init();         // assaut en vagues + cloche d'alarme
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.LightningPayload.ID,
                 gg.echelon.harbor.network.LightningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WeatherPayload.ID,
@@ -293,6 +302,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Zircon.init();
         gg.echelon.harbor.game.Offshore.init();
         gg.echelon.harbor.game.Thirst.init();
+        gg.echelon.harbor.game.SeaWater.init();   // bouteille en verre + mer = eau salée
         gg.echelon.harbor.game.VoiceRooms.init();
         gg.echelon.harbor.game.EmeraldEnchants.init();   // enchantements Émeraude (effets serveur)
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.EcheloniumDataPayload.ID,
@@ -319,6 +329,8 @@ public class Harbor implements ModInitializer {
         HarborExNihilo.init();      // tamis/marteaux/creusets/compost (Ex Nihilo marin)
         HarborRaftItems.init();     // les emblématiques de Raft (grill, hamac, sac…)
         gg.echelon.harbor.game.BuildTool.init();   // outil de build staff (WorldEdit natif async)
+        gg.echelon.harbor.game.MasonWand.init();   // baguette du charpentier (pose en masse + aperçu)
+        gg.echelon.harbor.game.Cannons.init();     // artillerie : visée libre, 5 munitions, soute
         HarborFoods.init();         // la table du marin (poissons, soupes, festins)
         HarborRanch.init();         // PHASE 1 « ranch qui paie » : plorts/bocal/aquarium/vivier — APRÈS les foods, AVANT le marché
         gg.echelon.harbor.game.Diet.init();   // régime du marin (vitamines/scorbut + variété) — après les foods
@@ -337,15 +349,21 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ZirconAura.init();       // aura d'armure zircon selon le thème porté
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
+        gg.echelon.harbor.item.HarborKeys.init();       // clé rouillée (ouvre les barils verrouillés) — AVANT Crates
+        gg.echelon.harbor.game.DriftStats.init();       // compteur de débris ramassés (scoreboard)
         gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets
         gg.echelon.harbor.game.HarborBows.init();       // arc en ossements / de marée / du guetteur
         gg.echelon.harbor.game.HarborPistols.init();    // 4 pistolets à munition spéciale + bombe de calamar
+        gg.echelon.harbor.game.HarborArrows.init();     // 15 munitions custom (arc vanilla + arcs Harbor)
+        gg.echelon.harbor.game.JobRelics.init();        // 5 reliques de métier évolutives (3 stades)
         HarborAlembic.init();                            // potions Harbor + alambic en sphène
         HarborUndead.init();                             // morts-vivants marins + 3 mini-boss + lanterne
         HarborAquaFarms.init();                         // verger flottant + bac à canne + parc à algues
         HarborAgriculture.init();                       // arrosoir + totem de croissance + corbeaux/épouvantail + tracteur
         HarborCrane.init();                             // grue de récupération (débris passifs)
         HarborAutomation.init();                        // foreuse + concasseur + scie automatique
+        gg.echelon.harbor.game.MobBestiary.init();      // bestiaire des créatures (« Pokédex » des mobs)
+        gg.echelon.harbor.game.CombatTower.init();      // tour de combat à étages infinis (+ 2 dalles)
 
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
         HarborOreEffects.init();    // bonus de set des armures gemmes
@@ -360,6 +378,8 @@ public class Harbor implements ModInitializer {
         HarborAccessories.init();   // ACCESSOIRES (Baubles/Curios) : 5 emplacements + 17 items (/accessoires)
         gg.echelon.harbor.game.Market.init();   // après les items (catalogue)
         gg.echelon.harbor.game.Crates.init();   // crates à clé (roulette)
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                MIMIC, gg.echelon.harbor.entity.MimicEntity.createMimicAttributes());
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
                 CAPTAIN, gg.echelon.harbor.entity.CaptainEntity.createCaptainAttributes());
         net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
@@ -451,12 +471,16 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.GoldCommands.init();   // /or (solde) + /or give|take|set (admin)
         gg.echelon.harbor.game.Jobs.init();           // MÉTIERS : 5 métiers, 50 niveaux, paliers d'Or/clés (/metiers) — après Gold
         gg.echelon.harbor.game.JobTools.init();       // OUTILS DE MÉTIER : 1 item signature par profession (niv. 15) — après Jobs
+        gg.echelon.harbor.game.LumberTools.init();    // OUTILS DE BÛCHERON : 5 outils de coupe à mécanique propre — après JobTools
         HarborFisher.init();                          // PÊCHE AVANCÉE : appâts, foëne, nasse, canne des abysses, trophées — après JobTools
         gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
         gg.echelon.harbor.game.BattlePass.init();     // /battlepass (3 rangées, paliers, achats CoinZ)
         gg.echelon.harbor.game.Voyages.init();        // PHASE 2 : registre des voyages/contrats (/voyages, /carte) — après CoinZ/BattlePass/Wrecks
+        gg.echelon.harbor.game.Quests.init();         // QUÊTES DU JOUR (/quetes, /daily) — après Gold/Jobs/BattlePass/Crates/DungeonStats
+        gg.echelon.harbor.game.Firestreak.init();     // série de connexions quotidiennes (/serie) — après Quests (partage la journée)
+        gg.echelon.harbor.game.Voteparty.init();      // compteur global de votes + voteparty (/voteparty, /vote add) — après Crates
         // ── PHASE 4 : MER PARTAGÉE & WORLD EVENTS (opt-in) ──
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WorldEventPayload.ID,
                 gg.echelon.harbor.network.WorldEventPayload.CODEC);

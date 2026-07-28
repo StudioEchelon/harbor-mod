@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " EI",
+  "IZI",
+  "II "
+ ],
+ "key": {
+  "I": { "item": "minecraft:iron_ingot" },
+  "E": { "item": "harbor:echelonium" },
+  "Z": { "item": "minecraft:gold_ingot" }
+ },
+ "result": { "id": "harbor:rusty_key", "count": 1 }
+}

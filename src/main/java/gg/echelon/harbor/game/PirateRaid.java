@@ -213,7 +213,7 @@ public final class PirateRaid {
                             if (pl == null) return 0;
                             Raid r = byPlayer(pl.getUuid());
                             if (r == null) {
-                                pl.sendMessage(Text.literal("§7Aucun raid pirate en cours."), false);
+                                Notify.action(pl, Text.literal("§7Aucun raid pirate en cours."));
                                 return 0;
                             }
                             finish(r, pl, false, "§7⚓ Raid interrompu — le navire s'évapore.");
@@ -286,11 +286,11 @@ public final class PirateRaid {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§8☠ §fVOILE À L'HORIZON §8☠")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§7Un navire pirate sort de la brume…")));
-        pl.sendMessage(Text.literal("§8☠ §cRAID PIRATE §f— §7un navire mouille à "
+        Notify.info(pl, Text.literal("§8☠ §cRAID PIRATE §f— §7un navire mouille à "
                 + (int) Math.sqrt(pl.squaredDistanceTo(ship.deckCenter().getX() + 0.5,
                         pl.getY(), ship.deckCenter().getZ() + 0.5))
                 + " blocs. §f" + ASSAILANTS + " §7hommes vont descendre, et leur capitaine avec. "
-                + "§8(" + origin + " · " + ship.blockCount() + " blocs posés)"), false);
+                + "§8(" + origin + " · " + ship.blockCount() + " blocs posés)"));
         w.playSound(null, pl.getBlockPos(), SoundEvents.EVENT_RAID_HORN.value(),
                 SoundCategory.AMBIENT, 1.6f, 0.55f);
         w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_BELL_RESONATE,
@@ -496,7 +496,7 @@ public final class PirateRaid {
             case 3 -> "§7Le second canon crache — bouge !";
             default -> "§5Une sorcière des récifs quitte la dunette.";
         };
-        pl.sendMessage(Text.literal("§8☠ §cGroupe " + n + "/" + GROUPS + " §7— " + flavor), false);
+        Notify.info(pl, Text.literal("§8☠ §cGroupe " + n + "/" + GROUPS + " §7— " + flavor));
         r.world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_RAVAGER_ROAR,
                 SoundCategory.AMBIENT, 0.8f, 0.55f + n * 0.08f);
         r.world.playSound(null, r.ship.deckCenter(), SoundEvents.BLOCK_CHAIN_PLACE,
@@ -582,8 +582,8 @@ public final class PirateRaid {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4☠ LE CAPITAINE ☠")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§7Il descend de la dunette. Abats-le.")));
-        pl.sendMessage(Text.literal("§4☠ §cLe capitaine du navire met pied à terre §7— "
-                + "abats-le pour mettre fin au raid."), false);
+        Notify.info(pl, Text.literal("§4☠ §cLe capitaine du navire met pied à terre §7— "
+                + "abats-le pour mettre fin au raid."));
         w.playSound(null, r.ship.captainPost(), SoundEvents.ENTITY_WITHER_SPAWN,
                 SoundCategory.HOSTILE, 1.4f, 0.7f);
         w.spawnParticles(ParticleTypes.SOUL, r.ship.captainPost().getX() + 0.5,
@@ -630,19 +630,19 @@ public final class PirateRaid {
                     SoundCategory.PLAYERS, 0.9f, 1.1f);
             w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.AMBIENT, 1f, 0.8f);
-            pl.sendMessage(Text.literal("§6☠ RAID REPOUSSÉ §f— §7le navire sombre. §6+" + gold
+            Notify.info(pl, Text.literal("§6☠ RAID REPOUSSÉ §f— §7le navire sombre. §6+" + gold
                     + " " + Gold.SYMBOL + " §7· §b+" + bpXp + " XP de pass §7· §a+"
-                    + VANILLA_XP_WIN + " XP§7."), false);
+                    + VANILLA_XP_WIN + " XP§7."));
         } else {
-            if (failMsg != null) pl.sendMessage(Text.literal(failMsg), false);
+            if (failMsg != null) Notify.info(pl, Text.literal(failMsg));
             w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                     SoundCategory.AMBIENT, 0.9f, 0.6f);
             if (r.killed > 0) {
-                pl.sendMessage(Text.literal("§7Tu as tout de même abattu §f" + r.killed + "/"
+                Notify.info(pl, Text.literal("§7Tu as tout de même abattu §f" + r.killed + "/"
                         + ASSAILANTS + " §7pirates §7· §6+" + gold + " " + Gold.SYMBOL
-                        + " §7· §b+" + bpXp + " XP de pass§7."), false);
+                        + " §7· §b+" + bpXp + " XP de pass§7."));
             } else {
-                pl.sendMessage(Text.literal("§8Pas un seul pirate abattu — aucune prime."), false);
+                Notify.info(pl, Text.literal("§8Pas un seul pirate abattu — aucune prime."));
             }
         }
         dropLoot(w, pl, r.killed, success);
@@ -665,7 +665,7 @@ public final class PirateRaid {
             loot.add(new ItemStack(Items.NAUTILUS_SHELL, 2));
             if (BLACK_FLAG != null && w.random.nextFloat() < 0.45f) {
                 loot.add(new ItemStack(BLACK_FLAG, 1));
-                pl.sendMessage(Text.literal("§8☠ §7Le §fpavillon noir§7 du navire a été repêché."), false);
+                Notify.info(pl, Text.literal("§8☠ §7Le §fpavillon noir§7 du navire a été repêché."));
             }
         }
         for (ItemStack st : loot) {

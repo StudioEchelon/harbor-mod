@@ -244,7 +244,7 @@ public final class Clans {
         CLANS.put(name.toLowerCase(), c);
         BY_PLAYER.put(pl.getUuid(), name.toLowerCase());
         save();
-        pl.sendMessage(Text.literal("§b⚔ Clan §f[" + c.tag() + "] " + c.name + "§b fondé !"), false);
+        Notify.action(pl, Text.literal("§b⚔ Clan §f[" + c.tag() + "] " + c.name + "§b fondé !"));
         return null;
     }
 
@@ -266,7 +266,7 @@ public final class Clans {
                 System.currentTimeMillis() + INVITE_TTL_MS));
         target.sendMessage(Text.literal("§b⚔ [" + c.tag() + "] " + c.name
                 + "§f t'invite à bord ! §a/clan§f pour répondre."), false);
-        pl.sendMessage(Text.literal("§7Invitation envoyée à " + target.getGameProfile().getName() + "."), false);
+        Notify.action(pl, Text.literal("§7Invitation envoyée à " + target.getGameProfile().getName() + "."));
         return null;
     }
 
@@ -292,7 +292,7 @@ public final class Clans {
         Invite inv = findInvite(pl.getUuid(), clanName);
         if (inv == null) return "Aucune invitation en attente.";
         INVITES.remove(inv);
-        pl.sendMessage(Text.literal("§7Invitation déclinée."), false);
+        Notify.action(pl, Text.literal("§7Invitation déclinée."));
         return null;
     }
 
@@ -332,7 +332,7 @@ public final class Clans {
         remove(c, pl.getUuid());
         if (c.members.isEmpty()) {
             CLANS.remove(c.name.toLowerCase());
-            pl.sendMessage(Text.literal("§7Le clan " + c.name + " est dissous."), false);
+            Notify.action(pl, Text.literal("§7Le clan " + c.name + " est dissous."));
         } else {
             if (wasLeader) {
                 c.leader = c.members.iterator().next();
@@ -341,7 +341,7 @@ public final class Clans {
             broadcastToClan(c, Text.literal("§7" + who + " a quitté l'équipage."));
         }
         save();
-        pl.sendMessage(Text.literal("§7Tu as quitté le clan."), false);
+        Notify.action(pl, Text.literal("§7Tu as quitté le clan."));
         return null;
     }
 

@@ -111,8 +111,8 @@ public final class Prestige {
     public static void beginRitual(ServerPlayerEntity pl) {
         if (pl == null) return;
         if (!eligible(pl)) {
-            pl.sendMessage(Text.translatable("harbor.prestige.not_ready",
-                    Research.totalUnlocked(pl.getUuid()), NEED_NODES, NEED_REP).setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.prestige.not_ready",
+                    Research.totalUnlocked(pl.getUuid()), NEED_NODES, NEED_REP).setStyle(Chat.style(0xE0645A)));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(), SoundCategory.PLAYERS, 0.7f, 0.7f);
             return;
@@ -161,7 +161,7 @@ public final class Prestige {
 
     private static void expire(ServerPlayerEntity pl) {
         PENDING.remove(pl.getUuid());
-        pl.sendMessage(Text.translatable("harbor.prestige.expired").setStyle(Chat.style(0x9AB0C8)), false);
+        Notify.info(pl, Text.translatable("harbor.prestige.expired").setStyle(Chat.style(0x9AB0C8)));
     }
 
     /** LE RESET : progression seulement (recherche/coque/réputation/voyages).
@@ -184,7 +184,7 @@ public final class Prestige {
         // cérémonie serveur
         server.getPlayerManager().broadcast(Text.translatable("harbor.prestige.broadcast",
                 pl.getGameProfile().getName(), newStars).setStyle(Chat.style(0xFFD060)), false);
-        pl.sendMessage(Text.translatable("harbor.prestige.done", newStars).setStyle(Chat.style(0x5AE68C)), false);
+        Notify.both(pl, Text.translatable("harbor.prestige.done", newStars).setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1f, 0.8f);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),

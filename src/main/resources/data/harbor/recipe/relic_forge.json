@@ -1,0 +1,11 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "pattern": ["EAE", "DDD", "DDD"],
+ "key": {
+  "E": {"item": "harbor:echelonium"},
+  "A": {"item": "minecraft:anvil"},
+  "D": {"item": "minecraft:deepslate_tiles"}
+ },
+ "result": {"id": "harbor:relic_forge", "count": 1}
+}

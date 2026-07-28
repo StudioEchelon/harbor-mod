@@ -31,14 +31,14 @@ public class SonarBlock extends Block {
 
         BlockPos wreck = gg.echelon.harbor.game.Wrecks.nearest(sw, pos, 300);
         if (wreck == null) {
-            player.sendMessage(Text.literal("§7📡 …silence. Aucune épave à moins de 300 m."), false);
+            gg.echelon.harbor.game.Notify.action(player, Text.literal("§7📡 …silence. Aucune épave à moins de 300 m."));
             return ActionResult.SUCCESS;
         }
         double dx = wreck.getX() - pos.getX(), dz = wreck.getZ() - pos.getZ();
         double dist = Math.hypot(dx, dz);
         String dir = direction(dx, dz);
-        player.sendMessage(Text.literal("§b📡 ÉCHO ! §fÉpave engloutie : §e" + dir
-                + " §f(" + (int) dist + " m) §7— casque de plongée conseillé."), false);
+        gg.echelon.harbor.game.Notify.info(player, Text.literal("§b📡 ÉCHO ! §fÉpave engloutie : §e" + dir
+                + " §f(" + (int) dist + " m) §7— casque de plongée conseillé."));
         sw.playSound(null, pos, SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), SoundCategory.BLOCKS, 1f, 1.4f);
         return ActionResult.SUCCESS;
     }

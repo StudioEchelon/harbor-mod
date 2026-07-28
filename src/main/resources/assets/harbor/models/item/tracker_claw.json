@@ -5,6 +5,8 @@
  },
  "overrides": [
   { "predicate": { "custom_model_data": 2 }, "model": "harbor:item/tracker_claw_2" },
-  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/tracker_claw_3" }
+  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/tracker_claw_3" },
+  { "predicate": { "custom_model_data": 4 }, "model": "harbor:item/tracker_claw_4" },
+  { "predicate": { "custom_model_data": 5 }, "model": "harbor:item/tracker_claw_5" }
  ]
 }

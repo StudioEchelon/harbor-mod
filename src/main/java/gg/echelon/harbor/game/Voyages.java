@@ -299,8 +299,8 @@ public final class Voyages {
         if (!Gold.trySpend(pl.getUuid(), offer.permitCost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
         e.active.add(offer.copyForAccept(nextId++));
         dirty = true;
-        pl.sendMessage(Text.translatable("harbor.voyage.msg.accepted",
-                Text.translatable(SeaRegions.nameKey(offer.region))).setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, Text.translatable("harbor.voyage.msg.accepted",
+                Text.translatable(SeaRegions.nameKey(offer.region))).setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 gg.echelon.harbor.HarborSounds.UI_REWARD, SoundCategory.PLAYERS, 0.7f, 1.1f);
     }
@@ -331,17 +331,17 @@ public final class Voyages {
         }
         if (next < 0) { deny(pl, "harbor.voyage.msg.all_unlocked"); return; }
         if (e.completed[prev] < UNLOCK_CONTRACTS) {
-            pl.sendMessage(Text.translatable("harbor.voyage.msg.need_contracts",
+            Notify.action(pl, Text.translatable("harbor.voyage.msg.need_contracts",
                     UNLOCK_CONTRACTS - e.completed[prev],
-                    Text.translatable(SeaRegions.nameKey(prev))).setStyle(Chat.style(0xF2B33D)), true);
+                    Text.translatable(SeaRegions.nameKey(prev))).setStyle(Chat.style(0xF2B33D)));
             return;
         }
         int cost = 200 + chainRank(next) * 150;
         if (!Gold.trySpend(pl.getUuid(), cost)) { deny(pl, "harbor.voyage.msg.no_coinz"); return; }
         e.unlocked |= 1 << next;
         dirty = true;
-        pl.sendMessage(Text.translatable("harbor.voyage.msg.unlocked",
-                Text.translatable(SeaRegions.nameKey(next))).setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, Text.translatable("harbor.voyage.msg.unlocked",
+                Text.translatable(SeaRegions.nameKey(next))).setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.8f, 1.3f);
     }
@@ -448,9 +448,9 @@ public final class Voyages {
         dirty = true;
         if (c.progress >= c.target) complete(pl, c);
         else {
-            pl.sendMessage(Text.translatable("harbor.voyage.msg.progress",
+            Notify.info(pl, Text.translatable("harbor.voyage.msg.progress",
                     Text.translatable("harbor.voyage.type." + c.type.name().toLowerCase()),
-                    c.progress, c.target).setStyle(Chat.style(0x8FD8FF)), true);
+                    c.progress, c.target).setStyle(Chat.style(0x8FD8FF)));
         }
     }
 

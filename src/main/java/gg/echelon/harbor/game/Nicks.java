@@ -68,20 +68,20 @@ public final class Nicks {
     private static int set(ServerPlayerEntity pl, String raw) {
         if (pl == null) return 0;
         if (!allowed(pl)) {
-            pl.sendMessage(Text.literal("§cLes surnoms sont réservés au rang Second et au-dessus."), false);
+            Notify.action(pl, Text.literal("§cLes surnoms sont réservés au rang Second et au-dessus."));
             return 0;
         }
         String nick = raw.replace('&', '§');
         // borne de longueur (hors codes couleur) pour éviter les débordements de chat
         if (nick.replaceAll("§.", "").length() > 20) {
-            pl.sendMessage(Text.literal("§cSurnom trop long (20 caractères max)."), false);
+            Notify.action(pl, Text.literal("§cSurnom trop long (20 caractères max)."));
             return 0;
         }
         NICKS.put(pl.getUuid(), nick);
         save();
-        pl.sendMessage(Text.literal("🏷 ").setStyle(Chat.style(0xC88AFF))
+        Notify.action(pl, Text.literal("🏷 ").setStyle(Chat.style(0xC88AFF))
                 .append(Text.literal("Surnom posé : ").setStyle(Chat.style(0xE8F5EC)))
-                .append(Text.literal(nick)), false);
+                .append(Text.literal(nick)));
         Notices.toast(pl, "🏷", "toast.harbor.nick.set", nick.replaceAll("§.", ""), Notices.LILAC);
         return 1;
     }
@@ -90,8 +90,8 @@ public final class Nicks {
         if (pl == null) return 0;
         NICKS.remove(pl.getUuid());
         save();
-        pl.sendMessage(Text.literal("🏷 ").setStyle(Chat.style(0xFFD060))
-                .append(Text.literal("Surnom retiré — retour au vrai pseudo.").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(pl, Text.literal("🏷 ").setStyle(Chat.style(0xFFD060))
+                .append(Text.literal("Surnom retiré — retour au vrai pseudo.").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "🏷", "toast.harbor.nick.reset", Notices.GOLD);
         return 1;
     }
@@ -102,13 +102,13 @@ public final class Nicks {
         for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
             String disp = display(p).replaceAll("§.", "").toLowerCase();
             if (disp.equals(plain)) {
-                asker.sendMessage(Text.literal("🔎 ").setStyle(Chat.style(0x54C8E6))
+                Notify.action(asker, Text.literal("🔎 ").setStyle(Chat.style(0x54C8E6))
                         .append(Text.literal(nick + " = " + p.getGameProfile().getName())
-                                .setStyle(Chat.style(0xE8F5EC))), false);
+                                .setStyle(Chat.style(0xE8F5EC))));
                 return 1;
             }
         }
-        asker.sendMessage(Text.literal("§7Aucun joueur en ligne sous ce surnom."), false);
+        Notify.action(asker, Text.literal("§7Aucun joueur en ligne sous ce surnom."));
         return 0;
     }
 

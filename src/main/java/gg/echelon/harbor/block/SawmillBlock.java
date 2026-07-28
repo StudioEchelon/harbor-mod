@@ -163,10 +163,10 @@ public class SawmillBlock extends BlockWithEntity {
                          net.minecraft.entity.LivingEntity placer, ItemStack stack) {
         super.onPlaced(world, pos, state, placer, stack);
         if (world.isClient || !(placer instanceof PlayerEntity player)) return;
-        player.sendMessage(Text.literal("§b🪚 §fScie posée §7— elle abat l'arbre §fdevant sa face§7 "
+        gg.echelon.harbor.game.Notify.info(player, Text.literal("§b🪚 §fScie posée §7— elle abat l'arbre §fdevant sa face§7 "
                 + "(" + SawmillBlockEntity.REACH + " blocs). Elle tourne §een veilleuse§7 ; "
                 + "planches / bûches / charbon = §bplein régime§7. "
-                + "§8(un plant dans le slot 0 = replantation · sneak main vide = état)"), false);
+                + "§8(un plant dans le slot 0 = replantation · sneak main vide = état)"));
     }
 
     @Override

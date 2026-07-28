@@ -74,7 +74,7 @@ public class DungeonMapItem extends Item {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§b⚔ DONJON ⚔")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§f" + dt.name() + "  §6" + "✦".repeat(Math.max(1, difficulty)))));
-        pl.sendMessage(Text.literal("§6☠ " + dt.name() + " §7— " + dt.slogan()), false);
+        gg.echelon.harbor.game.Notify.info(pl, Text.literal("§6☠ " + dt.name() + " §7— " + dt.slogan()));
 
         stack.decrement(1);   // ticket consommé — la run est bel et bien lancée
         return TypedActionResult.success(stack);

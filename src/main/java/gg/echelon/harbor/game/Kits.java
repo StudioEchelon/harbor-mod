@@ -240,12 +240,12 @@ public final class Kits {
         if (pl == null) return 0;
         name = name.toLowerCase();
         if (DEFS.containsKey(name)) {
-            pl.sendMessage(Text.translatable("message.harbor.kit_exists", name), false);
+            Notify.action(pl, Text.translatable("message.harbor.kit_exists", name));
             openEditor(pl, name);
             return 1;
         }
         if (DEFS.size() >= MAX_KITS) {
-            pl.sendMessage(Text.translatable("message.harbor.kit_limit", MAX_KITS), false);
+            Notify.action(pl, Text.translatable("message.harbor.kit_limit", MAX_KITS));
             return 0;
         }
         DEFS.put(name, new KitDef(name, "", 3600, ""));
@@ -257,7 +257,7 @@ public final class Kits {
     private static int cmdEdit(ServerPlayerEntity pl, String name) {
         if (pl == null) return 0;
         if (!DEFS.containsKey(name.toLowerCase())) {
-            pl.sendMessage(Text.translatable("message.harbor.kit_unknown", name), false);
+            Notify.action(pl, Text.translatable("message.harbor.kit_unknown", name));
             return 0;
         }
         openEditor(pl, name.toLowerCase());
@@ -267,28 +267,28 @@ public final class Kits {
     private static int cmdDelete(ServerPlayerEntity pl, String name) {
         if (pl == null) return 0;
         if (deleteKit(name)) {
-            pl.sendMessage(Text.translatable("message.harbor.kit_deleted", name.toLowerCase()), false);
+            Notify.action(pl, Text.translatable("message.harbor.kit_deleted", name.toLowerCase()));
             return 1;
         }
-        pl.sendMessage(Text.translatable("message.harbor.kit_unknown", name), false);
+        Notify.action(pl, Text.translatable("message.harbor.kit_unknown", name));
         return 0;
     }
 
     private static int cmdSetCooldown(ServerPlayerEntity pl, String name, int sec) {
         KitDef d = DEFS.get(name.toLowerCase());
-        if (d == null) { pl.sendMessage(Text.translatable("message.harbor.kit_unknown", name), false); return 0; }
+        if (d == null) { Notify.action(pl, Text.translatable("message.harbor.kit_unknown", name)); return 0; }
         d.cooldownSec = sec;
         saveDefs();
-        pl.sendMessage(Text.translatable("message.harbor.kit_saved", d.name), false);
+        Notify.action(pl, Text.translatable("message.harbor.kit_saved", d.name));
         return 1;
     }
 
     private static int cmdSetDesc(ServerPlayerEntity pl, String name, String text) {
         KitDef d = DEFS.get(name.toLowerCase());
-        if (d == null) { pl.sendMessage(Text.translatable("message.harbor.kit_unknown", name), false); return 0; }
+        if (d == null) { Notify.action(pl, Text.translatable("message.harbor.kit_unknown", name)); return 0; }
         d.desc = text;
         saveDefs();
-        pl.sendMessage(Text.translatable("message.harbor.kit_saved", d.name), false);
+        Notify.action(pl, Text.translatable("message.harbor.kit_saved", d.name));
         return 1;
     }
 
@@ -406,18 +406,18 @@ public final class Kits {
         name = name.toLowerCase();
         KitDef k = DEFS.get(name);
         if (k == null) {
-            pl.sendMessage(Text.literal("§cKit « " + name + " » inconnu — §f/kits§c."), false);
+            Notify.action(pl, Text.literal("§cKit « " + name + " » inconnu — §f/kits§c."));
             return 0;
         }
         // permission éventuelle du kit (indépendante du cooldown / du bypass)
         if (!k.permission.isEmpty() && !Perms.has(pl, k.permission)) {
-            pl.sendMessage(Text.translatable("message.harbor.kit_locked", name), false);
+            Notify.action(pl, Text.translatable("message.harbor.kit_locked", name));
             return 0;
         }
         long now = System.currentTimeMillis();
         long ready = bypass ? 0 : readyIn(pl.getUuid(), k, now);
         if (ready > 0) {
-            pl.sendMessage(Text.literal("§cKit « " + name + " » de nouveau disponible dans " + human(ready) + "."), false);
+            Notify.action(pl, Text.literal("§cKit « " + name + " » de nouveau disponible dans " + human(ready) + "."));
             return 0;
         }
         for (ItemStack s : k.items) pl.giveItemStack(s.copy());
@@ -425,8 +425,8 @@ public final class Kits {
         save();
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7f, 1.2f);
-        pl.sendMessage(Text.literal("🎁 ").setStyle(Chat.style(0x5AE68C))
-                .append(Text.literal("Kit « " + name + " » reçu !").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.info(pl, Text.literal("🎁 ").setStyle(Chat.style(0x5AE68C))
+                .append(Text.literal("Kit « " + name + " » reçu !").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "🎁", "toast.harbor.kit", name, Notices.GREEN);
         Achievements.onKitClaimed(pl);
         return 1;

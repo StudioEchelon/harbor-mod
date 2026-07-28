@@ -101,7 +101,7 @@ public final class WorldCommands {
         ServerWorld w = pl.getServerWorld();
         long day = w.getTimeOfDay() - (w.getTimeOfDay() % 24000);
         w.setTimeOfDay(day + val);
-        pl.sendMessage(msg("🕗", "Heure du monde réglée sur " + val + "."), false);
+        Notify.action(pl, msg("🕗", "Heure du monde réglée sur " + val + "."));
         Notices.toast(pl, "🕗", "toast.harbor.world.time", String.valueOf(val), Notices.GOLD);
         return 1;
     }
@@ -111,7 +111,7 @@ public final class WorldCommands {
         ServerWorld w = pl.getServerWorld();
         if (rain == 0) w.setWeather(6000, 0, false, false);
         else w.setWeather(0, 6000, true, thunder == 1);
-        pl.sendMessage(msg("☁", rain == 0 ? "Ciel dégagé." : thunder == 1 ? "Orage invoqué." : "Pluie invoquée."), false);
+        Notify.action(pl, msg("☁", rain == 0 ? "Ciel dégagé." : thunder == 1 ? "Orage invoqué." : "Pluie invoquée."));
         if (rain == 0) Notices.toast(pl, "☀", "toast.harbor.world.sun", Notices.TEAL);
         else if (thunder == 1) Notices.toast(pl, "⛈", "toast.harbor.world.thunder", Notices.TEAL);
         else Notices.toast(pl, "☁", "toast.harbor.world.rain", Notices.TEAL);
@@ -124,12 +124,12 @@ public final class WorldCommands {
             PTIME.remove(pl.getUuid());
             pl.networkHandler.sendPacket(new WorldTimeUpdateS2CPacket(
                     pl.getServerWorld().getTime(), pl.getServerWorld().getTimeOfDay(), true));
-            pl.sendMessage(msg("🕗", "Heure perso réinitialisée (suit le monde)."), false);
+            Notify.action(pl, msg("🕗", "Heure perso réinitialisée (suit le monde)."));
             return 1;
         }
         PTIME.put(pl.getUuid(), ticks);
         pl.networkHandler.sendPacket(new WorldTimeUpdateS2CPacket(pl.getServerWorld().getTime(), ticks, false));
-        pl.sendMessage(msg("🕗", "Ton ciel affiche désormais " + ticks + " (perso)."), false);
+        Notify.action(pl, msg("🕗", "Ton ciel affiche désormais " + ticks + " (perso)."));
         return 1;
     }
 
@@ -137,13 +137,13 @@ public final class WorldCommands {
         if (pl == null) return 0;
         if (mode < 0) {
             PWEATHER.remove(pl.getUuid());
-            pl.sendMessage(msg("☁", "Météo perso réinitialisée (suit le monde)."), false);
+            Notify.action(pl, msg("☁", "Météo perso réinitialisée (suit le monde)."));
             return 1;
         }
         PWEATHER.put(pl.getUuid(), mode);
         pl.networkHandler.sendPacket(new GameStateChangeS2CPacket(
                 mode == 1 ? GameStateChangeS2CPacket.RAIN_STARTED : GameStateChangeS2CPacket.RAIN_STOPPED, 0f));
-        pl.sendMessage(msg("☁", mode == 1 ? "Pluie perso activée." : "Ciel perso dégagé."), false);
+        Notify.action(pl, msg("☁", mode == 1 ? "Pluie perso activée." : "Ciel perso dégagé."));
         return 1;
     }
 

@@ -6,9 +6,12 @@ import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
 /**
@@ -20,9 +23,15 @@ import org.joml.Matrix4f;
  *   <li>cage translucide et cristal d'améthyste ({@code dark_beacon_crystal}),
  *       le cristal tourne LENTEMENT et à CONTRE-SENS de la lanterne du phare
  *       lumineux — on distingue les deux tours du premier coup d'œil ;</li>
- *   <li>pas de faisceau : une NAPPE D'OMBRE au sol, disque translucide sombre
- *       de {@link DarkBeaconBlockEntity#RADIUS} blocs, qui pulse et tourne. Son
- *       opacité suit le nombre de victimes synchronisé par le BlockEntity.</li>
+ *   <li>FAISCEAU quand une cible est verrouillée — même câblage que le phare
+ *       lumineux (id d'entité synchronisé par le NBT, {@code getEntityById} +
+ *       {@code getLerpedPos}, deux quads croisés additifs sur le layer
+ *       lightning) mais en <b>violet sombre</b> au lieu du blanc-doré : on
+ *       distingue au premier coup d'œil lequel des deux phares tire ;</li>
+ *   <li><b>aucun disque au sol</b> : il y en avait deux, contre-rotatifs, retirés
+ *       parce qu'ils polluaient la vue en permanence sans rien apprendre. Un phare
+ *       mono-cible n'a rien à signaler au sol — le rayon dit qu'il tire et sur qui,
+ *       les particules de marque disent qui est affaibli.</li>
  * </ul>
  * Comme pour le phare lumineux, l'animation est câblée sur l'horloge RÉELLE
  * ({@link Util#getMeasuringTimeMs()}) et pas sur le temps du monde.
@@ -35,11 +44,6 @@ public class DarkBeaconRenderer implements BlockEntityRenderer<DarkBeaconBlockEn
             Identifier.of("harbor", "textures/block/dark_beacon_top.png");
     private static final Identifier TEX_CRYSTAL =
             Identifier.of("harbor", "textures/block/dark_beacon_crystal.png");
-    private static final Identifier TEX_HALO =
-            Identifier.of("harbor", "textures/block/dark_beacon_halo.png");
-
-    /** segments du disque d'ombre (assez pour que le bord ne fasse pas polygone). */
-    private static final int HALO_SEGMENTS = 48;
 
     @Override public boolean rendersOutsideBoundingBox(DarkBeaconBlockEntity be) { return true; }
     @Override public int getRenderDistance() { return 96; }
@@ -78,61 +82,65 @@ public class DarkBeaconRenderer implements BlockEntityRenderer<DarkBeaconBlockEn
         box(matrices, core, 0.40f, 3.62f, 0.60f, 3.94f, cr, cg, cb, 255, light, overlay);
         matrices.pop();
 
-        // ── LA NAPPE D'OMBRE : disque au sol, pas de faisceau ──
-        // intensité = veilleuse / nourri, puis bonus par victime drainée : on
-        // VOIT au loin que la nappe mord quelque chose.
-        float base = lit ? 0.85f : 0.45f;
-        float bite = Math.min(1f, be.victims() / 10f);
-        int alpha = (int) ((lit ? 120 : 55) + 70 * bite + 26 * pulse);
-        float radius = DarkBeaconBlockEntity.RADIUS * base * (0.94f + 0.06f * pulse);
+        // ── PAS de disque d'ombre au sol ──────────────────────────────────
+        // Il y en avait deux, contre-rotatifs. Retirés à la demande du patron :
+        // visuellement pénibles. Un phare mono-cible n'a rien à signaler au sol —
+        // le rayon dit déjà qu'il tire et sur qui, et les particules de marque
+        // disent qui est affaibli. Une nappe permanente sous les pieds n'apporte
+        // aucune information et pollue la vue en permanence, y compris quand la
+        // tour ne fait rien. NE PAS LES REMETTRE sans une raison fonctionnelle.
 
-        matrices.push();
-        matrices.translate(0.5, 0.06, 0.5);          // juste au-dessus du sol du bloc
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(t * 6f));
-        VertexConsumer halo = consumers.getBuffer(RenderLayer.getEntityTranslucent(TEX_HALO));
-        disc(matrices, halo, radius, 40, 12, 70, alpha, light, overlay);
-        matrices.pop();
+        // ── LE RAYON D'OMBRE : même pattern que le phare lumineux, teinte opposée ──
+        var world = be.getWorld();
+        if (!be.hasTarget() || world == null) return;
+        Entity e = world.getEntityById(be.targetId());
+        if (!(e instanceof LivingEntity target) || !target.isAlive()) return;
 
-        // second disque plus serré, contre-rotatif : la nappe « respire »
-        matrices.push();
-        matrices.translate(0.5, 0.10, 0.5);
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-t * 11f));
-        VertexConsumer halo2 = consumers.getBuffer(RenderLayer.getEntityTranslucent(TEX_HALO));
-        disc(matrices, halo2, radius * (0.52f + 0.08f * pulse), 90, 30, 150,
-                (int) (alpha * 0.75f), light, overlay);
-        matrices.pop();
+        Vec3d origin = new Vec3d(be.getPos().getX() + 0.5,
+                be.getPos().getY() + DarkBeaconBlockEntity.CRYSTAL_Y - 0.5,
+                be.getPos().getZ() + 0.5);
+        Vec3d aim = target.getLerpedPos(tickDelta).add(0, target.getHeight() * 0.5, 0);
+        // coordonnées locales au bloc (l'origine du MatrixStack = coin du bloc)
+        Vec3d from = new Vec3d(0.5, DarkBeaconBlockEntity.CRYSTAL_Y - 0.5, 0.5);
+        Vec3d to = from.add(aim.subtract(origin));
+
+        VertexConsumer beam = consumers.getBuffer(RenderLayer.getLightning());
+        Matrix4f bm = matrices.peek().getPositionMatrix();
+        // le layer lightning est ADDITIF : un violet sombre y reste sombre à
+        // l'écran tant qu'on garde le bleu dominant et l'alpha bas. Cœur améthyste
+        // serré + halo indigo diffus (le lumineux, lui, est blanc-doré large).
+        drawBeam(beam, bm, from, to, 0.09f, 178, 96, 255, 170);
+        drawBeam(beam, bm, from, to, 0.24f, 96, 32, 160, 60);
     }
 
-    /** disque horizontal texturé (uv polaire → carré 0..1), dessiné recto-verso. */
-    private static void disc(MatrixStack ms, VertexConsumer buf, float r, int cr, int cg, int cb,
-                             int ca, int light, int overlay) {
-        MatrixStack.Entry entry = ms.peek();
-        Matrix4f m = entry.getPositionMatrix();
-        for (int i = 0; i < HALO_SEGMENTS; i++) {
-            double a0 = Math.PI * 2 * i / HALO_SEGMENTS;
-            double a1 = Math.PI * 2 * (i + 1) / HALO_SEGMENTS;
-            float x0 = (float) (Math.cos(a0) * r), z0 = (float) (Math.sin(a0) * r);
-            float x1 = (float) (Math.cos(a1) * r), z1 = (float) (Math.sin(a1) * r);
-            float u0 = 0.5f + (float) Math.cos(a0) * 0.5f, v0 = 0.5f + (float) Math.sin(a0) * 0.5f;
-            float u1 = 0.5f + (float) Math.cos(a1) * 0.5f, v1 = 0.5f + (float) Math.sin(a1) * 0.5f;
-            // quad dégénéré (centre compté deux fois) : la face est un triangle
-            v(buf, m, entry, 0, 0, 0.5f, 0.5f, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, x0, z0, u0, v0, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, x1, z1, u1, v1, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, 0, 0, 0.5f, 0.5f, cr, cg, cb, ca, light, overlay);
-            // verso (le layer translucide peut culler : on assure les deux sens)
-            v(buf, m, entry, 0, 0, 0.5f, 0.5f, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, x1, z1, u1, v1, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, x0, z0, u0, v0, cr, cg, cb, ca, light, overlay);
-            v(buf, m, entry, 0, 0, 0.5f, 0.5f, cr, cg, cb, ca, light, overlay);
-        }
+    /** deux quads croisés le long du rayon (dessinés recto-verso). */
+    private static void drawBeam(VertexConsumer buf, Matrix4f m, Vec3d from, Vec3d to,
+                                 float halfWidth, int r, int g, int b, int a) {
+        Vec3d dir = to.subtract(from);
+        if (dir.lengthSquared() < 1.0e-4) return;
+        Vec3d n = dir.normalize();
+        // deux perpendiculaires stables (croix avec l'axe le moins aligné)
+        Vec3d ref = Math.abs(n.y) > 0.9 ? new Vec3d(1, 0, 0) : new Vec3d(0, 1, 0);
+        Vec3d p1 = n.crossProduct(ref).normalize().multiply(halfWidth);
+        Vec3d p2 = n.crossProduct(p1).normalize().multiply(halfWidth);
+        beamQuad(buf, m, from, to, p1, r, g, b, a);
+        beamQuad(buf, m, from, to, p2, r, g, b, a);
     }
 
-    private static void v(VertexConsumer buf, Matrix4f m, MatrixStack.Entry entry,
-                          float x, float z, float u, float vv,
-                          int cr, int cg, int cb, int ca, int light, int overlay) {
-        buf.vertex(m, x, 0f, z).color(cr, cg, cb, ca).texture(u, vv)
-                .overlay(overlay).light(light).normal(entry, 0, 1, 0);
+    private static void beamQuad(VertexConsumer buf, Matrix4f m, Vec3d from, Vec3d to,
+                                 Vec3d off, int r, int g, int b, int a) {
+        beamVert(buf, m, from.add(off), r, g, b, a);
+        beamVert(buf, m, to.add(off), r, g, b, a);
+        beamVert(buf, m, to.subtract(off), r, g, b, a);
+        beamVert(buf, m, from.subtract(off), r, g, b, a);
+        beamVert(buf, m, from.subtract(off), r, g, b, a);
+        beamVert(buf, m, to.subtract(off), r, g, b, a);
+        beamVert(buf, m, to.add(off), r, g, b, a);
+        beamVert(buf, m, from.add(off), r, g, b, a);
+    }
+
+    private static void beamVert(VertexConsumer buf, Matrix4f m, Vec3d p, int r, int g, int b, int a) {
+        buf.vertex(m, (float) p.x, (float) p.y, (float) p.z).color(r, g, b, a);
     }
 
     /** prisme vertical à 8 faces centré dans le bloc, uv 0..1 par face. */

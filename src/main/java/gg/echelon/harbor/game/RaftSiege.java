@@ -189,7 +189,7 @@ public final class RaftSiege {
                             if (pl == null) return 0;
                             Siege s = byPlayer(pl.getUuid());
                             if (s == null) {
-                                pl.sendMessage(Text.literal("§7Aucun assaut en cours."), false);
+                                Notify.action(pl, Text.literal("§7Aucun assaut en cours."));
                                 return 0;
                             }
                             finish(s, pl, false, "§7⚓ Assaut interrompu.");
@@ -253,9 +253,9 @@ public final class RaftSiege {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§c⚔ ASSAUT DU RAFT ⚔")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§7" + WAVES + " vagues — tiens ta coque…")));
-        pl.sendMessage(Text.literal("§c⚔ ASSAUT DU RAFT §f— §7" + WAVES
+        Notify.info(pl, Text.literal("§c⚔ ASSAUT DU RAFT §f— §7" + WAVES
                 + " vagues d'assaillants montent à l'abordage. Tiens jusqu'au bout : "
-                + "la prime grimpe à chaque vague. §8(" + origin + ")"), false);
+                + "la prime grimpe à chaque vague. §8(" + origin + ")"));
         w.playSound(null, pl.getBlockPos(), SoundEvents.EVENT_RAID_HORN.value(),
                 SoundCategory.AMBIENT, 1.4f, 0.85f);
         w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_BELL_RESONATE,
@@ -363,8 +363,8 @@ public final class RaftSiege {
             s.timer = BREAK_TICKS;
             w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.AMBIENT, 1f, 1.2f);
-            pl.sendMessage(Text.literal("§a✔ Vague " + s.cleared + "/" + WAVES
-                    + " repoussée §7— la suivante arrive."), false);
+            Notify.info(pl, Text.literal("§a✔ Vague " + s.cleared + "/" + WAVES
+                    + " repoussée §7— la suivante arrive."));
             return false;
         }
 
@@ -561,19 +561,19 @@ public final class RaftSiege {
                     SoundCategory.PLAYERS, 0.9f, 1.2f);
             w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                     SoundCategory.AMBIENT, 1f, 0.9f);
-            pl.sendMessage(Text.literal("§6⚔ ASSAUT REPOUSSÉ §f— §a" + s.cleared + "/" + WAVES
+            Notify.info(pl, Text.literal("§6⚔ ASSAUT REPOUSSÉ §f— §a" + s.cleared + "/" + WAVES
                     + " vagues §7· §6+" + gold + " " + Gold.SYMBOL + " §7· §b+" + bpXp
-                    + " XP de pass§7."), false);
+                    + " XP de pass§7."));
         } else {
-            if (failMsg != null) pl.sendMessage(Text.literal(failMsg), false);
+            if (failMsg != null) Notify.info(pl, Text.literal(failMsg));
             w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                     SoundCategory.AMBIENT, 0.9f, 0.7f);
             if (s.cleared > 0) {
-                pl.sendMessage(Text.literal("§7Tu as tout de même tenu §f" + s.cleared + "/" + WAVES
+                Notify.info(pl, Text.literal("§7Tu as tout de même tenu §f" + s.cleared + "/" + WAVES
                         + " §7vagues §7· §6+" + gold + " " + Gold.SYMBOL + " §7· §b+" + bpXp
-                        + " XP de pass§7."), false);
+                        + " XP de pass§7."));
             } else {
-                pl.sendMessage(Text.literal("§8Pas une seule vague tenue — aucune prime."), false);
+                Notify.info(pl, Text.literal("§8Pas une seule vague tenue — aucune prime."));
             }
         }
         dropLoot(w, pl, s.cleared, success);
@@ -594,7 +594,7 @@ public final class RaftSiege {
             if (HarborUndead.RITUAL_BONE != null) loot.add(new ItemStack(HarborUndead.RITUAL_BONE, 1));
             if (ALARM_BELL != null && w.random.nextFloat() < 0.35f) {
                 loot.add(new ItemStack(ALARM_BELL, 1));
-                pl.sendMessage(Text.literal("§e🔔 §7Une §fcloche d'alarme§7 intacte gît sur le pont."), false);
+                Notify.info(pl, Text.literal("§e🔔 §7Une §fcloche d'alarme§7 intacte gît sur le pont."));
             }
         }
         for (ItemStack st : loot) {

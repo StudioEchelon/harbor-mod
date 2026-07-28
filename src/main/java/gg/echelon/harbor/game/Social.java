@@ -102,7 +102,7 @@ public final class Social {
         if (asker == null) return 0;
         ServerPlayerEntity t = server.getPlayerManager().getPlayer(name);
         if (t == null) {
-            asker.sendMessage(Text.literal("§cJoueur hors ligne ou introuvable : " + name), false);
+            Notify.action(asker, Text.literal("§cJoueur hors ligne ou introuvable : " + name));
             return 0;
         }
         Ranks.Rank r = Ranks.rank(t.getUuid());
@@ -130,9 +130,9 @@ public final class Social {
         if (MP_OFF.remove(pl.getUuid())) off = false;
         else { MP_OFF.add(pl.getUuid()); off = true; }
         save();
-        pl.sendMessage(Text.literal("✉ ").setStyle(Chat.style(0xC88AFF))
+        Notify.action(pl, Text.literal("✉ ").setStyle(Chat.style(0xC88AFF))
                 .append(Text.literal(off ? "Tu ne reçois plus de MP." : "Tu reçois de nouveau les MP.")
-                        .setStyle(Chat.style(0xE8F5EC))), false);
+                        .setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "✉", off ? "toast.harbor.mp.off" : "toast.harbor.mp.on", Notices.LILAC);
         return 1;
     }
@@ -146,23 +146,23 @@ public final class Social {
             id = online != null ? online.getUuid() : null;
         }
         if (id == null) {
-            pl.sendMessage(Text.literal("§cJoueur inconnu : " + name), false);
+            Notify.action(pl, Text.literal("§cJoueur inconnu : " + name));
             return 0;
         }
         if (id.equals(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7Tu ne peux pas t'ignorer toi-même."), false);
+            Notify.action(pl, Text.literal("§7Tu ne peux pas t'ignorer toi-même."));
             return 0;
         }
         if (add) {
             IGNORED.computeIfAbsent(pl.getUuid(), k -> new LinkedHashSet<>()).add(id);
-            pl.sendMessage(Text.literal("🚫 ").setStyle(Chat.style(0xE0645A))
-                    .append(Text.literal("Tu ignores désormais " + name + ".").setStyle(Chat.style(0xE8F5EC))), false);
+            Notify.action(pl, Text.literal("🚫 ").setStyle(Chat.style(0xE0645A))
+                    .append(Text.literal("Tu ignores désormais " + name + ".").setStyle(Chat.style(0xE8F5EC))));
             Notices.toast(pl, "🚫", "toast.harbor.ignore.on", name, Notices.RED);
         } else {
             Set<UUID> s = IGNORED.get(pl.getUuid());
             if (s != null) s.remove(id);
-            pl.sendMessage(Text.literal("✔ ").setStyle(Chat.style(0x5AE68C))
-                    .append(Text.literal("Tu n'ignores plus " + name + ".").setStyle(Chat.style(0xE8F5EC))), false);
+            Notify.action(pl, Text.literal("✔ ").setStyle(Chat.style(0x5AE68C))
+                    .append(Text.literal("Tu n'ignores plus " + name + ".").setStyle(Chat.style(0xE8F5EC))));
             Notices.toast(pl, "✔", "toast.harbor.ignore.off", name, Notices.GREEN);
         }
         save();

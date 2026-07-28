@@ -76,6 +76,8 @@ public final class HudOptions {
     public static final Hud tpRequest   = new Hud("tpRequest", TC);
     public static final Hud thanks      = new Hud("thanks", BC);
     public static final Hud joinFeed    = new Hud("joinFeed", BR);
+    /** FIL D'INFOS : tout le bruit systémique détourné du chat ({@link InfoFeedHud}). */
+    public static final Hud infoFeed    = new Hud("infoFeed", ML);
     public static final Hud jobToast    = new Hud("jobToast", TR);
     public static final Hud jobXp       = new Hud("jobXp", BC);
     public static final Hud sidebar     = new Hud("sidebar", MR);
@@ -103,7 +105,7 @@ public final class HudOptions {
 
     static final Hud[] ALL = {
             toast, achievement, quest, clanEvent, worldEvent, oceanEvent,
-            voyage, tpRequest, thanks, joinFeed, jobToast, jobXp, sidebar, combo,
+            voyage, tpRequest, thanks, joinFeed, infoFeed, jobToast, jobXp, sidebar, combo,
             fps, cps, ping, coords, speed, armor, effects, keystrokes, target, waypoint
     };
 

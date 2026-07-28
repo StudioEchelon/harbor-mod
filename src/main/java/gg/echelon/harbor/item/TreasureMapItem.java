@@ -50,7 +50,7 @@ public class TreasureMapItem extends Item {
             tag.putInt("tx", (int) (pl.getX() + Math.cos(a) * d));
             tag.putInt("tz", (int) (pl.getZ() + Math.sin(a) * d));
             stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(tag));
-            pl.sendMessage(Text.literal("§6🗺 L'encre s'anime… un ✕ apparaît sur la carte."), false);
+            gg.echelon.harbor.game.Notify.info(pl, Text.literal("§6🗺 L'encre s'anime… un ✕ apparaît sur la carte."));
             world.playSound(null, pl.getBlockPos(), SoundEvents.ITEM_BOOK_PAGE_TURN,
                     SoundCategory.PLAYERS, 1f, 0.8f);
             return TypedActionResult.success(stack);
@@ -94,7 +94,7 @@ public class TreasureMapItem extends Item {
                 40, 0.6, 0.8, 0.6, 0.25);
         world.playSound(null, chestPos, SoundEvents.BLOCK_SAND_BREAK, SoundCategory.BLOCKS, 1.3f, 0.7f);
         world.playSound(null, chestPos, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.BLOCKS, 1f, 1.1f);
-        pl.sendMessage(Text.literal("§6✕ LE TRÉSOR ! §fLe coffre émerge devant toi."), false);
+        gg.echelon.harbor.game.Notify.info(pl, Text.literal("§6✕ LE TRÉSOR ! §fLe coffre émerge devant toi."));
         // avance les contrats CARTOGRAPHE (TREASURE) du registre des voyages
         gg.echelon.harbor.game.Voyages.onTreasure(pl, tx, tz);
         stack.decrement(1);

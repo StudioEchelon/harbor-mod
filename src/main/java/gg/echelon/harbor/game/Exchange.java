@@ -106,7 +106,7 @@ public final class Exchange {
     private static boolean gate(ServerPlayerEntity pl) {
         if (pl == null) return false;
         if (!Cargo.nearComptoir(pl)) {
-            pl.sendMessage(Text.translatable("harbor.cargo.no_terminal").setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.cargo.no_terminal").setStyle(Chat.style(0xE0645A)));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(), SoundCategory.PLAYERS, 0.7f, 0.6f);
             return false;
@@ -217,13 +217,13 @@ public final class Exchange {
     }
 
     private static void ok(ServerPlayerEntity pl, Text msg) {
-        pl.sendMessage(msg.copy().setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, msg.copy().setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_NOTE_BLOCK_BIT.value(), SoundCategory.PLAYERS, 0.6f, 1.8f);
     }
 
     private static void deny(ServerPlayerEntity pl, String key) {
-        pl.sendMessage(Text.translatable(key).setStyle(Chat.style(0xD64538)), false);
+        Notify.action(pl, Text.translatable(key).setStyle(Chat.style(0xD64538)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(), SoundCategory.PLAYERS, 0.6f, 0.7f);
     }

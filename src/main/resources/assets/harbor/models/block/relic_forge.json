@@ -1,0 +1,9 @@
+{
+ "parent": "minecraft:block/cube_bottom_top",
+ "textures": {
+  "top": "minecraft:block/anvil_top",
+  "side": "minecraft:block/deepslate_tiles",
+  "bottom": "minecraft:block/polished_deepslate",
+  "particle": "minecraft:block/deepslate_tiles"
+ }
+}

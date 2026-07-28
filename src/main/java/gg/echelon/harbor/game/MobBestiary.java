@@ -415,12 +415,12 @@ public final class MobBestiary {
 
         ServerWorld w = pl.getServerWorld();
         if (t1 == 1) {
-            pl.sendMessage(Text.literal("§a✦ Bestiaire — nouvelle espèce : §f" + en.name), false);
+            Notify.info(pl, Text.literal("§a✦ Bestiaire — nouvelle espèce : §f" + en.name));
             w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
                     SoundCategory.PLAYERS, 0.7f, 1.5f);
         } else if (t1 >= 4) {
-            pl.sendMessage(Text.literal("§6★ §e" + en.name.toUpperCase()
-                    + " §6MAÎTRISÉ§7 — +10 % de dégâts et +1 butin contre cette espèce."), false);
+            Notify.info(pl, Text.literal("§6★ §e" + en.name.toUpperCase()
+                    + " §6MAÎTRISÉ§7 — +10 % de dégâts et +1 butin contre cette espèce."));
             w.playSound(null, pl.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
                     SoundCategory.PLAYERS, 0.9f, 1.1f);
         } else {

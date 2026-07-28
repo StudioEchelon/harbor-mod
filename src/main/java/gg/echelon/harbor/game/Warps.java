@@ -101,14 +101,14 @@ public final class Warps {
         if (pl == null) return 0;
         name = name.toLowerCase();
         if (name.equals("spawn") || name.equals("donjons")) {
-            pl.sendMessage(Text.literal("§cNom réservé (géré par /warp " + name + ")."), false);
+            Notify.action(pl, Text.literal("§cNom réservé (géré par /warp " + name + ")."));
             return 0;
         }
         WARPS.put(name, new Warp(pl.getServerWorld().getRegistryKey().getValue().toString(),
                 pl.getX(), pl.getY(), pl.getZ(), pl.getYaw(), pl.getPitch()));
         save();
-        pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
-                .append(Text.literal("Warp public « " + name + " » posé.").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(pl, Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
+                .append(Text.literal("Warp public « " + name + " » posé.").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "⚓", "toast.harbor.warp.set", name, Notices.GOLD);
         return 1;
     }
@@ -117,12 +117,12 @@ public final class Warps {
         if (pl == null) return 0;
         name = name.toLowerCase();
         if (WARPS.remove(name) == null) {
-            pl.sendMessage(Text.literal("§cWarp « " + name + " » inconnu."), false);
+            Notify.action(pl, Text.literal("§cWarp « " + name + " » inconnu."));
             return 0;
         }
         save();
-        pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0xFFD060))
-                .append(Text.literal("Warp « " + name + " » supprimé.").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(pl, Text.literal("⚓ ").setStyle(Chat.style(0xFFD060))
+                .append(Text.literal("Warp « " + name + " » supprimé.").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "⚓", "toast.harbor.warp.del", name, Notices.GOLD);
         return 1;
     }
@@ -181,12 +181,12 @@ public final class Warps {
         name = name.toLowerCase();
         Warp w = WARPS.get(name);
         if (w == null) {
-            pl.sendMessage(Text.literal("§cWarp « " + name + " » inconnu — §f/warps§c pour la liste."), false);
+            Notify.action(pl, Text.literal("§cWarp « " + name + " » inconnu — §f/warps§c pour la liste."));
             return 0;
         }
         ServerWorld world = Rafts.worldById(server, Identifier.of(w.dim()));
         if (world == null) {
-            pl.sendMessage(Text.literal("§cLe monde de ce warp est introuvable."), false);
+            Notify.action(pl, Text.literal("§cLe monde de ce warp est introuvable."));
             return 0;
         }
         Teleports.recordBack(pl);
@@ -195,8 +195,8 @@ public final class Warps {
                 w.x(), w.y() + 1, w.z(), 30, 0.4, 0.8, 0.4, 0.07);
         world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT,
                 SoundCategory.PLAYERS, 0.6f, 1.2f);
-        pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0x54C8E6))
-                .append(Text.literal("En route vers « " + name + " ».").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(pl, Text.literal("⚓ ").setStyle(Chat.style(0x54C8E6))
+                .append(Text.literal("En route vers « " + name + " ».").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "⚓", "toast.harbor.warp.tp", name, Notices.TEAL);
         return 1;
     }

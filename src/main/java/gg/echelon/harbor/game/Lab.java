@@ -304,8 +304,8 @@ public final class Lab {
         e.end = 0;
         dirty = true;
         if (plOrNull != null) {
-            plOrNull.sendMessage(Text.literal("§b🧪 §fRECHERCHE TERMINÉE §7— §b"
-                    + trackName(t) + " §7passe au §fniveau " + e.lv[t] + "§7."), false);
+            Notify.info(plOrNull, Text.literal("§b🧪 §fRECHERCHE TERMINÉE §7— §b"
+                    + trackName(t) + " §7passe au §fniveau " + e.lv[t] + "§7."));
             plOrNull.getServerWorld().playSound(null, plOrNull.getBlockPos(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7f, 1.3f);
             sendData(plOrNull, false);   // rafraîchit l'écran s'il est ouvert
@@ -457,9 +457,9 @@ public final class Lab {
                 SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.35f, 1.6f);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), SoundCategory.PLAYERS, 0.7f, 1.4f);
-        pl.sendMessage(Text.literal("§b⚒ §fAMÉLIORATION §7— §b" + armTrackName(track)
+        Notify.info(pl, Text.literal("§b⚒ §fAMÉLIORATION §7— §b" + armTrackName(track)
                 + " §7passe au §frang " + e.arm[track] + "§7."
-                + (token ? " §d(jeton consommé)" : "")), true);
+                + (token ? " §d(jeton consommé)" : "")));
         sendData(pl, false);
     }
 
@@ -505,8 +505,8 @@ public final class Lab {
         // son de spé : totem (moment fort, choix définitif)
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 0.55f, 1.25f);
-        pl.sendMessage(Text.literal("§b⚔ §fSPÉCIALISATION §7— §b" + name
-                + " §7débloquée. §8(définitif)"), false);
+        Notify.info(pl, Text.literal("§b⚔ §fSPÉCIALISATION §7— §b" + name
+                + " §7débloquée. §8(définitif)"));
         sendData(pl, false);
     }
 
@@ -532,8 +532,8 @@ public final class Lab {
             e.lv[track] = Math.min(MAX_LEVEL, lv + 1);
             dirty = false;
             save();   // jeton consommé = niveau écrit (règle de durabilité armBuy)
-            pl.sendMessage(Text.literal("§d⚗ §fJETON CONSOMMÉ §7— §b" + trackName(track)
-                    + " §7passe au §fniveau " + e.lv[track] + " §dinstantanément§7."), false);
+            Notify.info(pl, Text.literal("§d⚗ §fJETON CONSOMMÉ §7— §b" + trackName(track)
+                    + " §7passe au §fniveau " + e.lv[track] + " §dinstantanément§7."));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7f, 1.4f);
             sendData(pl, false);
@@ -552,8 +552,8 @@ public final class Lab {
         labFlush();
         dirty = false;
         save();
-        pl.sendMessage(Text.literal("§b🧪 §fRecherche lancée : §b" + trackName(track)
-                + " §7niveau §f" + (lv + 1) + "§7."), true);
+        Notify.info(pl, Text.literal("§b🧪 §fRecherche lancée : §b" + trackName(track)
+                + " §7niveau §f" + (lv + 1) + "§7."));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_BREWING_STAND_BREW, SoundCategory.PLAYERS, 0.8f, 1.2f);
         sendData(pl, false);

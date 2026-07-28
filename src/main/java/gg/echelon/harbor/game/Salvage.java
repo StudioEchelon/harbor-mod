@@ -93,14 +93,14 @@ public final class Salvage {
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPl, newPl, alive) -> {
             Wreck w = WRECKS.get(newPl.getUuid());
             if (w == null || w.items.isEmpty()) return;
-            newPl.sendMessage(Text.literal("🌊 ").setStyle(Chat.style(0x8FD8FF))
+            Notify.info(newPl, Text.literal("🌊 ").setStyle(Chat.style(0x8FD8FF))
                     .append(Text.literal("Ton barda a coulé en ").setStyle(Chat.style(0xE8F5EC)))
                     .append(Text.literal((int) w.x + ", " + (int) w.y + ", " + (int) w.z)
                             .setStyle(Chat.style(0xF2B33D)))
                     .append(Text.literal(" — reviens sur place pour le repêcher (")
                             .setStyle(Chat.style(0x9AB0C8)))
                     .append(Text.literal("/epave").setStyle(Chat.style(0x5AE68C)))
-                    .append(Text.literal(").").setStyle(Chat.style(0x9AB0C8))), false);
+                    .append(Text.literal(").").setStyle(Chat.style(0x9AB0C8))));
         });
 
         // récupération : boucle sur les seuls joueurs qui ONT une épave (1×/s)
@@ -133,8 +133,8 @@ public final class Salvage {
                     if (pl == null) return 0;
                     Wreck w = WRECKS.get(pl.getUuid());
                     if (w == null || w.items.isEmpty()) {
-                        pl.sendMessage(Text.literal("✔ Aucune épave — tout est à bord.")
-                                .setStyle(Chat.style(0x5AE68C)), false);
+                        Notify.action(pl, Text.literal("✔ Aucune épave — tout est à bord.")
+                                .setStyle(Chat.style(0x5AE68C)));
                         return 0;
                     }
                     int dist = (int) Math.sqrt(pl.squaredDistanceTo(w.x, w.y, w.z));
@@ -157,9 +157,9 @@ public final class Salvage {
         WRECKS.remove(pl.getUuid());
         if (batching) batchDirty = true;
         else save();
-        pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
+        Notify.info(pl, Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Épave repêchée — tout est revenu à bord.")
-                        .setStyle(Chat.style(0xE8F5EC))), false);
+                        .setStyle(Chat.style(0xE8F5EC))));
         pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP,
                 SoundCategory.PLAYERS, 0.7f, 1.3f);
         pl.getServerWorld().spawnParticles(ParticleTypes.HAPPY_VILLAGER,

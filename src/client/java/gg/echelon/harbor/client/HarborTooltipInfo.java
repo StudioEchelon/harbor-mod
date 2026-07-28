@@ -55,6 +55,7 @@ public final class HarborTooltipInfo {
     private static final int INACTIVE = 0xFF8A7A62;  // bonus inactif / hint
     private static final int GOLD = 0xFFA8792E;      // économie (or foncé lisible sur crème)
     private static final int STAT = 0xFF3D2A1C;      // chiffres (encre principale)
+    private static final int LOCKED = 0xFFA3372A;    // prérequis non atteint (rouge brique)
 
     private static final Style FONT =
             Style.EMPTY.withFont(Identifier.of("harbor", "smooth"));
@@ -136,6 +137,7 @@ public final class HarborTooltipInfo {
     // ── fournisseurs par défaut ───────────────────────────────────────
 
     private static void registerDefaults() {
+        PROVIDERS.add(HarborTooltipInfo::jobGate);
         PROVIDERS.add(HarborTooltipInfo::gun);
         PROVIDERS.add(HarborTooltipInfo::foodAndDrink);
         PROVIDERS.add(HarborTooltipInfo::armorSet);
@@ -143,6 +145,29 @@ public final class HarborTooltipInfo {
         PROVIDERS.add(HarborTooltipInfo::hammer);
         PROVIDERS.add(HarborTooltipInfo::staticDesc);
         PROVIDERS.add(HarborTooltipInfo::marketSell);
+    }
+
+    // ── déblocage par métier ──────────────────────────────────────────
+
+    /**
+     * UNE ligne, jamais trois : « ⛏ Mineur · niv. 15 requis (tu es niv. 9) ».
+     * Verte si le joueur y a droit, rouge sinon. Si son niveau n'est pas connu
+     * côté client (aucun /metiers ouvert ni gain d'XP depuis la connexion), on
+     * n'affiche QUE le prérequis — mieux vaut moins que faux.
+     */
+    private static void jobGate(ItemStack stack, boolean shift) {
+        int job = JobTooltipStyle.jobOf(stack);
+        if (job < 0) return;
+        int req = JobTooltipStyle.reqLevel(stack);
+        int have = JobTooltipStyle.playerLevel(job);
+        String head = JobsUi.EMOJI[job] + " " + JobTooltipStyle.name(job) + " · ";
+        if (have < 0) {
+            add(lit(head + "niv. " + req + " requis"), JobTooltipStyle.color(job));
+        } else if (have >= req) {
+            add(lit(head + "débloqué (niv. " + have + ")"), ACTIVE);
+        } else {
+            add(lit(head + "niv. " + req + " requis (tu es niv. " + have + ")"), LOCKED);
+        }
     }
 
     // ── armes à poudre ────────────────────────────────────────────────

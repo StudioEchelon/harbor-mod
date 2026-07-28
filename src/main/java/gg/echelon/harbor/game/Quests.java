@@ -273,10 +273,10 @@ public final class Quests {
     }
 
     private static void announceDone(ServerPlayerEntity pl, Quest q) {
-        pl.sendMessage(Text.literal("📅 ").setStyle(Chat.style(0x5AE68C))
+        Notify.info(pl, Text.literal("📅 ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Quête du jour terminée — ").setStyle(Chat.style(0xE8F5EC)))
                 .append(Text.literal(q.name()).setStyle(Chat.style(0xFFD060)))
-                .append(Text.literal("  §7/quetes pour réclamer")), false);
+                .append(Text.literal("  §7/quetes pour réclamer")));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8f, 1.5f);
     }
@@ -320,15 +320,15 @@ public final class Quests {
         MutableText msg = Text.literal("📅 ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal(q.name() + " — ").setStyle(Chat.style(0xE8F5EC)))
                 .append(rewardText(q.gold(), q.xp(), q.keys(), q.item(), q.itemCount()));
-        pl.sendMessage(msg, false);
+        Notify.info(pl, msg);
 
         // annonce du bonus UNE seule fois : quand la dernière quête est réclamée
         int fullMask = (1 << Math.min(DAILY, idx.length)) - 1;
         if (!e.bonus && e.claimed == fullMask && allDone(pl.getUuid())) {
-            pl.sendMessage(Text.literal("🏆 ").setStyle(Chat.style(0xFFD060))
+            Notify.info(pl, Text.literal("🏆 ").setStyle(Chat.style(0xFFD060))
                     .append(Text.literal("Journée parfaite ! Le bonus de complétion t'attend. ")
                             .setStyle(Chat.style(0xE8F5EC)))
-                    .append(Text.literal("§7/quetes")), false);
+                    .append(Text.literal("§7/quetes")));
         }
     }
 
@@ -346,9 +346,9 @@ public final class Quests {
         dirty = true;
         payout(pl, BONUS_GOLD, BONUS_XP, BONUS_KEYS, null, 0, "bonus de complétion quotidien");
 
-        pl.sendMessage(Text.literal("🏆 ").setStyle(Chat.style(0xFFD060))
+        Notify.info(pl, Text.literal("🏆 ").setStyle(Chat.style(0xFFD060))
                 .append(Text.literal("BONUS DE COMPLÉTION — ").setStyle(Chat.style(0xFFD060)))
-                .append(rewardText(BONUS_GOLD, BONUS_XP, BONUS_KEYS, null, 0)), false);
+                .append(rewardText(BONUS_GOLD, BONUS_XP, BONUS_KEYS, null, 0)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9f, 1.0f);
     }

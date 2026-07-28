@@ -33,6 +33,18 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     public static final int BAR_H = 9;
     public static final int GAP = 12;
 
+    // ── bandeau spécifique GRUE (bouton zone + panneau d'état) ───────────
+    /** id de bouton « afficher / masquer l'anneau de zone » (ClickButtonC2SPacket). */
+    public static final int BTN_ZONE = 0;
+    /** hauteur du bouton de zone. */
+    public static final int BTN_H = 16;
+    /** largeur du bouton de zone. */
+    public static final int BTN_W = 96;
+    /** hauteur réservée au bandeau bouton (bouton + respiration). */
+    private static final int CRANE_HEAD = 30;
+    /** hauteur réservée aux 2 lignes d'état sous les slots. */
+    private static final int CRANE_INFO = 24;
+
     public final MachineKind kind;
     private final Inventory inventory;
     private final PropertyDelegate props;
@@ -60,7 +72,7 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     /** ctor CLIENT : inventaire fantôme de la bonne taille. */
     public HarborMachineScreenHandler(int syncId, PlayerInventory playerInventory, MachineKind kind) {
         this(syncId, playerInventory, new SimpleInventory(kind.slotCount()), kind,
-                new ArrayPropertyDelegate(4));
+                new ArrayPropertyDelegate(kind.propCount()));
     }
 
     /** ctor SERVEUR : branché sur le vrai BlockEntity. */
@@ -71,7 +83,7 @@ public class HarborMachineScreenHandler extends ScreenHandler {
         this.inventory = inventory;
         this.props = props;
         checkSize(inventory, kind.slotCount());
-        checkDataCount(props, 4);
+        checkDataCount(props, kind.propCount());
         inventory.onOpen(playerInventory.player);
 
         // ── entrées, centrées ────────────────────────────────────────
@@ -104,7 +116,11 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     }
 
     // ── layout partagé avec l'écran client ───────────────────────────
-    public int outCols() { return Math.max(1, Math.min(kind.outputs(), 8)); }
+    /** la grue tient ses 9 slots sur UNE rangée pleine largeur (9×18 = CONTENT_W). */
+    public int outCols() {
+        if (kind == MachineKind.CRANE) return 9;
+        return Math.max(1, Math.min(kind.outputs(), 8));
+    }
 
     public int outRows() {
         return kind.outputs() == 0 ? 0 : (kind.outputs() + outCols() - 1) / outCols();
@@ -112,11 +128,27 @@ public class HarborMachineScreenHandler extends ScreenHandler {
 
     public int inputY() { return ROW_Y; }
 
-    public int barY() { return kind.inputs() > 0 ? ROW_Y + SLOT + 8 : ROW_Y; }
+    public int barY() {
+        // la grue n'a pas d'entrée mais réserve la place du bouton « Zone »
+        if (kind == MachineKind.CRANE) return ROW_Y + CRANE_HEAD;
+        return kind.inputs() > 0 ? ROW_Y + SLOT + 8 : ROW_Y;
+    }
 
     public int outputY() { return barY() + BAR_H + 10; }
 
-    public int playerInvY() { return outputY() + outRows() * SLOT + GAP; }
+    public int playerInvY() {
+        int y = outputY() + outRows() * SLOT + GAP;
+        return kind == MachineKind.CRANE ? y + CRANE_INFO : y;
+    }
+
+    // ── bandeau grue : géométrie partagée avec l'écran client ────────
+    /** coin haut-gauche du bouton « Zone » (coords locales au panneau). */
+    public int zoneButtonX() { return PAD; }
+
+    public int zoneButtonY() { return ROW_Y; }
+
+    /** première ligne d'état, sous la rangée de slots. */
+    public int infoY() { return outputY() + outRows() * SLOT + 5; }
 
     public int bgWidth() { return CONTENT_W + PAD * 2; }
 
@@ -134,8 +166,8 @@ public class HarborMachineScreenHandler extends ScreenHandler {
         return Math.min(1f, Math.max(0f, progress() / (float) progressMax()));
     }
 
-    // ── carburant (grill, purificateur) ──────────────────────────────
-    public boolean hasFuelGauge() { return kind.fuelSlot() >= 0; }
+    // ── carburant (grill, purificateur, grue) ────────────────────────
+    public boolean hasFuelGauge() { return kind.hasFuelGauge(); }
 
     /** 0..1 pour la jauge de carburant (0 si machine sans carburant). */
     public float fuelRatio() {
@@ -145,6 +177,41 @@ public class HarborMachineScreenHandler extends ScreenHandler {
 
     /** vrai si la machine à carburant est à sec (jauge rouge / état arrêté). */
     public boolean fuelEmpty() { return hasFuelGauge() && props.get(2) <= 0; }
+
+    // ── état GRUE (props 2..7, cf. CraneBlockEntity.props) ───────────
+    /** charges de carburant restantes. */
+    public int craneFuel() { return props.get(2); }
+
+    /** capacité de la réserve de carburant. */
+    public int craneFuelMax() { return Math.max(1, props.get(3)); }
+
+    /** l'anneau de zone est-il affiché dans le monde ? */
+    public boolean craneZone() { return props.get(4) != 0; }
+
+    /** débris récupérables repérés au dernier scan. */
+    public int craneSeen() { return props.get(5); }
+
+    /** secondes avant la prochaine tentative. */
+    public int craneEta() { return props.get(6); }
+
+    /** les 9 slots sont-ils saturés ? */
+    public boolean craneFull() { return props.get(7) != 0; }
+
+    /**
+     * BOUTON DE L'ÉCRAN (ClickButtonC2SPacket) — seule la grue en a un.
+     * Le serveur reste seul juge : il bascule l'état sur le BlockEntity, qui
+     * le persiste en NBT et le repousse au client (l'anneau est dessiné par le
+     * BER, pas par l'écran).
+     */
+    @Override
+    public boolean onButtonClick(PlayerEntity player, int id) {
+        if (id == BTN_ZONE && kind == MachineKind.CRANE
+                && inventory instanceof gg.echelon.harbor.block.CraneBlockEntity crane) {
+            crane.toggleZone();
+            return true;
+        }
+        return false;
+    }
 
     @Override
     public ItemStack quickMove(PlayerEntity player, int slotIndex) {

@@ -39,9 +39,9 @@ public final class MoveCommands {
         if (fly) pl.getAbilities().setFlySpeed(Math.min(1f, DEFAULT_FLY * val));
         pl.sendAbilitiesUpdate();
         String what = walk && fly ? "marche+vol" : walk ? "marche" : "vol";
-        pl.sendMessage(Text.literal("🏃 ").setStyle(Chat.style(0x54C8E6))
+        Notify.action(pl, Text.literal("🏃 ").setStyle(Chat.style(0x54C8E6))
                 .append(Text.literal("Vitesse " + what + " réglée sur " + val + (val == 1 ? " (défaut)." : "."))
-                        .setStyle(Chat.style(0xE8F5EC))), false);
+                        .setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(pl, "🏃", "toast.harbor.speed", what + " " + val, Notices.TEAL);
         return 1;
     }

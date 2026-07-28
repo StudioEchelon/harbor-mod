@@ -17,6 +17,9 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.CustomModelDataComponent;
+import net.minecraft.component.type.NbtComponent;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -69,19 +72,31 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * LES 5 RELIQUES DE MÉTIER — un objet ÉVOLUTIF par profession. Un seul item,
- * trois <b>stades</b> débloqués par le niveau du porteur ({@link Jobs}, lu et
- * jamais écrit) : chaque stade change la MÉCANIQUE et le MODÈLE (texture
- * dédiée, bascule par {@code CustomModelData} réécrit côté serveur).
+ * LES 5 RELIQUES DE MÉTIER — un objet ÉVOLUTIF par profession, en
+ * <b>5 paliers</b> que le joueur ACHÈTE à la {@link RelicForge}.
+ *
+ * <p><b>Le niveau de métier n'est plus le déclencheur, c'est le prérequis.</b>
+ * Avant, la relique montait toute seule aux niveaux 10 / 25 / 40 : le joueur
+ * subissait sa progression. Désormais le palier est une donnée PORTÉE PAR
+ * L'OBJET ({@code harbor_relic_tier} dans {@code CUSTOM_DATA}, miroir dans
+ * {@code CustomModelData} pour le modèle), et il ne bouge que si le joueur
+ * apporte sa relique à la Forge et paie (Or + matériaux du métier).</p>
  *
  * <table>
- *   <tr><th>relique</th><th>métier</th><th>stade 1 (niv. 10)</th><th>stade 2 (niv. 25)</th><th>stade 3 (niv. 40)</th></tr>
- *   <tr><td>Pic-Sismographe</td><td>Mineur</td><td>sonar à minerais (7 blocs)</td><td>mine en 3×1</td><td>mine en 3×3, butin téléporté</td></tr>
- *   <tr><td>Hache-Sylve</td><td>Bûcheron</td><td>3 bûches d'un coup</td><td>arbre entier</td><td>+ replante + pousses bonus</td></tr>
- *   <tr><td>Griffe du Traqueur</td><td>Chasseur</td><td>pistage des blessés</td><td>saignée 4×2 PV</td><td>exécution par paquets de 10</td></tr>
- *   <tr><td>Canne des Marées</td><td>Pêcheur</td><td>attente −38 %</td><td>−50 %, double prise 35 %</td><td>−62 %, double 55 %, trésors + espèces rares</td></tr>
- *   <tr><td>Faux de l'Abondance</td><td>Agriculteur</td><td>récolte 3×3</td><td>+ replante</td><td>+ récoltes doublées</td></tr>
+ *   <caption>les 5 paliers</caption>
+ *   <tr><th>relique</th><th>P1 (niv. 10)</th><th>P2 (18)</th><th>P3 (26)</th><th>P4 (34)</th><th>P5 (42)</th></tr>
+ *   <tr><td>Pic-Sismographe</td><td>sonar 7</td><td>sonar 10</td><td>mine 3×1</td><td>mine 3×3</td><td>3×3 + butin téléporté</td></tr>
+ *   <tr><td>Hache-Sylve</td><td>3 bûches</td><td>6 bûches</td><td>arbre entier</td><td>+ replante</td><td>+ pousses bonus</td></tr>
+ *   <tr><td>Griffe du Traqueur</td><td>pistage 20</td><td>pistage 28</td><td>saignée 4×2 PV</td><td>exécution ×5</td><td>exécution ×10</td></tr>
+ *   <tr><td>Canne des Marées</td><td>attente −38 %</td><td>−50 %</td><td>+ double prise 35 %</td><td>−62 %, double 55 %</td><td>+ trésors + espèces rares</td></tr>
+ *   <tr><td>Faux de l'Abondance</td><td>récolte 3×3</td><td>récolte 5×5</td><td>+ replante</td><td>+ butin doublé 1 fois sur 2</td><td>+ butin toujours doublé</td></tr>
  * </table>
+ *
+ * <p><b>Migration</b> : une relique d'avant ne porte pas le marqueur de palier.
+ * Au premier tick dans l'inventaire d'un joueur, on lui accorde le palier
+ * équivalent à ce que l'ancien système lui donnait — ancien stade 1/2/3 →
+ * palier 1/3/5 — en prenant le MAXIMUM entre le stade gravé sur l'objet et le
+ * stade que le niveau du porteur autorisait. Personne ne perd rien.</p>
  *
  * <p><b>Anti-abus</b> : tout ce qui casse un bloc passe par
  * {@link Jobs#onAreaBlockBroken} / {@link Jobs#addAreaXp} (25 %, plafond 24 par
@@ -95,11 +110,18 @@ public final class JobRelics {
 
     // ═══════════════════════════ réglages ═════════════════════════════════════
 
-    /** niveau de métier requis par stade (1, 2, 3). */
-    public static final int[] STAGE_LEVEL = {10, 25, 40};
+    /** nombre de paliers. */
+    public static final int MAX_TIER = 5;
 
-    /** rayon du sonar à minerais du Pic-Sismographe (stade 1+). */
+    /** niveau de métier requis pour ACHETER le palier 1..5 (P1 = à la fabrication). */
+    public static final int[] TIER_LEVEL = {10, 18, 26, 34, 42};
+
+    /** clé du palier dans le {@code CUSTOM_DATA} de la relique. */
+    public static final String TIER_KEY = "harbor_relic_tier";
+
+    /** rayon du sonar à minerais du Pic-Sismographe (palier 1 / 2+). */
     private static final int SONAR_RADIUS = 7;
+    private static final int SONAR_RADIUS_HI = 10;
     /** période du sonar, en ticks (3 s). */
     private static final int SONAR_PERIOD = 60;
     /** minerais signalés au maximum par balayage (borne serveur). */
@@ -108,31 +130,37 @@ public final class JobRelics {
     /** bûches abattues au maximum par la Hache-Sylve (borne anti-freeze). */
     private static final int FELL_CAP = 180;
 
+    /** bûches abattues par la Hache-Sylve avant l'abattage complet (P1 / P2). */
+    private static final int[] LIMB_LOGS = {2, 5};
+
     /** période du pistage de la Griffe (2 s). */
     private static final int TRACK_PERIOD = 40;
-    /** portée du pistage. */
+    /** portée du pistage (palier 1 / 2+). */
     private static final double TRACK_RADIUS = 20.0;
+    private static final double TRACK_RADIUS_HI = 28.0;
     /** saignée : 4 salves de 2 PV, une par seconde. */
     private static final int BLEED_PULSES = 4;
     private static final float BLEED_DAMAGE = 2.0f;
-    /** taille du paquet exécuté au stade 3. */
-    private static final int PACK = 10;
+    /** taille du paquet exécuté (palier 4 / 5). */
+    private static final int PACK_4 = 5;
+    private static final int PACK_5 = 10;
     /** rayon de l'exécution de groupe hors mobs empilés. */
     private static final double EXEC_RADIUS = 4.0;
 
-    /** multiplicateur d'attente de la Canne des Marées, par stade. */
-    private static final float[] ROD_WAIT = {0.62f, 0.50f, 0.38f};
-    /** chance de double prise, par stade. */
-    private static final float[] ROD_DOUBLE = {0f, 0.35f, 0.55f};
-    /** chance de trésor (stade 3). */
+    /** multiplicateur d'attente de la Canne des Marées, par palier (1..5). */
+    private static final float[] ROD_WAIT = {0.62f, 0.50f, 0.50f, 0.38f, 0.38f};
+    /** chance de double prise, par palier (1..5). */
+    private static final float[] ROD_DOUBLE = {0f, 0f, 0.35f, 0.55f, 0.55f};
+    /** chance de trésor (palier 5). */
     private static final float ROD_TREASURE = 0.15f;
-    /** chance d'espèce rare, table des profondeurs (stade 3). */
+    /** chance d'espèce rare, table des profondeurs (palier 5). */
     private static final float ROD_RARE = 0.20f;
     /** XP pêcheur d'une prise à la Canne des Marées. */
     private static final int ROD_XP = 15;
 
-    /** rayon de la Faux (1 → carré 3×3). */
+    /** rayon de la Faux : 1 → 3×3 (P1), 2 → 5×5 (P2+). */
     private static final int SCYTHE_R = 1;
+    private static final int SCYTHE_R_HI = 2;
 
     /** anti-réentrance des casses de zone. */
     private static final ThreadLocal<Boolean> BUSY = ThreadLocal.withInitial(() -> false);
@@ -143,76 +171,143 @@ public final class JobRelics {
 
     // ═══════════════════════════ contrat de relique ═══════════════════════════
 
-    /** relique = outil de métier verrouillé au niveau 10, à 3 stades. */
+    /** relique = outil de métier verrouillé au niveau 10, à 5 paliers achetés. */
     public interface Relic extends JobGatedItem {
-        @Override default int reqLevel() { return STAGE_LEVEL[0]; }
-        /** nom affiché à la montée de stade. */
+        @Override default int reqLevel() { return TIER_LEVEL[0]; }
+        /** nom affiché à la montée de palier. */
         String relicName();
-        /** libellé des 3 stades. */
+        /** libellé des 5 paliers. */
         String[] stageNames();
+        /** résumé d'une ligne de chaque palier (tooltip + Forge). */
+        String[] tierLines();
     }
 
-    /** stade EFFECTIF du porteur : 0 = verrouillé, 1..3 sinon. */
-    public static int stage(PlayerEntity pl, Jobs.Job job) {
-        if (!(pl instanceof ServerPlayerEntity spl)) return 0;   // le serveur tranche
-        if (spl.isCreative()) return 3;
-        int lv = Jobs.level(spl.getUuid(), job);
-        if (lv >= STAGE_LEVEL[2]) return 3;
-        if (lv >= STAGE_LEVEL[1]) return 2;
-        if (lv >= STAGE_LEVEL[0]) return 1;
-        return 0;
+    /** vrai si l'item est une relique. */
+    public static Relic relicOf(ItemStack stack) {
+        return stack.getItem() instanceof Relic r ? r : null;
     }
 
-    /** stade LU SUR L'OBJET (ce que le client connaît, pour le modèle/tooltip). */
-    public static int stageOf(ItemStack stack) {
+    // ── le palier vit SUR L'OBJET ────────────────────────────────────────────
+
+    /**
+     * Palier gravé sur l'objet, ou {@code 0} si l'objet n'a jamais été migré
+     * (relique d'avant la Forge, ou fraîchement fabriquée).
+     */
+    public static int rawTier(ItemStack stack) {
+        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
+        if (data == null) return 0;
+        NbtCompound nbt = data.copyNbt();
+        if (!nbt.contains(TIER_KEY)) return 0;
+        return MathHelper.clamp(nbt.getInt(TIER_KEY), 1, MAX_TIER);
+    }
+
+    /** palier EFFECTIF : celui de l'objet (créatif = tout débloqué). */
+    public static int tier(PlayerEntity pl, ItemStack stack) {
+        if (pl instanceof ServerPlayerEntity spl && spl.isCreative()) return MAX_TIER;
+        int t = rawTier(stack);
+        return t == 0 ? 1 : t;
+    }
+
+    /** palier LU SUR L'OBJET sans contexte joueur (tooltip client). */
+    public static int tierOf(ItemStack stack) {
+        int t = rawTier(stack);
+        if (t > 0) return t;
+        // pas encore migré : le CustomModelData d'avant vaut 1/2/3 → 1/3/5
         CustomModelDataComponent c = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
-        return c == null ? 1 : Math.max(1, Math.min(3, c.value()));
+        return legacyToTier(c == null ? 1 : c.value());
+    }
+
+    /** ancien stade 1 / 2 / 3 → nouveau palier 1 / 3 / 5. */
+    private static int legacyToTier(int legacyStage) {
+        return switch (MathHelper.clamp(legacyStage, 1, 3)) {
+            case 3 -> 5;
+            case 2 -> 3;
+            default -> 1;
+        };
+    }
+
+    /** grave le palier sur l'objet ET bascule le modèle. Autorité serveur. */
+    public static void setTier(ItemStack stack, int tierValue) {
+        int t = MathHelper.clamp(tierValue, 1, MAX_TIER);
+        NbtComponent.set(DataComponentTypes.CUSTOM_DATA, stack, nbt -> nbt.putInt(TIER_KEY, t));
+        stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(t));
     }
 
     /**
-     * Réécrit le {@code CustomModelData} du stack (donc le modèle affiché) dès
-     * que le niveau du porteur change de palier, et annonce la montée.
-     * Appelé une fois par seconde depuis {@code inventoryTick}.
+     * MIGRATION — appelée une fois par seconde depuis {@code inventoryTick},
+     * elle ne fait quelque chose que si l'objet n'a pas encore de palier gravé.
+     *
+     * <p>On accorde le MAXIMUM entre :
+     * <ul><li>le stade déjà gravé dans l'ancien {@code CustomModelData} ;</li>
+     *     <li>le stade que l'ancien système donnait au porteur pour son niveau
+     *         (10 / 25 / 40) — une relique restée au coffre n'avait jamais été
+     *         estampillée, son propriétaire y avait pourtant droit.</li></ul>
+     * Personne ne perd de progression, et l'opération est idempotente.</p>
      */
-    private static void syncStage(ItemStack stack, World world, Entity holder, Relic relic) {
+    private static void migrate(ItemStack stack, World world, Entity holder) {
         if (world.isClient || !(holder instanceof ServerPlayerEntity pl)) return;
         if (world.getTime() % 20 != 0) return;
-        int st = stage(pl, relic.job());
-        int shown = Math.max(1, st);
+        if (rawTier(stack) > 0) return;                      // déjà migré
+        if (!(stack.getItem() instanceof Relic relic)) return;
+
         CustomModelDataComponent c = stack.get(DataComponentTypes.CUSTOM_MODEL_DATA);
-        int cur = c == null ? 1 : c.value();
-        if (cur == shown) return;
-        stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(shown));
-        if (shown > cur) announce(pl, relic, shown);
+        int fromItem = legacyToTier(c == null ? 1 : c.value());
+        int lv = Jobs.level(pl.getUuid(), relic.job());
+        int fromLevel = lv >= 40 ? 5 : lv >= 25 ? 3 : 1;     // anciens paliers 10/25/40
+        int t = Math.max(fromItem, fromLevel);
+        setTier(stack, t);
+        if (t > 1) {
+            pl.sendMessage(Text.literal("✦ " + relic.relicName()
+                            + " — progression convertie : palier " + t + "/" + MAX_TIER
+                            + " acquis définitivement.")
+                    .styled(s -> s.withColor(0x5AC8E6)), false);
+        }
     }
 
     /** titre + sous-titre + son + gerbe de particules : la relique s'éveille. */
-    private static void announce(ServerPlayerEntity pl, Relic relic, int stage) {
+    public static void announce(ServerPlayerEntity pl, Relic relic, int tierValue) {
         pl.networkHandler.sendPacket(new TitleS2CPacket(
                 Text.literal("§b✦ " + relic.relicName())));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
-                Text.literal("§7Stade " + stage + " — §f" + relic.stageNames()[stage - 1])));
+                Text.literal("§7Palier " + tierValue + "/" + MAX_TIER + " — §f"
+                        + relic.stageNames()[tierValue - 1])));
         ServerWorld sw = pl.getServerWorld();
         sw.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_BEACON_POWER_SELECT,
-                SoundCategory.PLAYERS, 1.0f, 1.0f + 0.15f * stage);
+                SoundCategory.PLAYERS, 1.0f, 0.9f + 0.12f * tierValue);
+        sw.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_ANVIL_USE,
+                SoundCategory.BLOCKS, 0.8f, 0.9f);
+        if (tierValue >= MAX_TIER) {
+            sw.playSound(null, pl.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
+                    SoundCategory.PLAYERS, 0.8f, 1.0f);
+        }
         sw.spawnParticles(ParticleTypes.END_ROD, pl.getX(), pl.getBodyY(1.1), pl.getZ(),
-                50, 0.45, 0.75, 0.45, 0.10);
+                50 + 20 * tierValue, 0.45, 0.75, 0.45, 0.10);
         sw.spawnParticles(ParticleTypes.ENCHANT, pl.getX(), pl.getBodyY(1.1), pl.getZ(),
-                60, 0.6, 0.9, 0.6, 0.8);
-        pl.sendMessage(Text.literal("✦ " + relic.relicName() + " — stade " + stage + " : "
-                + relic.stageNames()[stage - 1]).styled(s -> s.withColor(0x5AC8E6)), false);
+                60 + 20 * tierValue, 0.6, 0.9, 0.6, 0.8);
+        sw.spawnParticles(ParticleTypes.GLOW, pl.getX(), pl.getBodyY(1.0), pl.getZ(),
+                30, 0.5, 0.6, 0.5, 0.05);
+        pl.sendMessage(Text.literal("✦ " + relic.relicName() + " — palier " + tierValue + " : "
+                + relic.stageNames()[tierValue - 1]).styled(s -> s.withColor(0x5AC8E6)), false);
     }
 
     /** ligne de tooltip commune à toutes les reliques. */
     private static void relicTooltip(List<Text> tooltip, Relic relic, ItemStack stack, String[] lines) {
-        int st = stageOf(stack);
-        tooltip.add(Text.literal("✦ Relique de " + Jobs.displayName(relic.job()))
+        int t = tierOf(stack);
+        tooltip.add(Text.literal("✦ Relique de " + Jobs.displayName(relic.job())
+                        + " — palier " + t + "/" + MAX_TIER)
                 .formatted(Formatting.AQUA));
-        for (int i = 0; i < 3; i++) {
-            boolean on = st >= i + 1;
-            tooltip.add(Text.literal((on ? "▸ " : "🔒 ") + "Stade " + (i + 1)
-                            + " (niv. " + STAGE_LEVEL[i] + ") — " + lines[i])
+        for (int i = 0; i < MAX_TIER; i++) {
+            boolean on = t >= i + 1;
+            tooltip.add(Text.literal((on ? "▸ " : "🔒 ") + "P" + (i + 1) + " — " + lines[i])
                     .formatted(on ? Formatting.WHITE : Formatting.DARK_GRAY));
+        }
+        if (t < MAX_TIER) {
+            tooltip.add(Text.literal("⚒ Forge des Reliques : palier " + (t + 1)
+                            + " — niv. " + TIER_LEVEL[t] + ", "
+                            + Gold.format(RelicForge.goldCost(t + 1)) + " Or + matériaux")
+                    .formatted(Formatting.GOLD));
+        } else {
+            tooltip.add(Text.literal("★ Relique accomplie").formatted(Formatting.GOLD));
         }
     }
 
@@ -269,11 +364,10 @@ public final class JobRelics {
             BUSY.set(true);
             try {
                 if (tool.getItem() instanceof SeismicPickItem) {
-                    int st = stage(pl, Jobs.Job.MINEUR);
-                    if (st >= 2) quarry(sw, pl, pos, tool, st);
+                    int t = tier(pl, tool);
+                    if (t >= 3) quarry(sw, pl, pos, tool, t);
                 } else if (tool.getItem() instanceof SylvanAxeItem && state.isIn(BlockTags.LOGS)) {
-                    int st = stage(pl, Jobs.Job.BUCHERON);
-                    if (st >= 1) fell(sw, pl, pos, state, tool, st);
+                    fell(sw, pl, pos, state, tool, tier(pl, tool));
                 }
             } finally {
                 BUSY.set(false);
@@ -290,10 +384,11 @@ public final class JobRelics {
             if (!(source.getAttacker() instanceof ServerPlayerEntity pl)) return;
             if (!(pl.getMainHandStack().getItem() instanceof TrackerClawItem)) return;
             if (!(dead.getWorld() instanceof ServerWorld sw)) return;
-            if (stage(pl, Jobs.Job.CHASSEUR) < 3) return;
+            int t = tier(pl, pl.getMainHandStack());
+            if (t < 4) return;
             EXEC.set(true);
             try {
-                executeGroup(sw, pl, dead);
+                executeGroup(sw, pl, dead, t >= 5 ? PACK_5 : PACK_4);
             } finally {
                 EXEC.set(false);
             }
@@ -331,17 +426,24 @@ public final class JobRelics {
         @Override public Jobs.Job job() { return Jobs.Job.MINEUR; }
         @Override public String relicName() { return "Pic-Sismographe"; }
         @Override public String[] stageNames() {
-            return new String[]{"Sondeur", "Percuteur", "Faille"};
+            return new String[]{"Sondeur", "Prospecteur", "Percuteur", "Faille", "Grande Veine"};
+        }
+        @Override public String[] tierLines() {
+            return new String[]{
+                    "sonar à minerais (" + SONAR_RADIUS + " blocs)",
+                    "sonar élargi (" + SONAR_RADIUS_HI + " blocs)",
+                    "mine en 3×1",
+                    "mine en 3×3",
+                    "mine en 3×3, butin téléporté"};
         }
 
         @Override
         public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
-            syncStage(stack, world, entity, this);
+            migrate(stack, world, entity);
             if (!selected || world.isClient) return;
             if (!(entity instanceof ServerPlayerEntity pl) || !(world instanceof ServerWorld sw)) return;
             if (world.getTime() % SONAR_PERIOD != 0) return;
-            if (stage(pl, Jobs.Job.MINEUR) < 1) return;
-            sonar(sw, pl);
+            sonar(sw, pl, tier(pl, stack) >= 2 ? SONAR_RADIUS_HI : SONAR_RADIUS);
         }
 
         @Override
@@ -351,21 +453,18 @@ public final class JobRelics {
 
         @Override
         public void appendTooltip(ItemStack stack, TooltipContext ctx, List<Text> tooltip, TooltipType type) {
-            relicTooltip(tooltip, this, stack, new String[]{
-                    "sonar à minerais (" + SONAR_RADIUS + " blocs)",
-                    "mine en 3×1",
-                    "mine en 3×3, butin téléporté"});
+            relicTooltip(tooltip, this, stack, tierLines());
         }
     }
 
     /** balayage de minerais : particules envoyées AU SEUL porteur. */
-    private static void sonar(ServerWorld sw, ServerPlayerEntity pl) {
+    private static void sonar(ServerWorld sw, ServerPlayerEntity pl, int radius) {
         BlockPos c = pl.getBlockPos();
         BlockPos.Mutable m = new BlockPos.Mutable();
         int found = 0;
-        for (int dy = -SONAR_RADIUS; dy <= SONAR_RADIUS; dy++) {
-            for (int dx = -SONAR_RADIUS; dx <= SONAR_RADIUS; dx++) {
-                for (int dz = -SONAR_RADIUS; dz <= SONAR_RADIUS; dz++) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
                     m.set(c.getX() + dx, c.getY() + dy, c.getZ() + dz);
                     if (!isOre(sw.getBlockState(m))) continue;
                     sw.spawnParticles(pl, ParticleTypes.ELECTRIC_SPARK, true,
@@ -387,14 +486,14 @@ public final class JobRelics {
         return p.endsWith("_ore") || p.equals("ancient_debris");
     }
 
-    /** stade 2 : ligne de 3 ; stade 3 : plan 3×3 + butin téléporté. */
+    /** palier 3 : ligne de 3 ; palier 4+ : plan 3×3 ; palier 5 : butin téléporté. */
     private static void quarry(ServerWorld sw, ServerPlayerEntity pl, BlockPos center,
-                               ItemStack tool, int stage) {
+                               ItemStack tool, int tier) {
         Vec3d look = pl.getRotationVec(1f);
         Direction axis = Direction.getFacing(look.x, look.y, look.z);
         List<BlockPos> targets = new ArrayList<>();
 
-        if (stage == 2) {
+        if (tier == 3) {
             Direction side = axis.getAxis() == Direction.Axis.Y
                     ? pl.getHorizontalFacing().rotateYClockwise()
                     : axis.rotateYClockwise();
@@ -416,7 +515,7 @@ public final class JobRelics {
         int raw = 0;
         for (BlockPos p : targets) {
             if (tool.isEmpty()) break;
-            raw += breakExtra(sw, pl, p, tool, 2, stage >= 3);
+            raw += breakExtra(sw, pl, p, tool, 2, tier >= 5);
         }
         Jobs.addAreaXp(pl, Jobs.Job.MINEUR, raw);
     }
@@ -430,12 +529,20 @@ public final class JobRelics {
         @Override public Jobs.Job job() { return Jobs.Job.BUCHERON; }
         @Override public String relicName() { return "Hache-Sylve"; }
         @Override public String[] stageNames() {
-            return new String[]{"Ébrancheuse", "Abatteuse", "Sylve"};
+            return new String[]{"Ébrancheuse", "Élagueuse", "Abatteuse", "Semeuse", "Sylve"};
+        }
+        @Override public String[] tierLines() {
+            return new String[]{
+                    (LIMB_LOGS[0] + 1) + " bûches d'un coup",
+                    (LIMB_LOGS[1] + 1) + " bûches d'un coup",
+                    "abat l'arbre entier",
+                    "abat l'arbre + replante la souche",
+                    "abat, replante + pousses bonus"};
         }
 
         @Override
         public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
-            syncStage(stack, world, entity, this);
+            migrate(stack, world, entity);
         }
 
         @Override
@@ -445,21 +552,19 @@ public final class JobRelics {
 
         @Override
         public void appendTooltip(ItemStack stack, TooltipContext ctx, List<Text> tooltip, TooltipType type) {
-            relicTooltip(tooltip, this, stack, new String[]{
-                    "3 bûches d'un coup",
-                    "abat l'arbre entier",
-                    "replante + pousses bonus"});
+            relicTooltip(tooltip, this, stack, tierLines());
         }
     }
 
     private static void fell(ServerWorld sw, ServerPlayerEntity pl, BlockPos origin,
-                             BlockState logState, ItemStack tool, int stage) {
+                             BlockState logState, ItemStack tool, int tier) {
         int raw = 0;
 
-        if (stage == 1) {
-            // 3 bûches EN TOUT : celle du joueur + 2 dans le tronc
+        if (tier <= 2) {
+            // ébranchage : la bûche du joueur + N dans le tronc
+            int extra = LIMB_LOGS[tier - 1];
             BlockPos p = origin;
-            for (int i = 0; i < 2 && !tool.isEmpty(); i++) {
+            for (int i = 0; i < extra && !tool.isEmpty(); i++) {
                 p = p.up();
                 if (!sw.getBlockState(p).isIn(BlockTags.LOGS)) break;
                 raw += breakExtra(sw, pl, p, tool, 1, false);
@@ -490,12 +595,13 @@ public final class JobRelics {
             }
         }
 
-        if (stage >= 3) replant(sw, pl, origin, logState);
+        if (tier >= 4) replant(sw, pl, origin, logState, tier >= 5);
         Jobs.addAreaXp(pl, Jobs.Job.BUCHERON, raw);
     }
 
-    /** stade 3 : une pousse au pied de la souche + 1 à 2 pousses en butin. */
-    private static void replant(ServerWorld sw, ServerPlayerEntity pl, BlockPos stump, BlockState logState) {
+    /** palier 4 : une pousse au pied de la souche ; palier 5 : + 1 à 2 pousses en butin. */
+    private static void replant(ServerWorld sw, ServerPlayerEntity pl, BlockPos stump,
+                                BlockState logState, boolean bonusDrop) {
         Block sapling = saplingFor(logState.getBlock());
         if (sapling == null) return;
 
@@ -504,10 +610,15 @@ public final class JobRelics {
             sw.setBlockState(stump, st, Block.NOTIFY_ALL);
             Jobs.markToolPlanted(sw, stump);          // pas d'XP sur ce qu'on a planté
         }
-        int bonus = 1 + sw.random.nextInt(2);
-        Block.dropStack(sw, stump, new ItemStack(sapling, bonus));
         sw.spawnParticles(ParticleTypes.HAPPY_VILLAGER, stump.getX() + 0.5, stump.getY() + 0.6,
                 stump.getZ() + 0.5, 14, 0.4, 0.3, 0.4, 0.02);
+        if (!bonusDrop) {
+            pl.sendMessage(Text.literal("🌱 La Sylve replante la souche")
+                    .styled(s -> s.withColor(0x8FD24F)), true);
+            return;
+        }
+        int bonus = 1 + sw.random.nextInt(2);
+        Block.dropStack(sw, stump, new ItemStack(sapling, bonus));
         pl.sendMessage(Text.literal("🌱 La Sylve replante (+" + bonus + " pousse"
                 + (bonus > 1 ? "s" : "") + ")").styled(s -> s.withColor(0x8FD24F)), true);
     }
@@ -556,24 +667,31 @@ public final class JobRelics {
         @Override public Jobs.Job job() { return Jobs.Job.CHASSEUR; }
         @Override public String relicName() { return "Griffe du Traqueur"; }
         @Override public String[] stageNames() {
-            return new String[]{"Pisteuse", "Saigneuse", "Faucheuse"};
+            return new String[]{"Pisteuse", "Limier", "Saigneuse", "Faucheuse", "Hécatombe"};
+        }
+        @Override public String[] tierLines() {
+            return new String[]{
+                    "surligne les mobs blessés (" + (int) TRACK_RADIUS + " blocs)",
+                    "pistage élargi (" + (int) TRACK_RADIUS_HI + " blocs)",
+                    "saignée : " + BLEED_PULSES + " × " + (int) BLEED_DAMAGE + " PV",
+                    "exécute les mobs par paquets de " + PACK_4,
+                    "exécute les mobs par paquets de " + PACK_5};
         }
 
         @Override
         public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
-            syncStage(stack, world, entity, this);
+            migrate(stack, world, entity);
             if (!selected || world.isClient) return;
             if (!(entity instanceof ServerPlayerEntity pl) || !(world instanceof ServerWorld sw)) return;
             if (world.getTime() % TRACK_PERIOD != 0) return;
-            if (stage(pl, Jobs.Job.CHASSEUR) < 1) return;
-            track(sw, pl);
+            track(sw, pl, tier(pl, stack) >= 2 ? TRACK_RADIUS_HI : TRACK_RADIUS);
         }
 
         @Override
         public boolean postHit(ItemStack stack, LivingEntity target, LivingEntity attacker) {
             boolean r = super.postHit(stack, target, attacker);
             if (attacker instanceof ServerPlayerEntity pl && target.isAlive()
-                    && stage(pl, Jobs.Job.CHASSEUR) >= 2) {
+                    && tier(pl, stack) >= 3) {
                 startBleed(target, pl);
             }
             return r;
@@ -581,17 +699,14 @@ public final class JobRelics {
 
         @Override
         public void appendTooltip(ItemStack stack, TooltipContext ctx, List<Text> tooltip, TooltipType type) {
-            relicTooltip(tooltip, this, stack, new String[]{
-                    "surligne les mobs blessés (" + (int) TRACK_RADIUS + " blocs)",
-                    "saignée : " + BLEED_PULSES + " × " + (int) BLEED_DAMAGE + " PV",
-                    "exécute les mobs par paquets de " + PACK});
+            relicTooltip(tooltip, this, stack, tierLines());
         }
     }
 
     /** pistage : tout mob BLESSÉ à portée s'illumine pour le porteur (et son équipage). */
-    private static void track(ServerWorld sw, ServerPlayerEntity pl) {
+    private static void track(ServerWorld sw, ServerPlayerEntity pl, double radius) {
         for (LivingEntity le : sw.getEntitiesByClass(LivingEntity.class,
-                pl.getBoundingBox().expand(TRACK_RADIUS),
+                pl.getBoundingBox().expand(radius),
                 e -> e.isAlive() && e != pl && !(e instanceof PlayerEntity)
                         && e.getHealth() < e.getMaxHealth())) {
             le.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, TRACK_PERIOD + 20, 0,
@@ -645,12 +760,12 @@ public final class JobRelics {
     }
 
     /**
-     * Stade 3 — exécution par paquets de {@link #PACK}. Sur un mob EMPILÉ
+     * Paliers 4/5 — exécution par paquets de {@code pack}. Sur un mob EMPILÉ
      * ({@link StackMobs}), le kill vanilla vient d'en retirer 1 et de faire
-     * renaître le reste : on retire 9 de plus à l'héritier. Hors pile, on
-     * achève jusqu'à 9 mobs du même type très proches.
+     * renaître le reste : on retire {@code pack−1} de plus à l'héritier. Hors
+     * pile, on achève jusqu'à {@code pack−1} mobs du même type très proches.
      */
-    private static void executeGroup(ServerWorld sw, ServerPlayerEntity pl, LivingEntity dead) {
+    private static void executeGroup(ServerWorld sw, ServerPlayerEntity pl, LivingEntity dead, int pack) {
         if (StackMobs.stackOf(dead) > 1) {
             LivingEntity heir = null;
             for (LivingEntity e : sw.getEntitiesByClass(LivingEntity.class,
@@ -660,13 +775,13 @@ public final class JobRelics {
                 if (heir == null || StackMobs.stackOf(e) > StackMobs.stackOf(heir)) heir = e;
             }
             if (heir != null) {
-                int left = StackMobs.stackOf(heir) - (PACK - 1);
+                int left = StackMobs.stackOf(heir) - (pack - 1);
                 if (left <= 0) {
                     heir.discard();
                 } else {
                     StackMobs.setStack(heir, left);
                 }
-                execFx(sw, pl, dead, PACK);
+                execFx(sw, pl, dead, pack);
                 return;
             }
         }
@@ -676,7 +791,7 @@ public final class JobRelics {
                 dead.getBoundingBox().expand(EXEC_RADIUS),
                 e -> e != dead && e.isAlive() && e.getType() == dead.getType()
                         && !(e instanceof PlayerEntity))) {
-            if (killed >= PACK) break;
+            if (killed >= pack) break;
             le.timeUntilRegen = 0;
             le.damage(sw.getDamageSources().playerAttack(pl), le.getMaxHealth() * 4f + 100f);
             killed++;
@@ -704,12 +819,21 @@ public final class JobRelics {
         @Override public Jobs.Job job() { return Jobs.Job.PECHEUR; }
         @Override public String relicName() { return "Canne des Marées"; }
         @Override public String[] stageNames() {
-            return new String[]{"Étale", "Flux", "Grande marée"};
+            return new String[]{"Étale", "Flux", "Reflux", "Marée", "Grande marée"};
+        }
+        @Override public String[] tierLines() {
+            return new String[]{
+                    "attente −" + Math.round((1 - ROD_WAIT[0]) * 100) + " %",
+                    "attente −" + Math.round((1 - ROD_WAIT[1]) * 100) + " %",
+                    "double prise " + Math.round(ROD_DOUBLE[2] * 100) + " %",
+                    "attente −" + Math.round((1 - ROD_WAIT[3]) * 100) + " %, double "
+                            + Math.round(ROD_DOUBLE[3] * 100) + " %",
+                    "trésors + espèces rares des profondeurs"};
         }
 
         @Override
         public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
-            syncStage(stack, world, entity, this);
+            migrate(stack, world, entity);
         }
 
         @Override
@@ -721,8 +845,7 @@ public final class JobRelics {
             if (!(world instanceof ServerWorld sw) || !(user instanceof ServerPlayerEntity pl)) {
                 return TypedActionResult.pass(stack);
             }
-            int st = stage(pl, Jobs.Job.PECHEUR);
-            if (st < 1) return TypedActionResult.fail(stack);
+            int st = tier(pl, stack);
 
             EquipmentSlot slot = hand == Hand.OFF_HAND ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
             List<TripleBobberEntity> lines = sw.getEntitiesByClass(TripleBobberEntity.class,
@@ -761,25 +884,21 @@ public final class JobRelics {
 
         @Override
         public void appendTooltip(ItemStack stack, TooltipContext ctx, List<Text> tooltip, TooltipType type) {
-            relicTooltip(tooltip, this, stack, new String[]{
-                    "attente −" + Math.round((1 - ROD_WAIT[0]) * 100) + " %",
-                    "−" + Math.round((1 - ROD_WAIT[1]) * 100) + " %, double prise "
-                            + Math.round(ROD_DOUBLE[1] * 100) + " %",
-                    "−" + Math.round((1 - ROD_WAIT[2]) * 100) + " %, trésors + espèces rares"});
+            relicTooltip(tooltip, this, stack, tierLines());
         }
     }
 
-    /** double prise / trésor / espèce rare, selon le stade de la canne. */
+    /** double prise / trésor / espèce rare, selon le palier de la canne. */
     private static void tidalBonus(ServerWorld sw, ServerPlayerEntity pl, ItemStack rod,
-                                   Fishing.Bait bait, int stage) {
-        float dbl = ROD_DOUBLE[stage - 1];
+                                   Fishing.Bait bait, int tier) {
+        float dbl = ROD_DOUBLE[tier - 1];
         if (dbl > 0 && pl.getRandom().nextFloat() < dbl) {
             give(pl, Fishing.rollCatch(pl, bait, false));
             Jobs.addFisherXp(pl, 5);
             pl.sendMessage(Text.literal("🎣 La marée double la prise !")
                     .styled(s -> s.withColor(0x5AC8E6)), true);
         }
-        if (stage < 3) return;
+        if (tier < MAX_TIER) return;
 
         if (pl.getRandom().nextFloat() < ROD_RARE) {
             give(pl, Fishing.rollCatch(pl, bait, true));    // table des PROFONDEURS
@@ -821,12 +940,20 @@ public final class JobRelics {
         @Override public Jobs.Job job() { return Jobs.Job.AGRICULTEUR; }
         @Override public String relicName() { return "Faux de l'Abondance"; }
         @Override public String[] stageNames() {
-            return new String[]{"Moisson", "Semailles", "Abondance"};
+            return new String[]{"Moisson", "Fenaison", "Semailles", "Glanage", "Abondance"};
+        }
+        @Override public String[] tierLines() {
+            return new String[]{
+                    "récolte en 3×3",
+                    "récolte en 5×5",
+                    "récolte 5×5 + replante",
+                    "+ butin doublé 1 fois sur 2",
+                    "+ butin toujours doublé"};
         }
 
         @Override
         public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
-            syncStage(stack, world, entity, this);
+            migrate(stack, world, entity);
         }
 
         @Override
@@ -838,18 +965,19 @@ public final class JobRelics {
             if (!(world instanceof ServerWorld sw) || !(user instanceof ServerPlayerEntity pl)) {
                 return super.useOnBlock(ctx);
             }
-            int st = stage(pl, Jobs.Job.AGRICULTEUR);
-            if (st < 1) return ActionResult.FAIL;
+            ItemStack held = ctx.getStack();
+            int st = tier(pl, held);
 
             BlockPos center = ctx.getBlockPos();
             if (!isRipe(world.getBlockState(center)) && isRipe(world.getBlockState(center.up()))) {
                 center = center.up();
             }
 
-            ItemStack tool = ctx.getStack();
+            ItemStack tool = held;
+            int r = st >= 2 ? SCYTHE_R_HI : SCYTHE_R;
             int raw = 0, harvested = 0;
-            for (int dx = -SCYTHE_R; dx <= SCYTHE_R; dx++) {
-                for (int dz = -SCYTHE_R; dz <= SCYTHE_R; dz++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
                     int got = harvest(sw, pl, center.add(dx, 0, dz), tool, st);
                     if (got >= 0) { raw += got; harvested++; }
                 }
@@ -860,10 +988,10 @@ public final class JobRelics {
             tool.damage(harvested, pl, ctx.getHand() == Hand.OFF_HAND
                     ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND);
             world.playSound(null, center, SoundEvents.BLOCK_CROP_BREAK, SoundCategory.BLOCKS, 0.9f, 1.05f);
-            sw.spawnParticles(st >= 3 ? ParticleTypes.HAPPY_VILLAGER : ParticleTypes.COMPOSTER,
+            sw.spawnParticles(st >= 4 ? ParticleTypes.HAPPY_VILLAGER : ParticleTypes.COMPOSTER,
                     center.getX() + 0.5, center.getY() + 0.6, center.getZ() + 0.5,
                     12 + harvested * 2, 1.2, 0.2, 1.2, 0.02);
-            if (st >= 3) {
+            if (st >= 5) {
                 pl.sendMessage(Text.literal("🌾 Abondance — récolte doublée")
                         .styled(s -> s.withColor(0xF2B33D)), true);
             }
@@ -877,10 +1005,7 @@ public final class JobRelics {
 
         @Override
         public void appendTooltip(ItemStack stack, TooltipContext ctx, List<Text> tooltip, TooltipType type) {
-            relicTooltip(tooltip, this, stack, new String[]{
-                    "récolte en 3×3",
-                    "récolte + replante",
-                    "récolte + replante + butin doublé"});
+            relicTooltip(tooltip, this, stack, tierLines());
         }
     }
 
@@ -890,20 +1015,22 @@ public final class JobRelics {
     }
 
     /**
-     * Récolte UNE case. Stade 1 : casse net. Stade 2+ : remet la pousse à zéro
-     * (replant) en gardant une graine. Stade 3 : butin doublé.
+     * Récolte UNE case. Paliers 1-2 : casse net. Palier 3+ : remet la pousse à
+     * zéro (replant) en gardant une graine. Palier 4 : butin doublé une fois
+     * sur deux. Palier 5 : butin toujours doublé.
      *
      * @return l'XP BRUTE du bloc, ou {@code -1} si rien n'était mûr.
      */
     private static int harvest(ServerWorld sw, ServerPlayerEntity pl, BlockPos p,
-                               ItemStack tool, int stage) {
+                               ItemStack tool, int tier) {
         BlockState st = sw.getBlockState(p);
         if (!isRipe(st)) return -1;
 
         int raw = Jobs.onAreaBlockBroken(pl, sw, p, st, null, tool);
         List<ItemStack> drops = Block.getDroppedStacks(st, sw, p, null, pl, tool);
+        boolean doubled = tier >= 5 || (tier == 4 && pl.getRandom().nextFloat() < 0.5f);
 
-        if (stage >= 2) {
+        if (tier >= 3) {
             ItemStack seed = st.getBlock().getPickStack(sw, p, st);
             if (!seed.isEmpty()) {
                 for (ItemStack s : drops) {
@@ -913,11 +1040,11 @@ public final class JobRelics {
         }
         for (ItemStack s : drops) {
             if (s.isEmpty()) continue;
-            if (stage >= 3) s.setCount(s.getCount() * 2);
+            if (doubled) s.setCount(s.getCount() * 2);
             Block.dropStack(sw, p, s);
         }
 
-        if (stage >= 2) {
+        if (tier >= 3) {
             BlockState replant = st.getBlock() instanceof CropBlock c
                     ? c.withAge(0)
                     : st.with(NetherWartBlock.AGE, 0);

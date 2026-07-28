@@ -54,13 +54,13 @@ public final class AquaFarmGuide {
                 if (!carriesSeeds(pl)) continue;
                 set(pl, F_SEEDS);
                 Notices.toast(pl, "🌱", "toast.harbor.aquafarm.seeds", Notices.GOLD);
-                pl.sendMessage(Text.literal("🌱 ").setStyle(Chat.style(0x9BE8A7))
+                Notify.info(pl, Text.literal("🌱 ").setStyle(Chat.style(0x9BE8A7))
                         .append(Text.literal("Tes graines poussent en pleine mer sur un ")
                                 .setStyle(Chat.style(0xE8F5EC)))
                         .append(Text.literal("Potager marin").setStyle(Chat.style(0x5AE68C)))
                         .append(Text.literal(" — craft : 7 planches + 1 terre.")
                                 .setStyle(Chat.style(0xE8F5EC)))
-                        .append(Text.literal("  ▸ recettes, touche H").setStyle(Chat.style(0x8FD8FF))), false);
+                        .append(Text.literal("  ▸ recettes, touche H").setStyle(Chat.style(0x8FD8FF))));
             }
         });
     }
@@ -70,11 +70,11 @@ public final class AquaFarmGuide {
         if (has(pl, F_PLACED)) return;
         set(pl, F_PLACED);
         Notices.toast(pl, "🌾", "toast.harbor.aquafarm.placed", Notices.GOLD);
-        pl.sendMessage(Text.literal("🌾 ").setStyle(Chat.style(0x9BE8A7))
+        Notify.info(pl, Text.literal("🌾 ").setStyle(Chat.style(0x9BE8A7))
                 .append(Text.literal("Clic droit avec une graine pour planter — ")
                         .setStyle(Chat.style(0xE8F5EC)))
                 .append(Text.literal("récolte au clic droit, replante toute seule.")
-                        .setStyle(Chat.style(0x5AE68C))), false);
+                        .setStyle(Chat.style(0x5AE68C))));
     }
 
     /** le joueur porte-t-il une graine/bouture plantable dans un bac ? */

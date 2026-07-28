@@ -376,6 +376,7 @@ public class HarborClient implements ClientModInitializer {
         TpRequestHud.init();   // panneau SDF des demandes de TP (/tpa) + raccourcis V/B
         ToastHud.init();       // toasts SDF des confirmations (home, heal, gamemode…) + AFK
         JoinFeedHud.init();    // fil de connexions join/leave (bas-droite, détourné du chat)
+        InfoFeedHud.init();    // FIL D'INFOS : tout le bruit systémique du mod (milieu-gauche)
         AchievementToastHud.init();   // toast « succès débloqué » (item + nom, coin haut-droit)
         QuestToastHud.init();   // toast « objectif accompli » (Journal de bord, coin haut-gauche)
         JobToastHud.init();     // toast « niveau de métier » (bannière + éclat, coin haut-droit)
@@ -650,6 +651,7 @@ public class HarborClient implements ClientModInitializer {
         // /metiers → les 5 métiers (niveaux, jauges, paliers)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.JobsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
+                    JobTooltipStyle.apply(payload);   // niveaux → ligne de déblocage des tooltips
                     if (ctx.client().currentScreen instanceof JobsScreen js) js.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new JobsScreen(payload));
                 }));
@@ -741,8 +743,14 @@ public class HarborClient implements ClientModInitializer {
             if (mc.player == null || mc.options.hudHidden || mc.player.isCreative()
                     || mc.player.isSpectator()) return;
             int sw2 = ctx.getScaledWindowWidth(), sh2 = ctx.getScaledWindowHeight();
+            // Rangée de faim VANILLA = sh-39 ; les bulles d'air vanilla montent
+            // à sh-49 exactement dans les mêmes conditions que ci-dessous. La
+            // soif se pose donc un étage au-dessus de la faim, et deux quand
+            // les bulles sont là (convention des mods de survie).
             int y = sh2 - 49;
-            if (mc.player.getAir() < mc.player.getMaxAir()) y -= 10;   // laisse la place aux bulles
+            boolean bubbles = mc.player.isSubmergedIn(net.minecraft.registry.tag.FluidTags.WATER)
+                    || mc.player.getAir() < mc.player.getMaxAir();
+            if (bubbles) y -= 10;   // laisse la place aux bulles vanilla
 
             // la jauge affichée glisse vers la vraie valeur (animation de perte)
             shownThirst += (clientThirst - shownThirst) * 0.12f;

@@ -193,8 +193,8 @@ public final class Graves {
                     List<Grave> mine = new ArrayList<>();
                     for (Grave g : GRAVES) if (g.owner.equals(pl.getUuid())) mine.add(g);
                     if (mine.isEmpty()) {
-                        pl.sendMessage(net.minecraft.text.Text.literal("✔ Aucune tombe — ton barda est sur toi.")
-                                .setStyle(Chat.style(0x5AE68C)), false);
+                        Notify.action(pl, net.minecraft.text.Text.literal("✔ Aucune tombe — ton barda est sur toi.")
+                                .setStyle(Chat.style(0x5AE68C)));
                         return 0;
                     }
                     for (Grave g : mine) {

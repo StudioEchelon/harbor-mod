@@ -89,8 +89,8 @@ public final class Expedition {
                     && inExpeditionSea(attacker.getServerWorld())
                     && PVP.contains(victim.getUuid()) && PVP.contains(attacker.getUuid());
             if (!allowed) {
-                attacker.sendMessage(Text.translatable("harbor.expedition.pvp.blocked")
-                        .setStyle(Chat.style(0x9AB0C8)), true);
+                Notify.action(attacker, Text.translatable("harbor.expedition.pvp.blocked")
+                        .setStyle(Chat.style(0x9AB0C8)));
                 return false;
             }
             return true;
@@ -134,7 +134,7 @@ public final class Expedition {
         if (pl == null || server == null) return 0;
         ServerWorld sea = server.getWorld(Rafts.OCEAN);
         if (sea == null) {
-            pl.sendMessage(Text.translatable("harbor.expedition.msg.no_sea").setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.expedition.msg.no_sea").setStyle(Chat.style(0xE0645A)));
             return 0;
         }
         if (inExpeditionSea(pl.getServerWorld())) {
@@ -175,8 +175,8 @@ public final class Expedition {
                 x + 0.5, waterY + 0.4, z + 0.5, 30, 1.5, 0.3, 1.5, 0.1);
         sea.playSound(null, new BlockPos(x, surf, z), SoundEvents.ITEM_ELYTRA_FLYING,
                 SoundCategory.PLAYERS, 0.5f, 1.3f);
-        pl.sendMessage(Text.translatable("harbor.expedition.msg.depart").setStyle(Chat.style(0x54C8E6)), false);
-        pl.sendMessage(Text.translatable("harbor.expedition.msg.pvp_hint").setStyle(Chat.style(0x9AB0C8)), false);
+        Notify.info(pl, Text.translatable("harbor.expedition.msg.depart").setStyle(Chat.style(0x54C8E6)));
+        Notify.info(pl, Text.translatable("harbor.expedition.msg.pvp_hint").setStyle(Chat.style(0x9AB0C8)));
         return 1;
     }
 
@@ -197,7 +197,7 @@ public final class Expedition {
         } else {
             Spawn.sendToSpawn(pl);
         }
-        pl.sendMessage(Text.translatable("harbor.expedition.msg.home").setStyle(Chat.style(0x54E68A)), false);
+        Notify.info(pl, Text.translatable("harbor.expedition.msg.home").setStyle(Chat.style(0x54E68A)));
         return 1;
     }
 
@@ -205,15 +205,15 @@ public final class Expedition {
     private static int togglePvp(ServerPlayerEntity pl) {
         if (pl == null) return 0;
         if (!inExpeditionSea(pl.getServerWorld())) {
-            pl.sendMessage(Text.translatable("harbor.expedition.pvp.only_sea").setStyle(Chat.style(0x9AB0C8)), false);
+            Notify.action(pl, Text.translatable("harbor.expedition.pvp.only_sea").setStyle(Chat.style(0x9AB0C8)));
             return 0;
         }
         UUID id = pl.getUuid();
         boolean on;
         if (PVP.contains(id)) { PVP.remove(id); on = false; }
         else { PVP.add(id); on = true; }
-        pl.sendMessage(Text.translatable(on ? "harbor.expedition.pvp.on" : "harbor.expedition.pvp.off")
-                .setStyle(Chat.style(on ? 0xD64538 : 0x54E68A)), false);
+        Notify.action(pl, Text.translatable(on ? "harbor.expedition.pvp.on" : "harbor.expedition.pvp.off")
+                .setStyle(Chat.style(on ? 0xD64538 : 0x54E68A)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 on ? SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE : SoundEvents.BLOCK_LANTERN_PLACE,
                 SoundCategory.PLAYERS, 0.7f, on ? 0.8f : 1.2f);

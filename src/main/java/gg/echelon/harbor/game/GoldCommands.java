@@ -56,7 +56,7 @@ public final class GoldCommands {
                 + Gold.format(amount) + " Or §7(solde : " + Gold.format(bal) + ")"), true);
         ServerPlayerEntity pl = Gold.server() != null ? Gold.server().getPlayerManager().getPlayer(id) : null;
         if (pl != null && mode != 1) {
-            pl.sendMessage(Text.literal("§6⛃ §fTon solde d'Or est maintenant de §6" + Gold.format(bal)), false);
+            Notify.action(pl, Text.literal("§6⛃ §fTon solde d'Or est maintenant de §6" + Gold.format(bal)));
         }
         if (pl != null) {
             Notices.toast(pl, "⛃", "toast.harbor.gold.balance", Gold.format(bal), Notices.GOLD);

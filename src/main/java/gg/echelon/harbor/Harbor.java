@@ -357,7 +357,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.HarborBows.init();       // arc en ossements / de marée / du guetteur
         gg.echelon.harbor.game.HarborPistols.init();    // 4 pistolets à munition spéciale + bombe de calamar
         gg.echelon.harbor.game.HarborArrows.init();     // 15 munitions custom (arc vanilla + arcs Harbor)
-        gg.echelon.harbor.game.JobRelics.init();        // 5 reliques de métier évolutives (3 stades)
+        gg.echelon.harbor.game.JobRelics.init();        // 5 reliques de métier évolutives (5 paliers)
+        gg.echelon.harbor.game.RelicForge.init();       // station où l'on ACHÈTE le palier suivant
         HarborAlembic.init();                            // potions Harbor + alambic en sphène
         HarborUndead.init();                             // morts-vivants marins + 3 mini-boss + lanterne
         HarborAquaFarms.init();                         // verger flottant + bac à canne + parc à algues
@@ -366,6 +367,7 @@ public class Harbor implements ModInitializer {
         HarborAutomation.init();                        // foreuse + concasseur + scie automatique
         gg.echelon.harbor.game.MobBestiary.init();      // bestiaire des créatures (« Pokédex » des mobs)
         gg.echelon.harbor.game.CombatTower.init();      // tour de combat à étages infinis (+ 2 dalles)
+        gg.echelon.harbor.game.AbyssMark.init();        // marque des abysses (+50 % dégâts subis) posée par le phare d'ombre
 
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
         HarborOreEffects.init();    // bonus de set des armures gemmes
@@ -453,6 +455,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Moderation.init();  // outils d'équipage (/annonce, /gel, /discret)
         gg.echelon.harbor.game.AutoMod.init();     // auto-modération du chat (branchée sur Moderation)
         gg.echelon.harbor.game.Notices.init();     // relais des toasts SDF « moddés »
+        gg.echelon.harbor.game.Notify.init();      // FIL D'INFOS : point de passage unique des messages
         gg.echelon.harbor.game.FirstCatch.init();  // onboarding : caisse « premier butin » à ~18 s du join
         gg.echelon.harbor.game.AquaFarmGuide.init();   // onboarding fermes aquatiques (nudges one-shot)
         gg.echelon.harbor.game.PastureFlock.init();    // laine lente + anti-noyade des bêtes de pâturage

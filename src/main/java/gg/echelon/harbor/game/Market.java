@@ -356,8 +356,8 @@ public final class Market {
         Gold.add(found.seller, found.price);
         ServerPlayerEntity seller = server.getPlayerManager().getPlayer(found.seller);
         if (seller != null) {
-            seller.sendMessage(Text.literal("§a🖥 HarborOS : ton annonce s'est vendue ! §7(+"
-                    + found.price + " Or)"), false);
+            Notify.info(seller, Text.literal("§a🖥 HarborOS : ton annonce s'est vendue ! §7(+"
+                    + found.price + " Or)"));
         }
         ok(pl, "Acheté à " + found.sellerName + ".");
         save();

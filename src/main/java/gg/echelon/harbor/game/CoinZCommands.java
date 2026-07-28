@@ -150,7 +150,7 @@ public final class CoinZCommands {
                 + CoinZ.format(amount) + " CoinZ §7(solde : " + CoinZ.format(bal) + ")"), true);
         ServerPlayerEntity pl = CoinZ.server() != null ? CoinZ.server().getPlayerManager().getPlayer(id) : null;
         if (pl != null && mode != 1) {
-            pl.sendMessage(Text.literal("§d❖ §fTon solde CoinZ est maintenant de §d" + CoinZ.format(bal)), false);
+            Notify.action(pl, Text.literal("§d❖ §fTon solde CoinZ est maintenant de §d" + CoinZ.format(bal)));
         }
         if (pl != null) {
             Notices.toast(pl, "❖", "toast.harbor.coinz.balance", CoinZ.format(bal), Notices.GOLD);

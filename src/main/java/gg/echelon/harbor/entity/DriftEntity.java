@@ -510,8 +510,8 @@ public class DriftEntity extends Entity {
                 msg = msg.replace("{X}", String.valueOf((int) (getX() + Math.cos(ang) * dist)))
                          .replace("{Z}", String.valueOf((int) (getZ() + Math.sin(ang) * dist)));
             }
-            pl.sendMessage(net.minecraft.text.Text.literal("§b✉ §oUn message dans une bouteille :"), false);
-            pl.sendMessage(net.minecraft.text.Text.literal(msg), false);
+            gg.echelon.harbor.game.Notify.info(pl, net.minecraft.text.Text.literal("§b✉ §oUn message dans une bouteille :"));
+            gg.echelon.harbor.game.Notify.info(pl, net.minecraft.text.Text.literal(msg));
         }
 
         // filet abandonné : 15% un livre enchanté niveau bas
@@ -552,8 +552,8 @@ public class DriftEntity extends Entity {
             long gold = 180 + rnd.nextInt(280);
             gg.echelon.harbor.game.Gold.add(pl.getUuid(), gold);
             if (rnd.nextFloat() < 0.25f) give(pl, new ItemStack(gg.echelon.harbor.HarborNewItems.LAB_TOKEN, 1));
-            pl.sendMessage(net.minecraft.text.Text.literal(
-                    "§6⛃ §7+" + gold + " Or §8· §7butin de baril verrouillé"), true);
+            gg.echelon.harbor.game.Notify.info(pl, net.minecraft.text.Text.literal(
+                    "§6⛃ §7+" + gold + " Or §8· §7butin de baril verrouillé"));
         }
 
         gg.echelon.harbor.game.DriftStats.onCollected(pl.getUuid());

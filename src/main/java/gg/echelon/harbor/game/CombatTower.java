@@ -228,8 +228,8 @@ public final class CombatTower {
         r.bar.addPlayer(pl);
         RUNS.put(pl.getUuid(), r);
 
-        pl.sendMessage(Text.literal("§6🗼 §eLA TOUR DE COMBAT§7 — chaque étage remet tout en jeu."), false);
-        pl.sendMessage(Text.literal("§7Sors quand tu veux pour encaisser. §cMourir = tout perdre."), false);
+        Notify.info(pl, Text.literal("§6🗼 §eLA TOUR DE COMBAT§7 — chaque étage remet tout en jeu."));
+        Notify.info(pl, Text.literal("§7Sors quand tu veux pour encaisser. §cMourir = tout perdre."));
         enterFloor(r, pl, 1);
     }
 
@@ -288,10 +288,10 @@ public final class CombatTower {
         world.playSound(null, r.center, SoundEvents.BLOCK_BEACON_POWER_SELECT,
                 SoundCategory.PLAYERS, 0.8f, 1.3f);
 
-        pl.sendMessage(Text.literal("§a✔ Étage " + r.floor + " nettoyé §7— §6" + r.gold
-                + " ⛃§7 · §b" + r.jobXp + " XP chasseur§7 · §d" + r.bpXp + " XP passe"), false);
-        pl.sendMessage(Text.literal("§7Dalle §edorée§7 = étage suivant · dalle §averte§7 = encaisser"
-                + " §8(ou §7/tour stop§8)"), false);
+        Notify.info(pl, Text.literal("§a✔ Étage " + r.floor + " nettoyé §7— §6" + r.gold
+                + " ⛃§7 · §b" + r.jobXp + " XP chasseur§7 · §d" + r.bpXp + " XP passe"));
+        Notify.info(pl, Text.literal("§7Dalle §edorée§7 = étage suivant · dalle §averte§7 = encaisser"
+                + " §8(ou §7/tour stop§8)"));
         updateBar(r);
     }
 
@@ -543,16 +543,16 @@ public final class CombatTower {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§a✔ BUTIN ENCAISSÉ")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal(
                 "§7Étage " + r.best + " §8· §6" + r.gold + " ⛃")));
-        pl.sendMessage(Text.literal("§a🗼 Tour quittée à l'étage §f" + r.best + "§a — §6" + r.gold
-                + " ⛃§7 · §b" + r.jobXp + " XP chasseur§7 · §d" + r.bpXp + " XP passe"), false);
+        Notify.info(pl, Text.literal("§a🗼 Tour quittée à l'étage §f" + r.best + "§a — §6" + r.gold
+                + " ⛃§7 · §b" + r.jobXp + " XP chasseur§7 · §d" + r.bpXp + " XP passe"));
         finish(r, pl, true);
     }
 
     private static void fail(Run r, ServerPlayerEntity pl, String message) {
-        pl.sendMessage(Text.literal(message), false);
+        Notify.info(pl, Text.literal(message));
         if (r.gold > 0) {
-            pl.sendMessage(Text.literal("§7Perdu : §6" + r.gold + " ⛃§7 · §b" + r.jobXp
-                    + " XP chasseur§7 · §d" + r.bpXp + " XP passe"), false);
+            Notify.info(pl, Text.literal("§7Perdu : §6" + r.gold + " ⛃§7 · §b" + r.jobXp
+                    + " XP chasseur§7 · §d" + r.bpXp + " XP passe"));
         }
         finish(r, pl, false);
     }

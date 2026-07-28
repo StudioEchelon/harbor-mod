@@ -5,6 +5,8 @@
  },
  "overrides": [
   { "predicate": { "custom_model_data": 2 }, "model": "harbor:item/sylvan_axe_2" },
-  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/sylvan_axe_3" }
+  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/sylvan_axe_3" },
+  { "predicate": { "custom_model_data": 4 }, "model": "harbor:item/sylvan_axe_4" },
+  { "predicate": { "custom_model_data": 5 }, "model": "harbor:item/sylvan_axe_5" }
  ]
 }

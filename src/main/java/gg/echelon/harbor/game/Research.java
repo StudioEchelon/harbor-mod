@@ -238,8 +238,8 @@ public final class Research {
         Entry e = get(pl.getUuid());
         e.pr += Source.PLAN.pr;
         dirty = true;
-        pl.sendMessage(Text.translatable("harbor.research.plan_redeem", Source.PLAN.pr, e.pr)
-                .setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, Text.translatable("harbor.research.plan_redeem", Source.PLAN.pr, e.pr)
+                .setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8f, 1.4f);
     }
@@ -281,8 +281,8 @@ public final class Research {
         // les accomplissements accélèrent le RANG (Phase 5, deliverable 3)
         Ranks.addAchievement(pl, Ranks.ACH_RESEARCH);
 
-        pl.sendMessage(Text.translatable("harbor.research.msg.unlocked",
-                Text.translatable(n.nameKey())).setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, Text.translatable("harbor.research.msg.unlocked",
+                Text.translatable(n.nameKey())).setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.8f, 1.2f);
         pl.getServerWorld().spawnParticles(net.minecraft.particle.ParticleTypes.ENCHANT,

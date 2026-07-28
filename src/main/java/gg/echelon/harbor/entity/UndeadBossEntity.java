@@ -145,7 +145,7 @@ public abstract class UndeadBossEntity extends HostileEntity {
     /** message aux joueurs proches du combat. */
     protected void announce(ServerWorld world, String msg) {
         for (ServerPlayerEntity pl : world.getPlayers()) {
-            if (pl.squaredDistanceTo(this) < 80 * 80) pl.sendMessage(Text.literal(msg), false);
+            if (pl.squaredDistanceTo(this) < 80 * 80) gg.echelon.harbor.game.Notify.info(pl, Text.literal(msg));
         }
     }
 
@@ -164,7 +164,7 @@ public abstract class UndeadBossEntity extends HostileEntity {
         dropStack(new ItemStack(gg.echelon.harbor.HarborNewItems.LAB_TOKEN));
         if (source.getAttacker() instanceof ServerPlayerEntity killer) {
             gg.echelon.harbor.game.Gold.add(killer.getUuid(), goldReward());
-            killer.sendMessage(Text.literal("§6⛃ §f+" + goldReward() + " §7(" + bossName().getString() + ")"), false);
+            gg.echelon.harbor.game.Notify.info(killer, Text.literal("§6⛃ §f+" + goldReward() + " §7(" + bossName().getString() + ")"));
         }
         announce(world, "§6☠ §f" + bossName().getString() + " §6est tombé !");
         if (bar != null) { bar.clearPlayers(); bar.setVisible(false); }

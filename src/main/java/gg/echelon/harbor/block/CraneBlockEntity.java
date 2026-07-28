@@ -75,6 +75,14 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     public static final int FIRST_TICKS = 100;
     /** durée d'animation : 4 s alimentée, 6 s en veilleuse. */
     public static final int ANIM_FED = 80, ANIM_IDLE = 120;
+    /**
+     * bornes de l'animation, en fraction du cycle — PARTAGÉES serveur/client pour
+     * que le geste et la prise ne puissent pas diverger : 0→{@code TURN} le bras
+     * pivote vers la cible, {@code TURN}→{@code TOUCH} le crochet sort et descend
+     * jusqu'à elle, {@code TOUCH}→1 il remonte avec sa prise. Le débris disparaît
+     * exactement à {@code TOUCH}, là où le crochet le touche.
+     */
+    public static final float TURN = 0.3f, TOUCH = 0.6f;
     /** garde-fou : au-delà, une animation est considérée comme perdue. */
     private static final int ANIM_MAX = 400;
 
@@ -103,6 +111,13 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     // ── état lisible par le client (couleur de l'anneau + panneau d'état) ──
     private boolean full;
     private int seen;              // débris repérés au dernier scan
+    /**
+     * anneau de zone affiché ou non — réglage PAR GRUE, piloté par le bouton de
+     * l'écran. Éteint par défaut (une nappe permanente sous les pieds est pénible
+     * quand on en a plusieurs) ; l'absence de la clé NBT vaut donc OFF, et les
+     * grues déjà posées démarrent éteintes.
+     */
+    private boolean zoneShown;
 
     public CraneBlockEntity(BlockPos pos, BlockState state) {
         super(HarborCrane.CRANE_BE, pos, state);
@@ -124,6 +139,28 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
     public int seen()          { return seen; }
     /** secondes avant la prochaine tentative (affichage). */
     public int etaSeconds()    { return Math.max(0, timer) / 20; }
+    /** l'anneau de zone doit-il être dessiné par le BER ? */
+    public boolean zoneShown() { return zoneShown; }
+    /** id du débris visé, résolu côté client pour viser sa position RÉELLE. */
+    public int targetId()      { return targetId; }
+    /** vrai entre la prise et le retour : le BER dessine une caisse au crochet. */
+    public boolean carrying()  { return animStart >= 0 && phase() >= TOUCH; }
+
+    /** avancement de l'animation en cours, 0..1 (0 si aucune animation). */
+    private float phase() {
+        if (animStart < 0 || animLen <= 0 || world == null) return 0f;
+        return net.minecraft.util.math.MathHelper.clamp(
+                (world.getTime() - animStart) / (float) animLen, 0f, 1f);
+    }
+
+    /**
+     * bascule l'affichage de l'anneau. Appelé UNIQUEMENT depuis le bouton de
+     * l'écran, côté serveur — le client ne fait qu'afficher ce qu'on lui synchronise.
+     */
+    public void toggleZone() {
+        zoneShown = !zoneShown;
+        sync();
+    }
 
     // ── cache CLIENT de la hauteur d'eau sous la grue (BER, voir CraneRenderer) ──
     public int clientSurfaceDy = Integer.MIN_VALUE;
@@ -414,6 +451,7 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         nbt.putDouble("Tz", targetZ);
         nbt.putBoolean("Full", full);
         nbt.putInt("Seen", seen);
+        nbt.putBoolean("Zone", zoneShown);
     }
 
     @Override
@@ -435,6 +473,7 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         targetZ = nbt.getDouble("Tz");
         full = nbt.getBoolean("Full");
         seen = nbt.getInt("Seen");
+        zoneShown = nbt.getBoolean("Zone");   // clé absente = false = anneau éteint
     }
 
     @Override

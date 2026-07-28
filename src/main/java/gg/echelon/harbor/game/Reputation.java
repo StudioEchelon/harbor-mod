@@ -151,13 +151,13 @@ public final class Reputation {
         MutableText line = Text.literal(ICON[f.ordinal()] + " ").setStyle(Chat.style(COLOR[f.ordinal()]))
                 .append(Text.translatable(nameKey(f)).setStyle(Chat.style(COLOR[f.ordinal()])))
                 .append(Text.literal("  +" + amount).setStyle(Chat.style(0x5AE68C)));
-        pl.sendMessage(line, false);
-        pl.sendMessage(bar(after, f), false);
+        Notify.info(pl, line);
+        Notify.info(pl, bar(after, f));
 
         if (tierAfter > tierBefore) {
-            pl.sendMessage(Text.translatable("harbor.faction.rankup",
+            Notify.info(pl, Text.translatable("harbor.faction.rankup",
                     Text.translatable(nameKey(f)),
-                    Text.translatable(tierKey(tierAfter))).setStyle(Chat.style(0xFFD060)), false);
+                    Text.translatable(tierKey(tierAfter))).setStyle(Chat.style(0xFFD060)));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.8f, 1.1f);
         } else {

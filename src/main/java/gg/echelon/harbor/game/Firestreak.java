@@ -200,10 +200,10 @@ public final class Firestreak {
         if (xp > 0) msg.append(Text.literal("  🎟 " + xp + " XP").setStyle(Chat.style(0x8FD8FF)));
         if (keys > 0) msg.append(Text.literal("  📦 " + keys).setStyle(Chat.style(0xF2B33D)));
         if (coinz > 0) msg.append(Text.literal("  " + CoinZ.SYMBOL + " " + coinz).setStyle(Chat.style(0xC8A2FF)));
-        pl.sendMessage(msg, false);
+        Notify.info(pl, msg);
         if (broken && before > 1)
-            pl.sendMessage(Text.literal("§7   Ta série de " + before
-                    + " jours s'est cassée — reviens chaque jour avant 5 h du matin."), false);
+            Notify.info(pl, Text.literal("§7   Ta série de " + before
+                    + " jours s'est cassée — reviens chaque jour avant 5 h du matin."));
 
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 milestone ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.ENTITY_PLAYER_LEVELUP,

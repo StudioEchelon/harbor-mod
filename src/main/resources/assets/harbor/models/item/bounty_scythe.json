@@ -5,6 +5,8 @@
  },
  "overrides": [
   { "predicate": { "custom_model_data": 2 }, "model": "harbor:item/bounty_scythe_2" },
-  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/bounty_scythe_3" }
+  { "predicate": { "custom_model_data": 3 }, "model": "harbor:item/bounty_scythe_3" },
+  { "predicate": { "custom_model_data": 4 }, "model": "harbor:item/bounty_scythe_4" },
+  { "predicate": { "custom_model_data": 5 }, "model": "harbor:item/bounty_scythe_5" }
  ]
 }

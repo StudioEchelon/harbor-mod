@@ -4,10 +4,12 @@ import gg.echelon.harbor.screen.HarborMachineScreenHandler;
 import gg.echelon.harbor.screen.MachineKind;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
@@ -53,6 +55,15 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     private final List<ItemStack> fuelHints = new ArrayList<>();
     private Text help = Text.empty();
 
+    // ── GRUE : textes mis en CACHE (zéro allocation par frame) ───────────
+    /** valeurs à l'origine du cache : on ne reconstruit que si elles bougent. */
+    private int cSeen = -1, cEta = -1, cFuel = -1;
+    private boolean cZone, cFull, cCacheReady;
+    private Text zoneLabel = Text.empty();
+    private Text driftsLabel = Text.empty();
+    private Text stateLabel = Text.empty();
+    private Text etaLabel = Text.empty();
+
     public HarborMachineScreen(HarborMachineScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
         this.backgroundWidth = handler.bgWidth();
@@ -82,9 +93,57 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        paintPanel(ctx);   // AVANT super : renderBackground est neutralisé
+        if (handler.kind == MachineKind.CRANE) refreshCrane();
+        paintPanel(ctx, mouseX, mouseY);   // AVANT super : renderBackground est neutralisé
         super.render(ctx, mouseX, mouseY, delta);
         this.drawMouseoverTooltip(ctx, mouseX, mouseY);
+    }
+
+    /**
+     * GRUE — reconstruit les libellés SEULEMENT quand une valeur change.
+     * Un {@code Text.translatable} par frame et par ligne, c'est 3 allocations
+     * ×60 fps sur un écran qui reste ouvert : interdit par les conventions du
+     * projet.
+     */
+    private void refreshCrane() {
+        boolean zone = handler.craneZone();
+        int seen = handler.craneSeen();
+        int eta = handler.craneEta();
+        int fuel = handler.craneFuel();
+        boolean full = handler.craneFull();
+        if (cCacheReady && zone == cZone && seen == cSeen && eta == cEta
+                && fuel == cFuel && full == cFull) return;
+        cCacheReady = true;
+        cZone = zone; cSeen = seen; cEta = eta; cFuel = fuel; cFull = full;
+
+        zoneLabel = Text.translatable(zone ? "harbor.crane.zone.on" : "harbor.crane.zone.off")
+                .setStyle(HarborUi.FONT);
+        driftsLabel = Text.translatable("harbor.crane.drifts", seen).setStyle(HarborUi.FONT);
+        etaLabel = Text.translatable("harbor.crane.eta", eta).setStyle(HarborUi.FONT);
+        stateLabel = full
+                ? Text.translatable("harbor.crane.full").setStyle(HarborUi.FONT)
+                : Text.translatable("harbor.crane.state", fuel, handler.craneFuelMax(),
+                        Text.translatable(fuel > 0 ? "harbor.crane.fed" : "harbor.crane.idle"))
+                        .setStyle(HarborUi.FONT);
+    }
+
+    /** clic sur le bouton « Zone » : c'est le SERVEUR qui tranche (le BE
+     *  persiste le réglage et le repousse au client, qui dessine l'anneau). */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (handler.kind == MachineKind.CRANE && button == 0
+                && HarborLayout.hit(mouseX, mouseY, x + handler.zoneButtonX(),
+                        y + handler.zoneButtonY(),
+                        HarborMachineScreenHandler.BTN_W, HarborMachineScreenHandler.BTN_H)) {
+            if (this.client != null && this.client.interactionManager != null) {
+                this.client.interactionManager.clickButton(handler.syncId,
+                        HarborMachineScreenHandler.BTN_ZONE);
+                this.client.getSoundManager().play(PositionedSoundInstance.master(
+                        SoundEvents.UI_BUTTON_CLICK, 1.0f));
+            }
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     /** NO-OP — cf. commentaire de classe. */
@@ -95,7 +154,7 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     protected void drawBackground(DrawContext ctx, float delta, int mouseX, int mouseY) {}
 
     // ── fond : panneau, cases, barre ─────────────────────────────────
-    private void paintPanel(DrawContext ctx) {
+    private void paintPanel(DrawContext ctx, int mouseX, int mouseY) {
         // voile nuit en forme SDF grainée (plus de ctx.fill dur)
         HarborShaders.rrect(ctx, -8, -8, this.width + 16, this.height + 16, 0, VEIL, 0, 0, 0.05f);
 
@@ -145,6 +204,23 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
                     ((int) (0xFF * gl) << 24) | (CREAM & 0xFFFFFF));
         }
 
+        // ── GRUE : bouton « Zone » (formes ; le libellé passe en drawForeground) ──
+        if (handler.kind == MachineKind.CRANE) {
+            float zx = x + handler.zoneButtonX(), zy = y + handler.zoneButtonY();
+            float zw = HarborMachineScreenHandler.BTN_W, zh = HarborMachineScreenHandler.BTN_H;
+            boolean on = handler.craneZone();
+            boolean hover = HarborLayout.hit(mouseX, mouseY, (int) zx, (int) zy, (int) zw, (int) zh);
+            int face = on ? (GREEN & 0xFFFFFF) | (hover ? 0x66000000 : 0x44000000)
+                          : (hover ? 0x33FFFFFF : 0x22000000);
+            HarborShaders.rrect(ctx, zx, zy, zw, zh, zh / 2f, face);
+            HarborShaders.outline(ctx, zx, zy, zw, zh, zh / 2f, 1.1f,
+                    on ? (GREEN & 0xFFFFFF) | 0xCC000000 : RIM);
+            // témoin rond à gauche : l'état se lit AVANT même de lire le texte
+            float dotR = 4f, dcx = zx + 8f, dcy = zy + zh / 2f;
+            HarborShaders.rrect(ctx, dcx - dotR, dcy - dotR, dotR * 2, dotR * 2, dotR,
+                    on ? (GREEN & 0xFFFFFF) | 0xFF000000 : 0x55FFFFFF);
+        }
+
         // ── jauge de CARBURANT (grill, purificateur) : fine ligne ambrée ──
         if (handler.hasFuelGauge()) {
             float fy = by + bh + 3f;
@@ -178,7 +254,33 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
                 HarborMachineScreenHandler.PAD + HarborMachineScreenHandler.CONTENT_W,
                 handler.barY() - 11, HarborLayout.TEXT_H, pct >= 100 ? GREEN : DIMTXT);
 
+        if (handler.kind == MachineKind.CRANE) drawCrane(ctx);
         drawGhosts(ctx);
+    }
+
+    /**
+     * GRUE — libellé du bouton « Zone » + panneau d'état (débris repérés,
+     * prochaine tentative, carburant / mode, alerte inventaire plein). Tous
+     * les Text viennent du cache de {@link #refreshCrane()}.
+     */
+    private void drawCrane(DrawContext ctx) {
+        int bx = handler.zoneButtonX();
+        int by = handler.zoneButtonY();
+        int bh = HarborMachineScreenHandler.BTN_H;
+        // texte décalé à droite du témoin rond
+        HarborLayout.left(ctx, textRenderer, zoneLabel, bx + 18, by, bh,
+                handler.craneZone() ? GREEN : DIMTXT);
+
+        // hors bouton, à droite : ETA de la prochaine tentative
+        HarborLayout.right(ctx, textRenderer, etaLabel,
+                HarborMachineScreenHandler.PAD + HarborMachineScreenHandler.CONTENT_W, by, bh, DIMTXT);
+
+        // deux lignes d'état sous la rangée de slots
+        int iy = handler.infoY();
+        HarborLayout.left(ctx, textRenderer, driftsLabel, HarborMachineScreenHandler.PAD, iy,
+                HarborLayout.TEXT_H, cSeen > 0 ? GREEN : DIMTXT);
+        HarborLayout.left(ctx, textRenderer, stateLabel, HarborMachineScreenHandler.PAD, iy + 11,
+                HarborLayout.TEXT_H, cFull ? HarborUi.RED : (cFuel > 0 ? HarborLayout.GOLD : DIMTXT));
     }
 
     /** slot fantôme : l'item attendu en semi-transparent quand l'entrée est vide. */

@@ -96,8 +96,8 @@ public final class Spawn {
             SEEN.add(pl.getUuid());
             save();
             sendTo(pl, spawnPos);
-            pl.sendMessage(Text.literal("§b⚓ Bienvenue sur Harbor ! §7Fais §b/raft§7 pour "
-                    + "recevoir ton raft, §b/warp§7 pour voyager."), false);
+            Notify.info(pl, Text.literal("§b⚓ Bienvenue sur Harbor ! §7Fais §b/raft§7 pour "
+                    + "recevoir ton raft, §b/warp§7 pour voyager."));
         });
 
         // respawn par défaut au ponton (sauf point d'apparition perso : lit/raft)
@@ -124,8 +124,8 @@ public final class Spawn {
                         spawnPos = pl.getBlockPos();
                         save();
                         try { hautemer().setSpawnPos(spawnPos, pl.getYaw()); } catch (Exception ignored) {}
-                        pl.sendMessage(Text.literal("⚓ Spawn défini ici (" + spawnPos.getX() + " "
-                                + spawnPos.getY() + " " + spawnPos.getZ() + ").").setStyle(Chat.style(0x54E68A)), false);
+                        Notify.action(pl, Text.literal("⚓ Spawn défini ici (" + spawnPos.getX() + " "
+                                + spawnPos.getY() + " " + spawnPos.getZ() + ").").setStyle(Chat.style(0x54E68A)));
                         return 1;
                     }));
             dispatcher.register(literal("warp")

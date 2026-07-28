@@ -36,9 +36,9 @@ public class LabTokenItem extends Item {
         if (world instanceof ServerWorld sw && user instanceof ServerPlayerEntity sp) {
             stack.decrement(1);
             int total = Lab.creditTokens(sp, 1);
-            sp.sendMessage(Text.literal("§d⚗ §fJETON DE LABORATOIRE §7crédité — la prochaine "
+            gg.echelon.harbor.game.Notify.info(sp, Text.literal("§d⚗ §fJETON DE LABORATOIRE §7crédité — la prochaine "
                     + "amélioration du labo est §dGRATUITE et instantanée§7. §8(solde : "
-                    + total + ")"), false);
+                    + total + ")"));
             sw.playSound(null, sp.getBlockPos(), SoundEvents.BLOCK_BREWING_STAND_BREW,
                     SoundCategory.PLAYERS, 0.9f, 1.4f);
             sw.playSound(null, sp.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP,

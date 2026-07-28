@@ -145,9 +145,9 @@ public class CrusherBlock extends BlockWithEntity {
                          net.minecraft.entity.LivingEntity placer, ItemStack stack) {
         super.onPlaced(world, pos, state, placer, stack);
         if (world.isClient || !(placer instanceof PlayerEntity player)) return;
-        player.sendMessage(Text.literal("§b⚙ §fConcasseur posé §7— §f1 minerai brut = 2 poudres§7 "
+        gg.echelon.harbor.game.Notify.info(player, Text.literal("§b⚙ §fConcasseur posé §7— §f1 minerai brut = 2 poudres§7 "
                 + "(fer / or / cuivre). Il tourne §een veilleuse§7 ; "
-                + "planches / bûches / charbon = §bplein régime§7. §8(sneak main vide = état)"), false);
+                + "planches / bûches / charbon = §bplein régime§7. §8(sneak main vide = état)"));
     }
 
     @Override

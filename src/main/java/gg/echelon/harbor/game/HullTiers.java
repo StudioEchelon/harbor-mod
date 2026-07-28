@@ -124,20 +124,20 @@ public final class HullTiers {
         int nextLvl = lvl + 1;
         int needTier = requiredTier(nextLvl);
         if (Reputation.bestTier(pl.getUuid()) < needTier) {
-            pl.sendMessage(Text.translatable("harbor.hull.need_rep",
-                    Text.translatable(Reputation.tierKey(needTier))).setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.hull.need_rep",
+                    Text.translatable(Reputation.tierKey(needTier))).setStyle(Chat.style(0xE0645A)));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(), SoundCategory.PLAYERS, 0.6f, 0.7f);
             return 0;
         }
         int cost = upgradeCost(lvl);
         if (!Gold.trySpend(pl.getUuid(), cost)) {
-            pl.sendMessage(Text.translatable("harbor.hull.no_coinz", Gold.format(cost)).setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.hull.no_coinz", Gold.format(cost)).setStyle(Chat.style(0xE0645A)));
             return 0;
         }
         LEVELS.put(pl.getUuid(), nextLvl);
         save();
-        pl.sendMessage(Text.translatable("harbor.hull.upgraded", nextLvl).setStyle(Chat.style(0x5AE68C)), false);
+        Notify.info(pl, Text.translatable("harbor.hull.upgraded", nextLvl).setStyle(Chat.style(0x5AE68C)));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.8f, 1.3f);
         pl.getServerWorld().spawnParticles(net.minecraft.particle.ParticleTypes.HAPPY_VILLAGER,

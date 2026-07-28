@@ -36,15 +36,24 @@ public final class HarborTooltip {
     /** hauteur réservée à un liseré de séparation de section. */
     private static final int SEP_H = 6;
 
+    /** largeur de la pastille d'icône de métier réservée en haut à droite. */
+    private static final int JOB_ICON = 16;
+    /** nombre maximum de pastilles de stats sur une même ligne. */
+    private static final int STATS_PER_ROW = 3;
+
     private record Stat(Text txt, int color) {}
 
     /**
      * Tout ce qui ne dépend QUE de l'item : lignes vanilla, stats, rareté, infos
      * Harbor, et les mesures de largeur/hauteur qui en découlent.
+     *
+     * <p>{@code job} = ordinal du métier qui verrouille l'objet, ou -1. Il pilote
+     * le liseré latéral coloré + la pastille d'icône ; -1 ⇒ rendu identique à
+     * avant (un item vanilla ne bouge pas d'un pixel).</p>
      */
-    private record Model(Text title, int titleW, List<OrderedText> lines, List<Stat> stats, int statsW,
+    private record Model(Text title, int titleW, List<OrderedText> lines, List<Stat> stats, int[] rowW,
                          Text rarity, int rColor, boolean dura, List<HarborTooltipInfo.Line> info,
-                         int ficheH, boolean showPreview, int previewH, int w, int h) {}
+                         int ficheH, boolean showPreview, int previewH, int job, int w, int h) {}
 
     // PERF : ce tooltip est reconstruit à CHAQUE frame de survol — Screen
     // .getTooltipFromItem() reconstruit tout le tooltip vanilla (traductions,
@@ -71,7 +80,7 @@ public final class HarborTooltip {
         int titleW = m0.titleW();
         List<OrderedText> lines = m0.lines();
         List<Stat> stats = m0.stats();
-        int statsW = m0.statsW();
+        int[] rowW = m0.rowW();
         Text rarity = m0.rarity();
         int rColor = m0.rColor();
         boolean dura = m0.dura();
@@ -79,6 +88,7 @@ public final class HarborTooltip {
         int ficheH = m0.ficheH();
         boolean showPreview = m0.showPreview();
         int previewH = m0.previewH();
+        int job = m0.job();
         int w = m0.w();
         int h = m0.h();
 
@@ -87,8 +97,9 @@ public final class HarborTooltip {
         var previewAnim = showPreview
                 ? gg.echelon.harbor.client.tooltip.TooltipPreview3D.animFor(stack) : null;
 
-        renderModel(ctx, mouseX, mouseY, stack, tr, title, titleW, lines, stats, statsW,
-                rarity, rColor, dura, info, fiche, ficheH, showPreview, previewAnim, previewH, w, h);
+        renderModel(ctx, mouseX, mouseY, stack, tr, title, titleW, lines, stats, rowW,
+                rarity, rColor, dura, info, fiche, ficheH, showPreview, previewAnim, previewH,
+                job, w, h);
     }
 
     /** partie coûteuse et purement fonction de l'item : mise en cache par {@link #render}. */
@@ -102,8 +113,9 @@ public final class HarborTooltip {
         List<OrderedText> lines = new ArrayList<>();
         for (int i = 1; i < raw.size(); i++) lines.add(restyle(raw.get(i)).asOrderedText());
 
-        // stats depuis les composants
-        double dmg = 0, spd = 0, armor = 0, tough = 0;
+        // stats depuis les composants : on ne montre QUE ce qui existe vraiment
+        // sur le stack (aucune ligne à zéro, aucun placeholder).
+        double dmg = 0, spd = 0, armor = 0, tough = 0, reach = 0;
         if (am != null) {
             for (var e : am.modifiers()) {
                 double v = e.modifier().value();
@@ -111,13 +123,23 @@ public final class HarborTooltip {
                 else if (e.attribute() == EntityAttributes.GENERIC_ATTACK_SPEED) spd += v;
                 else if (e.attribute() == EntityAttributes.GENERIC_ARMOR) armor += v;
                 else if (e.attribute() == EntityAttributes.GENERIC_ARMOR_TOUGHNESS) tough += v;
+                else if (e.attribute() == EntityAttributes.PLAYER_ENTITY_INTERACTION_RANGE) reach += v;
             }
         }
         List<Stat> stats = new ArrayList<>();
         if (dmg != 0) stats.add(new Stat(st("⚔ " + fmt(1 + dmg)), 0x3D2A1C));
         if (spd != 0) stats.add(new Stat(st("⚡ " + fmt(4 + spd)), 0x3D2A1C));
+        // allonge : la base joueur est 3,0 blocs — on affiche la portée EFFECTIVE
+        if (reach != 0) stats.add(new Stat(st("↔ " + fmt(3 + reach)), 0x3D2A1C));
+        double mining = miningSpeed(stack);
+        if (mining > 1) stats.add(new Stat(st("⛏ " + fmt(mining)), 0x3D2A1C));
         if (armor != 0) stats.add(new Stat(st("⛨ " + fmt(armor)), 0x3D2A1C));
         if (tough != 0) stats.add(new Stat(st("✦ " + fmt(tough)), 0x3D2A1C));
+        // durabilité : la barre du bas ne s'affiche qu'une fois l'objet entamé —
+        // pour un objet neuf, la pastille est le seul endroit qui la donne.
+        if (stack.isDamageable() && stack.getDamage() == 0) {
+            stats.add(new Stat(st("⚒ " + stack.getMaxDamage()), 0x3D2A1C));
+        }
 
         // rareté
         String rLabel;
@@ -145,12 +167,29 @@ public final class HarborTooltip {
         int previewH = showPreview
                 ? gg.echelon.harbor.client.tooltip.TooltipPreview3D.SIZE + 7 : 0;
 
+        // ── métier : c'est lui qui pilote liseré + pastille (voir Model#job)
+        int job = JobTooltipStyle.jobOf(stack);
+
         // ── mesures
         int titleW = tr.getWidth(title);
+        // les stats se rabattent par lignes de 3 : sinon un outil complet
+        // (dégâts + vitesse + allonge + minage + durabilité) étirerait la carte
+        // sur toute la largeur de l'écran.
+        int rows = (stats.size() + STATS_PER_ROW - 1) / STATS_PER_ROW;
+        int[] rowW = new int[rows];
         int statsW = 0;
-        for (Stat s : stats) statsW += tr.getWidth(s.txt) + 12;
-        if (statsW > 0) statsW -= 12;
-        int w = Math.max(Math.max(titleW + 26, statsW), Math.max(tr.getWidth(rarity), 84));
+        for (int r = 0; r < rows; r++) {
+            int acc = 0;
+            for (int k = r * STATS_PER_ROW; k < Math.min(stats.size(), (r + 1) * STATS_PER_ROW); k++) {
+                acc += tr.getWidth(stats.get(k).txt) + 12;
+            }
+            rowW[r] = Math.max(0, acc - 12);
+            statsW = Math.max(statsW, rowW[r]);
+        }
+        // la pastille de métier vit en haut à droite : on lui réserve sa place
+        // pour qu'elle ne chevauche jamais le titre centré.
+        int headW = titleW + 26 + (job >= 0 ? JOB_ICON + 8 : 0);
+        int w = Math.max(Math.max(headW, statsW), Math.max(tr.getWidth(rarity), 84));
         for (OrderedText l : lines) w = Math.max(w, tr.getWidth(l));
         int infoH = 0;
         for (HarborTooltipInfo.Line l : info) {
@@ -166,22 +205,37 @@ public final class HarborTooltip {
         }
         w += 20;
 
-        int h = 6 + 26 + 3 + (stats.isEmpty() ? 0 : 14) + lines.size() * 11
+        int h = 6 + 26 + 3 + rows * 14 + lines.size() * 11
                 + (lines.isEmpty() ? 0 : 3) + infoH + previewH + ficheH + (dura ? 13 : 0) + 6;
 
-        return new Model(title, titleW, lines, stats, statsW, rarity, rColor, dura, info,
-                ficheH, showPreview, previewH, w, h);
+        return new Model(title, titleW, lines, stats, rowW, rarity, rColor, dura, info,
+                ficheH, showPreview, previewH, job, w, h);
+    }
+
+    /**
+     * Vitesse de minage réelle de l'outil, lue sur le {@code ToolComponent} :
+     * on retient la meilleure règle (celle des blocs dont l'outil est fait).
+     * Renvoie 1 (= vitesse à mains nues) si l'objet n'est pas un outil.
+     */
+    private static float miningSpeed(ItemStack stack) {
+        var tool = stack.get(DataComponentTypes.TOOL);
+        if (tool == null) return 1f;
+        float best = tool.defaultMiningSpeed();
+        for (var rule : tool.rules()) {
+            if (rule.speed().isPresent()) best = Math.max(best, rule.speed().get());
+        }
+        return best;
     }
 
     /** partie purement graphique : dépend de la souris, donc refaite chaque frame. */
     private static void renderModel(DrawContext ctx, int mouseX, int mouseY, ItemStack stack,
                                     TextRenderer tr, Text title, int titleW, List<OrderedText> lines,
-                                    List<Stat> stats, int statsW, Text rarity, int rColor, boolean dura,
+                                    List<Stat> stats, int[] rowW, Text rarity, int rColor, boolean dura,
                                     List<HarborTooltipInfo.Line> info,
                                     gg.echelon.harbor.client.tooltip.TooltipActions.Fiche fiche, int ficheH,
                                     boolean showPreview,
                                     gg.echelon.harbor.client.tooltip.TooltipPreview3D.Anim previewAnim,
-                                    int previewH, int w, int h) {
+                                    int previewH, int job, int w, int h) {
         // ── position (clamp écran)
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         int x = mouseX + 14;
@@ -193,6 +247,16 @@ public final class HarborTooltip {
         m.translate(0, 0, 400);
 
         panel(ctx, x, y, w, h);
+
+        // ── signature de métier : liseré latéral plein-hauteur + pastille.
+        // Le liseré vit dans la marge gauche (x+1..x+4) : le texte commence à
+        // x+10, rien n'est recouvert, et l'encre brune garde tout son contraste.
+        if (job >= 0) {
+            int jc = JobTooltipStyle.color(job);
+            ctx.fill(x + 1, y + 5, x + 4, y + h - 5, jc);
+            ctx.drawTexture(JobTooltipStyle.icon(job), x + w - JOB_ICON - 6, y + 9,
+                    JOB_ICON, JOB_ICON, 0, 0, 16, 16, 16, 16);
+        }
 
         // ── header : icône + titre centré + rareté centrée
         ctx.drawItem(stack, x + 7, y + 9);
@@ -206,10 +270,12 @@ public final class HarborTooltip {
 
         int cy = sy + 5;
 
-        // ── stats en symboles, centrées
-        if (!stats.isEmpty()) {
-            int sx = x + w / 2 - statsW / 2;
-            for (Stat s : stats) {
+        // ── stats en symboles, centrées, rabattues par lignes de 3
+        for (int r = 0; r < rowW.length; r++) {
+            int sx = x + w / 2 - rowW[r] / 2;
+            for (int k = r * STATS_PER_ROW;
+                 k < Math.min(stats.size(), (r + 1) * STATS_PER_ROW); k++) {
+                Stat s = stats.get(k);
                 ctx.drawText(tr, s.txt, sx, cy, 0xFF000000 | s.color, false);
                 sx += tr.getWidth(s.txt) + 12;
             }

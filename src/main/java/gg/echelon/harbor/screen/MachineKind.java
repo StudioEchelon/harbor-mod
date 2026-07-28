@@ -86,6 +86,14 @@ public enum MachineKind {
     RUNE_TABLE("rune_table", 2, 0,
             s -> gg.echelon.harbor.game.Runes.isRuneable(s)
                     || s.getItem() instanceof gg.echelon.harbor.item.RuneItem,
+            new String[]{}),
+
+    /** GRUE DE RÉCUPÉRATION — 0 entrée, 9 sorties (le butin pêché). L'écran
+     *  porte en plus le bouton « Zone ON/OFF » et le panneau d'état (carburant,
+     *  mode, prochaine tentative, débris repérés). Appended À LA FIN : le
+     *  payload d'ouverture dépend de l'ordinal, ne JAMAIS réordonner. */
+    CRANE("crane", 0, 9,
+            s -> false,
             new String[]{});
 
     /** une bouteille d'EAU (pas n'importe quelle potion) : seule base de brassage. */
@@ -161,6 +169,19 @@ public enum MachineKind {
         if (stack.isOf(Items.COAL) || stack.isOf(Items.CHARCOAL)) return 2400;       // ×4
         return 0;
     }
+
+    /**
+     * Taille du PropertyDelegate de cette machine — la seule donnée poussée au
+     * client pendant que l'écran est ouvert. 4 par défaut
+     * ({progress, max, fuel, fuelMax}) ; la grue en demande 8 (voir
+     * {@code CraneBlockEntity} : zone, débris repérés, ETA, inventaire plein).
+     * Client et serveur DOIVENT annoncer la même taille, sinon la synchro des
+     * propriétés déborde du tableau côté client.
+     */
+    public int propCount() { return this == CRANE ? 8 : 4; }
+
+    /** la jauge ambrée de carburant est-elle pertinente pour cette machine ? */
+    public boolean hasFuelGauge() { return fuelSlot() >= 0 || this == CRANE; }
 
     /** ids d'items proposés en fantôme dans le slot d'entrée vide. */
     public String[] hints() { return hints; }

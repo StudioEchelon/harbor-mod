@@ -37,6 +37,7 @@ public final class JobXpHud {
                     if (chain && payload.level() > level) cur = 0f;  // niveau passé → repart de 0
                     job = Math.floorMod(payload.job(), JobsUi.COUNT);
                     level = payload.level();
+                    JobTooltipStyle.note(job, level);   // ligne de déblocage des tooltips
                     fromFrac = chain ? cur : Math.max(0f, frac(payload) - progressDelta(payload));
                     toFrac = frac(payload);
                     label = HarborUi.t("+" + gained + " " + JobsUi.EMOJI[job] + " " + JobsUi.name(job));

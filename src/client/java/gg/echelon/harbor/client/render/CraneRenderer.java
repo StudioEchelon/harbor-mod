@@ -35,6 +35,8 @@ public class CraneRenderer implements BlockEntityRenderer<CraneBlockEntity> {
     private static final BlockState BEAM  = Blocks.DARK_OAK_PLANKS.getDefaultState();
     private static final BlockState CABLE = Blocks.CHAIN.getDefaultState();
     private static final BlockState HOOK  = Blocks.ANVIL.getDefaultState();
+    /** caisse dessinée au crochet pendant la REMONTÉE d'une prise. */
+    private static final BlockState CARGO = Blocks.BARREL.getDefaultState();
 
     /** hauteur du pivot du bras au-dessus de la base du bloc. */
     private static final float ARM_Y = 4.3f;
@@ -56,24 +58,53 @@ public class CraneRenderer implements BlockEntityRenderer<CraneBlockEntity> {
         var world = be.getWorld();
         var brm = MinecraftClient.getInstance().getBlockRenderManager();
 
-        // ── progression d'animation (temps monde partagé serveur/client) ──
+        // ══ VISÉE RÉELLE ════════════════════════════════════════════════
+        // Le bras doit pointer la cible VRAIE et le crochet descendre à sa
+        // verticale. On résout donc l'entité visée (targetId, synchronisé) et
+        // on lit sa position INTERPOLÉE ; si le client ne l'a pas (hors portée
+        // de suivi, déjà saisie), on retombe sur l'instantané targetX/Y/Z du
+        // BlockEntity — jamais sur un geste générique au centre du bloc.
         float yaw = be.restYaw();
-        float cable = CABLE_REST;
+        // position du crochet dans le repère du BRAS (plan vertical du bras) :
+        // hz = distance horizontale au mât, hy = hauteur relative au pivot.
+        float hz = ARM_REACH, hy = -CABLE_REST;
+
         if (world != null && be.animStart() >= 0 && be.animLen() > 0) {
+            double tx = be.targetX(), ty = be.targetY(), tz = be.targetZ();
+            int id = be.targetId();
+            if (id >= 0) {
+                var e = world.getEntityById(id);
+                if (e != null) {
+                    var lp = e.getLerpedPos(tickDelta);
+                    tx = lp.x; ty = lp.y; tz = lp.z;
+                }
+            }
+            double ox = tx - (be.getPos().getX() + 0.5);
+            double oz = tz - (be.getPos().getZ() + 0.5);
+            // portée VISUELLE bornée par la portée LOGIQUE : le bras ne fait
+            // jamais mine d'attraper quelque chose hors du cylindre de scan.
+            float dist = (float) MathHelper.clamp(Math.sqrt(ox * ox + oz * oz),
+                    ARM_REACH, CraneBlockEntity.RADIUS);
+            float aim = (float) Math.toDegrees(MathHelper.atan2(ox, oz));
+            float dy = (float) (ty - (be.getPos().getY() + ARM_Y));
+
             float p = MathHelper.clamp(
                     (world.getTime() + tickDelta - be.animStart()) / (float) be.animLen(), 0f, 1f);
-            // longueur de descente : de la pointe du bras jusqu'à la cible
-            float drop = MathHelper.clamp(
-                    (float) (be.getPos().getY() + ARM_Y - 0.2f - be.targetY()), 1.5f, 9f);
-            float turn = MathHelper.clamp(p / 0.3f, 0f, 1f);
-            yaw = lerpAngle(be.restYaw(), be.animYaw(), turn);
-            if (p < 0.3f) {
-                cable = CABLE_REST;
-            } else if (p < 0.6f) {                       // descente
-                cable = MathHelper.lerp((p - 0.3f) / 0.3f, CABLE_REST, drop);
-            } else {                                     // remontée (avec la prise)
-                cable = MathHelper.lerp((p - 0.6f) / 0.4f, drop, CABLE_REST);
+            float turn = MathHelper.clamp(p / CraneBlockEntity.TURN, 0f, 1f);
+            yaw = lerpAngle(be.restYaw(), aim, turn);
+
+            // extension 0 (repos, sous la pointe) → 1 (crochet SUR la cible)
+            float ext;
+            if (p < CraneBlockEntity.TURN) {
+                ext = 0f;
+            } else if (p < CraneBlockEntity.TOUCH) {
+                ext = (p - CraneBlockEntity.TURN) / (CraneBlockEntity.TOUCH - CraneBlockEntity.TURN);
+            } else {
+                ext = 1f - (p - CraneBlockEntity.TOUCH) / (1f - CraneBlockEntity.TOUCH);
             }
+            ext = ext * ext * (3f - 2f * ext);           // amorti aux deux bouts
+            hz = MathHelper.lerp(ext, ARM_REACH, dist);
+            hy = MathHelper.lerp(ext, -CABLE_REST, MathHelper.clamp(dy, -24f, -0.5f));
         }
 
         // ── mât : 4 segments de rondin fins au-dessus de la base ──────────
@@ -108,26 +139,51 @@ public class CraneRenderer implements BlockEntityRenderer<CraneBlockEntity> {
         brm.renderBlockAsEntity(BEAM, matrices, consumers, light, overlay);
         matrices.pop();
 
-        // câble : chaîne étirée depuis la pointe du bras
+        // ── câble : chaîne TENDUE de la pointe du bras jusqu'au crochet ───
+        // On est dans le repère du bras, donc le crochet est toujours dans le
+        // plan (Y,Z) : une seule rotation autour de X suffit pour incliner la
+        // chaîne vers la cible (pas de trigonométrie 3D à l'aveugle).
+        float tipY = -0.12f;
+        float dY = hy - tipY, dZ = hz - ARM_REACH;
+        float len = MathHelper.sqrt(dY * dY + dZ * dZ);
+        if (len < 0.05f) len = 0.05f;
+        // on veut que le -Y local de la chaîne pointe vers (dY,dZ) normalisé
+        float tilt = (float) Math.toDegrees(MathHelper.atan2(-dZ, -dY));
+
         matrices.push();
-        matrices.translate(0f, -0.12f - cable, ARM_REACH);
-        matrices.scale(1f, cable, 1f);
+        matrices.translate(0f, tipY, ARM_REACH);
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(tilt));
+        matrices.translate(0f, -len, 0f);
+        matrices.scale(1f, len, 1f);
         matrices.translate(-0.5f, 0f, -0.5f);
         brm.renderBlockAsEntity(CABLE, matrices, consumers, light, overlay);
         matrices.pop();
 
-        // crochet : petite enclume au bout du câble
+        // crochet : petite enclume AU BOUT du câble, à l'aplomb de la cible
         matrices.push();
-        matrices.translate(0f, -0.12f - cable - 0.28f, ARM_REACH);
+        matrices.translate(0f, hy - 0.28f, hz);
         matrices.scale(0.3f, 0.3f, 0.3f);
         matrices.translate(-0.5f, 0f, -0.5f);
         brm.renderBlockAsEntity(HOOK, matrices, consumers, light, overlay);
         matrices.pop();
 
+        // PRISE EN COURS DE REMONTÉE : une caisse pend au crochet, pour que la
+        // remontée « pleine » se distingue d'un coup d'épuisette dans le vide.
+        if (be.carrying()) {
+            matrices.push();
+            matrices.translate(0f, hy - 0.72f, hz);
+            matrices.scale(0.45f, 0.45f, 0.45f);
+            matrices.translate(-0.5f, 0f, -0.5f);
+            brm.renderBlockAsEntity(CARGO, matrices, consumers, light, overlay);
+            matrices.pop();
+        }
+
         matrices.pop();
 
         // ── ZONE DE RÉCUPÉRATION : anneau lumineux au ras de l'eau ────────
-        renderZone(be, world, matrices, consumers);
+        // OPTIONNEL et éteint par défaut : c'est le bouton « Zone » de l'écran
+        // qui l'allume, grue par grue (réglage persisté côté serveur).
+        if (be.zoneShown()) renderZone(be, world, matrices, consumers);
     }
 
     // ═══════════════════════════════════════════════════════════════════

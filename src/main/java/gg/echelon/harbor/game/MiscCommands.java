@@ -72,12 +72,12 @@ public final class MiscCommands {
         if (asker == null) return 0;
         ServerPlayerEntity t = name == null ? asker : server.getPlayerManager().getPlayer(name);
         if (t == null) {
-            asker.sendMessage(Text.literal("§cJoueur hors ligne : " + name), false);
+            Notify.action(asker, Text.literal("§cJoueur hors ligne : " + name));
             return 0;
         }
         String who = t == asker ? "Ton ping" : t.getGameProfile().getName();
-        asker.sendMessage(Text.literal("📶 ").setStyle(Chat.style(0x5AE68C))
-                .append(Text.literal(who + " : " + t.networkHandler.getLatency() + " ms").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(asker, Text.literal("📶 ").setStyle(Chat.style(0x5AE68C))
+                .append(Text.literal(who + " : " + t.networkHandler.getLatency() + " ms").setStyle(Chat.style(0xE8F5EC))));
         return 1;
     }
 
@@ -89,7 +89,7 @@ public final class MiscCommands {
         int y = pl.getServerWorld().getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
         Teleports.recordBack(pl);
         pl.teleport(pl.getServerWorld(), x + 0.5, y, z + 0.5, pl.getYaw(), pl.getPitch());
-        pl.sendMessage(feedback("⤒", "Hissé au sommet."), false);
+        Notify.action(pl, feedback("⤒", "Hissé au sommet."));
         Notices.toast(pl, "⤒", "toast.harbor.misc.top", Notices.TEAL);
         return 1;
     }
@@ -98,13 +98,13 @@ public final class MiscCommands {
         if (pl == null) return 0;
         HitResult hit = pl.raycast(300, 1.0f, false);
         if (hit.getType() == HitResult.Type.MISS) {
-            pl.sendMessage(Text.literal("§7Rien en vue — vise un bloc."), false);
+            Notify.action(pl, Text.literal("§7Rien en vue — vise un bloc."));
             return 0;
         }
         Vec3d p = hit.getPos();
         Teleports.recordBack(pl);
         pl.teleport(pl.getServerWorld(), p.x, p.y, p.z, pl.getYaw(), pl.getPitch());
-        pl.sendMessage(feedback("➹", "Téléporté là où tu regardais."), false);
+        Notify.action(pl, feedback("➹", "Téléporté là où tu regardais."));
         Notices.toast(pl, "➹", "toast.harbor.misc.jump", Notices.TEAL);
         return 1;
     }
@@ -113,7 +113,7 @@ public final class MiscCommands {
         if (pl == null) return 0;
         pl.setFireTicks(0);
         pl.extinguish();
-        pl.sendMessage(feedback("💧", "Flammes éteintes."), false);
+        Notify.action(pl, feedback("💧", "Flammes éteintes."));
         Notices.toast(pl, "💧", "toast.harbor.misc.ext", Notices.TEAL);
         return 1;
     }

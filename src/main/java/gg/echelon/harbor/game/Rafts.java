@@ -503,8 +503,8 @@ public final class Rafts {
                     Text.literal("§fSurvis, agrandis, prends la mer.")));
             world.playSound(null, spawn, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,
                     SoundCategory.PLAYERS, 0.7f, 1.2f);
-            pl.sendMessage(Text.literal("§7Ton harpon est dans le coffre. §b/raft§7 pour rentrer, "
-                    + "§b/raft inviter <joueur>§7 pour recevoir un ami."), false);
+            Notify.info(pl, Text.literal("§7Ton harpon est dans le coffre. §b/raft§7 pour rentrer, "
+                    + "§b/raft inviter <joueur>§7 pour recevoir un ami."));
         } else {
             pl.sendMessage(Text.literal("§b⚓ De retour sur ton raft."), true);
         }

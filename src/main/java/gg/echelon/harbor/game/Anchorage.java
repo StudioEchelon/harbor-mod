@@ -72,10 +72,10 @@ public final class Anchorage {
         if (pl == null) return 0;
         ANCHORS.put(pl.getUuid(), new Anchor(pl.getX(), pl.getY(), pl.getZ(), pl.getYaw()));
         save();
-        pl.sendMessage(Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
+        Notify.action(pl, Text.literal("⚓ ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Port d'attache posé ici. ").setStyle(Chat.style(0xE8F5EC)))
                 .append(Text.literal("/ancre").setStyle(Chat.style(0x8FD8FF)))
-                .append(Text.literal(" pour y revenir.").setStyle(Chat.style(0x9AB0C8))), false);
+                .append(Text.literal(" pour y revenir.").setStyle(Chat.style(0x9AB0C8))));
         pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_CHAIN_PLACE,
                 SoundCategory.PLAYERS, 0.8f, 0.9f);
         Logbook.trigger(pl, Logbook.Q_HOME);
@@ -85,11 +85,11 @@ public final class Anchorage {
     private static int clear(ServerPlayerEntity pl) {
         if (pl == null) return 0;
         if (ANCHORS.remove(pl.getUuid()) == null) {
-            pl.sendMessage(Text.literal("✖ Tu n'as pas de port d'attache.").setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.literal("✖ Tu n'as pas de port d'attache.").setStyle(Chat.style(0xE0645A)));
             return 0;
         }
         save();
-        pl.sendMessage(Text.literal("⚓ Ancre levée.").setStyle(Chat.style(0x9AB0C8)), false);
+        Notify.action(pl, Text.literal("⚓ Ancre levée.").setStyle(Chat.style(0x9AB0C8)));
         return 1;
     }
 
@@ -97,23 +97,23 @@ public final class Anchorage {
         if (pl == null) return 0;
         if (Cargo.blocksTeleport(pl)) return 0;   // cargo lourd : le retour se fait à la voile
         if (!ANCHORS.containsKey(pl.getUuid())) {
-            pl.sendMessage(Text.literal("✖ Aucun port d'attache — fais ").setStyle(Chat.style(0xE0645A))
-                    .append(Text.literal("/ancre poser").setStyle(Chat.style(0x8FD8FF))), false);
+            Notify.action(pl, Text.literal("✖ Aucun port d'attache — fais ").setStyle(Chat.style(0xE0645A))
+                    .append(Text.literal("/ancre poser").setStyle(Chat.style(0x8FD8FF))));
             return 0;
         }
         long now = pl.getServerWorld().getTime();
         long ready = COOLDOWN.getOrDefault(pl.getUuid(), 0L);
         if (now < ready) {
-            pl.sendMessage(Text.literal("⌛ Ancre encore chaude — " + ((ready - now) / 20) + " s.")
-                    .setStyle(Chat.style(0xF2B33D)), true);
+            Notify.action(pl, Text.literal("⌛ Ancre encore chaude — " + ((ready - now) / 20) + " s.")
+                    .setStyle(Chat.style(0xF2B33D)));
             return 0;
         }
         Pending p = new Pending();
         p.start = now;
         p.from = pl.getPos();
         PENDING.put(pl.getUuid(), p);
-        pl.sendMessage(Text.literal("⌛ Retour au port d'attache dans 5 s — ne bouge pas.")
-                .setStyle(Chat.style(0x9AB0C8)), true);
+        Notify.action(pl, Text.literal("⌛ Retour au port d'attache dans 5 s — ne bouge pas.")
+                .setStyle(Chat.style(0x9AB0C8)));
         return 1;
     }
 

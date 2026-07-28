@@ -251,10 +251,10 @@ public final class BattlePass {
         int after = tierOf(e.xp);
         dirty = true;
         if (after > before) {
-            pl.sendMessage(Text.literal("🎟 ").setStyle(Chat.style(0x5AE68C))
+            Notify.info(pl, Text.literal("🎟 ").setStyle(Chat.style(0x5AE68C))
                     .append(Text.literal("Pass de combat — niveau " + after + " atteint ! ")
                             .setStyle(Chat.style(0xE8F5EC)))
-                    .append(Text.literal("§7/battlepass")), false);
+                    .append(Text.literal("§7/battlepass")));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.7f, 1.5f);
         }
@@ -322,9 +322,9 @@ public final class BattlePass {
             e.diamond = true;
         }
         save();
-        pl.sendMessage(Text.literal("🎟 ").setStyle(Chat.style(0x5AE68C))
+        Notify.info(pl, Text.literal("🎟 ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("Voie " + (row == 1 ? "OR" : "DIAMANT")
-                        + " débloquée ! Réclame tes niveaux atteints.").setStyle(Chat.style(0xE8F5EC))), false);
+                        + " débloquée ! Réclame tes niveaux atteints.").setStyle(Chat.style(0xE8F5EC))));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 gg.echelon.harbor.HarborSounds.UI_REWARD, SoundCategory.PLAYERS, 0.8f, 1.1f);
     }
@@ -343,9 +343,9 @@ public final class BattlePass {
         grant(pl, r);
         e.setClaimed(row, tier);
         save();
-        pl.sendMessage(Text.literal("🎁 ").setStyle(Chat.style(0xFFD060))
+        Notify.info(pl, Text.literal("🎁 ").setStyle(Chat.style(0xFFD060))
                 .append(Text.literal("Récompense réclamée : ").setStyle(Chat.style(0xE8F5EC)))
-                .append(Text.literal(r.label()).setStyle(Chat.style(0x5AE68C))), false);
+                .append(Text.literal(r.label()).setStyle(Chat.style(0x5AE68C))));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 gg.echelon.harbor.HarborSounds.UI_REWARD, SoundCategory.PLAYERS, 0.9f, 1.3f);
     }

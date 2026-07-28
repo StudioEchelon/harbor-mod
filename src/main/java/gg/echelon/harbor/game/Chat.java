@@ -125,13 +125,13 @@ public final class Chat {
                                     };
                                     CHANNEL.put(pl.getUuid(), ch);
                                     sendPerm(pl);
-                                    pl.sendMessage(Text.literal("§7Canal actif : "
+                                    Notify.action(pl, Text.literal("§7Canal actif : "
                                             + switch (ch) {
                                                 case 1 -> "§b⚔ CLAN";
                                                 case 2 -> "§e📍 PROCHE";
                                                 case 3 -> "§d✉ MP";
                                                 default -> "§a🌐 GLOBAL";
-                                            }), false);
+                                            }));
                                     if (ch == 3) {
                                         var to = target(pl);
                                         pl.sendMessage(to != null
@@ -151,7 +151,7 @@ public final class Chat {
                                         var to = ctx.getSource().getServer().getPlayerManager()
                                                 .getPlayer(StringArgumentType.getString(ctx, "joueur"));
                                         if (to == null) {
-                                            from.sendMessage(Text.literal("§cJoueur introuvable."), false);
+                                            Notify.action(from, Text.literal("§cJoueur introuvable."));
                                             return 0;
                                         }
                                         mp(from, to, StringArgumentType.getString(ctx, "message"));
@@ -166,7 +166,7 @@ public final class Chat {
                                 var to = lastId != null
                                         ? ctx.getSource().getServer().getPlayerManager().getPlayer(lastId) : null;
                                 if (to == null) {
-                                    from.sendMessage(Text.literal("§cPersonne à qui répondre."), false);
+                                    Notify.action(from, Text.literal("§cPersonne à qui répondre."));
                                     return 0;
                                 }
                                 mp(from, to, StringArgumentType.getString(ctx, "message"));
@@ -183,7 +183,7 @@ public final class Chat {
                                             var to = ctx.getSource().getServer().getPlayerManager()
                                                     .getPlayer(StringArgumentType.getString(ctx, "joueur"));
                                             if (to == null) {
-                                                from.sendMessage(Text.literal("§cJoueur introuvable."), false);
+                                                Notify.action(from, Text.literal("§cJoueur introuvable."));
                                                 return 0;
                                             }
                                             mp(from, to, StringArgumentType.getString(ctx, "message"));
@@ -411,7 +411,7 @@ public final class Chat {
         if (channel == 3) {
             ServerPlayerEntity to = target(sender);
             if (to == null) {
-                sender.sendMessage(Text.literal("§7Aucun interlocuteur MP — §f/mp <joueur> <message>§7."), false);
+                Notify.action(sender, Text.literal("§7Aucun interlocuteur MP — §f/mp <joueur> <message>§7."));
                 return;
             }
             mp(sender, to, msg, fRuns);
@@ -451,7 +451,7 @@ public final class Chat {
         switch (channel) {
             case 1 -> {   // CLAN
                 if (clan == null) {
-                    sender.sendMessage(Text.literal("§cPas de clan — canal remis sur GLOBAL."), false);
+                    Notify.action(sender, Text.literal("§cPas de clan — canal remis sur GLOBAL."));
                     CHANNEL.put(sender.getUuid(), 0);
                     route(sender, 0, msg, fRuns);
                     return;

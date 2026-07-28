@@ -96,11 +96,11 @@ public final class FirstCatch {
             w.spawnEntity(drift);
 
             Notices.toast(pl, "🪝", "toast.harbor.first_catch", Notices.GOLD);
-            pl.sendMessage(Text.literal("🪝 ").setStyle(Chat.style(0xFFD060))
+            Notify.info(pl, Text.literal("🪝 ").setStyle(Chat.style(0xFFD060))
                     .append(Text.literal("Une caisse dérive vers ton raft — ")
                             .setStyle(Chat.style(0xE8F5EC)))
                     .append(Text.literal("harponne-la (clic droit) ou attrape-la au passage !")
-                            .setStyle(Chat.style(0x5AE68C))), false);
+                            .setStyle(Chat.style(0x5AE68C))));
             w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_BELL_USE,
                     SoundCategory.AMBIENT, 1f, 0.9f);
             return true;
@@ -115,10 +115,10 @@ public final class FirstCatch {
         if (Logbook.isDone(sp, Logbook.Q_LOOT)) return;
         Logbook.trigger(sp, Logbook.Q_LOOT);
         // le fil ne casse jamais : cap suivant annoncé dans la foulée
-        sp.sendMessage(Text.literal("🧭 ").setStyle(Chat.style(0x8FD8FF))
+        Notify.info(sp, Text.literal("🧭 ").setStyle(Chat.style(0x8FD8FF))
                 .append(Text.literal("D'autres trésors dérivent au large. Prochain cap : ")
                         .setStyle(Chat.style(0xE8F5EC)))
                 .append(Text.literal("500 m en mer").setStyle(Chat.style(0x5AE68C)))
-                .append(Text.literal("  ▸ journal, touche J").setStyle(Chat.style(0x8FD8FF))), false);
+                .append(Text.literal("  ▸ journal, touche J").setStyle(Chat.style(0x8FD8FF))));
     }
 }

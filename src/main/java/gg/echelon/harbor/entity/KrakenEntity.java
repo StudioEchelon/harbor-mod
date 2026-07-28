@@ -206,7 +206,7 @@ public class KrakenEntity extends HostileEntity {
         dropStack(new ItemStack(gg.echelon.harbor.HarborArmor.KRAKEN_PLATE, 4 + random.nextInt(3)));
         for (ServerPlayerEntity pl : world.getPlayers()) {
             if (pl.squaredDistanceTo(this) < 90 * 90) {
-                pl.sendMessage(Text.literal("§5🐙 §fLE KRAKEN EST TOMBÉ !"), false);
+                gg.echelon.harbor.game.Notify.info(pl, Text.literal("§5🐙 §fLE KRAKEN EST TOMBÉ !"));
             }
         }
         if (bar != null) { bar.clearPlayers(); bar.setVisible(false); }

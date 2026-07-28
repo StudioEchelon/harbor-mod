@@ -183,9 +183,9 @@ public final class Essentials {
         }
         long ticks = target.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.PLAY_TIME));
         long hours = ticks / 72000, mins = (ticks % 72000) / 1200;
-        asker.sendMessage(Text.literal("⏱ ").setStyle(Chat.style(0x54C8E6))
+        Notify.action(asker, Text.literal("⏱ ").setStyle(Chat.style(0x54C8E6))
                 .append(Text.literal(target.getGameProfile().getName() + " : ").setStyle(Chat.style(0xE8F5EC)))
-                .append(Text.literal(hours + " h " + mins + " min à bord.").setStyle(Chat.style(0x5AE68C))), false);
+                .append(Text.literal(hours + " h " + mins + " min à bord.").setStyle(Chat.style(0x5AE68C))));
         return 1;
     }
 
@@ -193,22 +193,22 @@ public final class Essentials {
         if (asker == null) return 0;
         ServerPlayerEntity online = server.getPlayerManager().getPlayer(name);
         if (online != null) {
-            asker.sendMessage(Text.literal("👁 ").setStyle(Chat.style(0x5AE68C))
+            Notify.action(asker, Text.literal("👁 ").setStyle(Chat.style(0x5AE68C))
                     .append(Text.literal(online.getGameProfile().getName() + " est en ligne.")
-                            .setStyle(Chat.style(0xE8F5EC))), false);
+                            .setStyle(Chat.style(0xE8F5EC))));
             return 1;
         }
         UUID id = server.getUserCache() != null
                 ? server.getUserCache().findByName(name).map(p -> p.getId()).orElse(null) : null;
         Long ts = id != null ? LAST_SEEN.get(id) : null;
         if (ts == null) {
-            asker.sendMessage(Text.literal("§7Aucune trace de §f" + name + "§7 dans le journal de bord."), false);
+            Notify.action(asker, Text.literal("§7Aucune trace de §f" + name + "§7 dans le journal de bord."));
             return 0;
         }
         long ago = (System.currentTimeMillis() - ts) / 1000;
         String human = ago < 3600 ? (ago / 60) + " min" : ago < 86400 ? (ago / 3600) + " h" : (ago / 86400) + " j";
-        asker.sendMessage(Text.literal("👁 ").setStyle(Chat.style(0x9AB0C8))
-                .append(Text.literal(name + " vu il y a " + human + ".").setStyle(Chat.style(0xE8F5EC))), false);
+        Notify.action(asker, Text.literal("👁 ").setStyle(Chat.style(0x9AB0C8))
+                .append(Text.literal(name + " vu il y a " + human + ".").setStyle(Chat.style(0xE8F5EC))));
         return 1;
     }
 

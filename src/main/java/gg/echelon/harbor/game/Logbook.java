@@ -251,7 +251,7 @@ public final class Logbook {
         // fil d'onboarding : renvoie vers le guide in-game pour l'étape suivante
         out.append(Text.literal("  📘 ").setStyle(Chat.style(0xF2B33D)))
                 .append(Text.literal("Étape suivante ▸ /wiki").setStyle(Chat.style(0x8FD8FF)));
-        pl.sendMessage(out, false);
+        Notify.info(pl, out);
         ServerPlayNetworking.send(pl, new gg.echelon.harbor.network.QuestToastPayload(q.name(), q.keys(), q.emeralds()));
 
         if (q.keys() > 0) Crates.giveKey(pl, q.keys());
@@ -283,11 +283,11 @@ public final class Logbook {
         int keys = dailyKeys(day), ems = dailyEmeralds(day);
         Crates.giveKey(pl, keys);
         pl.getInventory().offerOrDrop(new ItemStack(Items.EMERALD, ems));
-        pl.sendMessage(Text.literal("🎁 ").setStyle(Chat.style(0xF2B33D))
+        Notify.info(pl, Text.literal("🎁 ").setStyle(Chat.style(0xF2B33D))
                 .append(Text.literal("Récompense du jour ").setStyle(Chat.style(0xE8F5EC)))
                 .append(Text.literal("(série ×" + e.streak + ")").setStyle(Chat.style(0x8FD8FF)))
                 .append(Text.literal("  +" + keys + " clé" + (keys > 1 ? "s" : "")).setStyle(Chat.style(0xFFD060)))
-                .append(Text.literal("  +" + ems + " émeraudes").setStyle(Chat.style(0x9BE8A7))), false);
+                .append(Text.literal("  +" + ems + " émeraudes").setStyle(Chat.style(0x9BE8A7))));
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.7f, 1.2f);
         BattlePass.addXp(pl, 100 + 20 * e.streak, "connexion quotidienne");

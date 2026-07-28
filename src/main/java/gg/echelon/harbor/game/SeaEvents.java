@@ -77,7 +77,7 @@ public final class SeaEvents {
                                     w.spawnEntity(k);
                                     w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                                             SoundCategory.HOSTILE, 1.4f, 0.4f);
-                                    pl.sendMessage(Text.literal("§5🐙 §fQUELQUE CHOSE D'ÉNORME REMONTE…"), false);
+                                    Notify.info(pl, Text.literal("§5🐙 §fQUELQUE CHOSE D'ÉNORME REMONTE…"));
                                 }
                             }
                             return 1;
@@ -202,7 +202,7 @@ public final class SeaEvents {
         for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
             if (pl.getServerWorld() != world) continue;
             if (pl.getPos().squaredDistanceTo(e.x, pl.getY(), e.z) < 200 * 200) {
-                pl.sendMessage(Text.literal("§b🌪 §fUNE TROMBE MARINE SE FORME AU LOIN…"), false);
+                Notify.info(pl, Text.literal("§b🌪 §fUNE TROMBE MARINE SE FORME AU LOIN…"));
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ITEM_ELYTRA_FLYING,
                         SoundCategory.WEATHER, 0.7f, 0.45f);
             }

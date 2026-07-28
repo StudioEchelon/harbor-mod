@@ -310,13 +310,13 @@ public final class Cargo {
             sold++;
         }
         if (sold == 0) {
-            pl.sendMessage(Text.translatable("harbor.cargo.empty").setStyle(Chat.style(0x9AB0C8)), false);
+            Notify.action(pl, Text.translatable("harbor.cargo.empty").setStyle(Chat.style(0x9AB0C8)));
             return 0;
         }
         // CÉRÉMONIE : message + son + gerbe + barres de réputation qui se remplissent
-        pl.sendMessage(Text.translatable("harbor.cargo.sold", sold).setStyle(Chat.style(0x5AE68C))
+        Notify.info(pl, Text.translatable("harbor.cargo.sold", sold).setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("  +").setStyle(Chat.style(0xFFD060)))
-                .append(Gold.display(totalCoin)), false);
+                .append(Gold.display(totalCoin)));
         world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.9f, 1.2f);
         world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, pl.getX(), pl.getY() + 1, pl.getZ(), 28, 0.6, 0.7, 0.6, 0.05);
         for (Reputation.Faction f : Reputation.Faction.values()) {

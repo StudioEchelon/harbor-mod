@@ -101,16 +101,16 @@ public final class ItemCommands {
         if (op == null) return 0;
         ServerPlayerEntity to = server.getPlayerManager().getPlayer(name);
         if (to == null) {
-            op.sendMessage(Text.literal("§cJoueur introuvable : " + name), false);
+            Notify.action(op, Text.literal("§cJoueur introuvable : " + name));
             return 0;
         }
         Item item = resolve(itemId);
         if (item == null) {
-            op.sendMessage(Text.literal("§cObjet inconnu : " + itemId), false);
+            Notify.action(op, Text.literal("§cObjet inconnu : " + itemId));
             return 0;
         }
         to.giveItemStack(new ItemStack(item, count));
-        op.sendMessage(feedback("📦", "Donné " + count + "× " + itemId + " à " + to.getGameProfile().getName()), false);
+        Notify.action(op, feedback("📦", "Donné " + count + "× " + itemId + " à " + to.getGameProfile().getName()));
         Notices.toast(op, "📦", "toast.harbor.item.give", to.getGameProfile().getName(), Notices.GREEN);
         return 1;
     }
@@ -119,11 +119,11 @@ public final class ItemCommands {
         if (pl == null) return 0;
         Item item = resolve(itemId);
         if (item == null) {
-            pl.sendMessage(Text.literal("§cObjet inconnu : " + itemId), false);
+            Notify.action(pl, Text.literal("§cObjet inconnu : " + itemId));
             return 0;
         }
         pl.giveItemStack(new ItemStack(item, count));
-        pl.sendMessage(feedback("📦", "Reçu " + count + "× " + itemId), false);
+        Notify.action(pl, feedback("📦", "Reçu " + count + "× " + itemId));
         Notices.toast(pl, "📦", "toast.harbor.item.get", count + "× " + itemId, Notices.GREEN);
         return 1;
     }
@@ -132,11 +132,11 @@ public final class ItemCommands {
         if (pl == null) return 0;
         ItemStack s = pl.getMainHandStack();
         if (s.isEmpty()) {
-            pl.sendMessage(Text.literal("§cRien en main."), false);
+            Notify.action(pl, Text.literal("§cRien en main."));
             return 0;
         }
         s.setCount(s.getMaxCount());
-        pl.sendMessage(feedback("📦", "Pile remplie."), false);
+        Notify.action(pl, feedback("📦", "Pile remplie."));
         Notices.toast(pl, "📦", "toast.harbor.item.more", Notices.GREEN);
         return 1;
     }
@@ -150,12 +150,12 @@ public final class ItemCommands {
             fixed += repairStack(pl.getMainHandStack());
         }
         if (fixed == 0) {
-            pl.sendMessage(Text.literal("§7Rien à réparer."), false);
+            Notify.action(pl, Text.literal("§7Rien à réparer."));
             return 0;
         }
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.5f, 1.4f);
-        pl.sendMessage(feedback("🔧", fixed + " objet(s) réparé(s)."), false);
+        Notify.action(pl, feedback("🔧", fixed + " objet(s) réparé(s)."));
         Notices.toast(pl, "🔧", "toast.harbor.item.repair", String.valueOf(fixed), Notices.GREEN);
         return 1;
     }
@@ -170,20 +170,20 @@ public final class ItemCommands {
         if (pl == null) return 0;
         ItemStack s = pl.getMainHandStack();
         if (s.isEmpty()) {
-            pl.sendMessage(Text.literal("§cRien en main à enchanter."), false);
+            Notify.action(pl, Text.literal("§cRien en main à enchanter."));
             return 0;
         }
         Identifier ident = enchId.contains(":") ? Identifier.tryParse(enchId) : Identifier.of("minecraft", enchId);
         RegistryEntry<Enchantment> entry = ident == null ? null : pl.getServerWorld().getRegistryManager()
                 .get(RegistryKeys.ENCHANTMENT).getEntry(ident).orElse(null);
         if (entry == null) {
-            pl.sendMessage(Text.literal("§cEnchantement inconnu : " + enchId), false);
+            Notify.action(pl, Text.literal("§cEnchantement inconnu : " + enchId));
             return 0;
         }
         s.addEnchantment(entry, level);
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.5f, 1.2f);
-        pl.sendMessage(feedback("✨", enchId + " " + level + " appliqué."), false);
+        Notify.action(pl, feedback("✨", enchId + " " + level + " appliqué."));
         Notices.toast(pl, "✨", "toast.harbor.item.enchant", enchId + " " + level, Notices.GREEN);
         return 1;
     }
@@ -195,14 +195,14 @@ public final class ItemCommands {
         ItemStack hand = pl.getMainHandStack();
         ItemStack head = pl.getInventory().getArmorStack(3);   // 3 = casque
         if (hand.isEmpty() && head.isEmpty()) {
-            pl.sendMessage(Text.literal("§7Rien à mettre sur la tête."), false);
+            Notify.action(pl, Text.literal("§7Rien à mettre sur la tête."));
             return 0;
         }
         pl.getInventory().setStack(39, hand.copy());   // slot casque
         pl.setStackInHand(net.minecraft.util.Hand.MAIN_HAND, head.copy());
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ITEM_ARMOR_EQUIP_LEATHER.value(), SoundCategory.PLAYERS, 0.6f, 1.2f);
-        pl.sendMessage(feedback("🎩", "Chapeau !"), false);
+        Notify.action(pl, feedback("🎩", "Chapeau !"));
         Notices.toast(pl, "🎩", "toast.harbor.item.hat", Notices.GREEN);
         return 1;
     }
@@ -211,20 +211,20 @@ public final class ItemCommands {
         if (pl == null) return 0;
         if (!confirm) {
             CI_PENDING.add(pl.getUuid());
-            pl.sendMessage(Text.literal("⚠ ").setStyle(Chat.style(0xE0645A))
+            Notify.action(pl, Text.literal("⚠ ").setStyle(Chat.style(0xE0645A))
                     .append(Text.literal("Vider TOUT ton inventaire ? ").setStyle(Chat.style(0xE8F5EC)))
                     .append(Text.literal("[Confirmer]").setStyle(Chat.style(0xFFD060)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ci confirm")))), false);
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/ci confirm")))));
             return 1;
         }
         if (!CI_PENDING.remove(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7Fais d'abord §f/ci§7 pour confirmer."), false);
+            Notify.action(pl, Text.literal("§7Fais d'abord §f/ci§7 pour confirmer."));
             return 0;
         }
         pl.getInventory().clear();
         pl.getServerWorld().playSound(null, pl.getBlockPos(),
                 SoundEvents.ENTITY_ITEM_BREAK, SoundCategory.PLAYERS, 0.5f, 1f);
-        pl.sendMessage(feedback("🧹", "Inventaire vidé."), false);
+        Notify.action(pl, feedback("🧹", "Inventaire vidé."));
         Notices.toast(pl, "🧹", "toast.harbor.item.clear", Notices.GOLD);
         return 1;
     }

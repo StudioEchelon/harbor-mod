@@ -115,12 +115,12 @@ public class DarkBeaconBlock extends BlockWithEntity {
         // main vide (ou autre item) : état courant, jamais silencieux
         String status = be.fuel() <= 0
                 ? "§8veilleuse §7(charbon / os des abysses / larme de ghast)"
-                : be.victims() > 0
-                    ? "§5nappe active §7— §f" + be.victims() + " §7hostile(s) drainé(s)"
-                    : "§fnappe déployée, rien à drainer";
+                : be.hasTarget()
+                    ? "§5rayon verrouillé §7— cible §fmarquée"
+                    : "§fen veille, aucune cible à portée";
         player.sendMessage(Text.literal("§5🕳 Phare d'ombre §7— réserve : §f" + be.fuel()
-                + "§7/" + DarkBeaconBlockEntity.FUEL_CAP + " · rayon §f"
-                + DarkBeaconBlockEntity.RADIUS + " §7· " + status), true);
+                + "§7/" + DarkBeaconBlockEntity.FUEL_CAP + " · portée §f"
+                + DarkBeaconBlockEntity.RANGE + " §7· " + status), true);
         return ActionResult.SUCCESS;
     }
 }

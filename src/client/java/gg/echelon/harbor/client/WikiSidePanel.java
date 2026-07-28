@@ -346,8 +346,29 @@ public final class WikiSidePanel {
                 SRC_X, 0, SRC_W, CONTENT_T, IMG_W, IMG_H);
         ctx.draw();
 
-        // infobulle vanilla : après le logo, comme partout dans le mod
-        if (!tooltip.isEmpty()) ctx.drawItemTooltip(mc.textRenderer, tooltip, mx, my);
+        // ── INFOBULLE HARBOR — la MÊME que dans l'inventaire normal.
+        // Un joueur ne doit voir aucune différence entre survoler un objet dans
+        // ses slots (interception de drawMouseoverTooltip par HandledScreenMixin)
+        // et le survoler ici : même carte crème, même liseré brun, même rareté,
+        // mêmes lignes HarborTooltipInfo. On appelle donc le MÊME renderer —
+        // rien n'est redessiné à la main, il n'y a pas de deuxième version du
+        // tooltip à maintenir.
+        //
+        // Placement : HarborTooltip pose la carte à mouseX+14 et se RABAT à
+        // mouseX-w-14 dès que le bord droit sortirait de l'écran, puis clampe y
+        // dans [4, sh-h-4]. Le panneau étant collé au bord droit, la carte part
+        // donc systématiquement vers la GAUCHE, au-dessus de l'inventaire, sans
+        // jamais déborder en haut ni en bas.
+        //
+        // Ordre : on est APRÈS le ctx.draw() qui a scellé le re-blit du
+        // mot-symbole, et HarborTooltip translate de +400 en z — la carte passe
+        // donc au-dessus du panneau ET du graffiti, comme partout dans le mod
+        // (CodexScreen, WikiScreen).
+        //
+        // Coût : HarborTooltip.build() (lignes vanilla, stats, HarborTooltipInfo,
+        // mesures) est mis en cache par pile côté HarborTooltip — survoler un
+        // objet le calcule une fois, pas soixante fois par seconde.
+        if (!tooltip.isEmpty()) HarborTooltip.render(ctx, mx, my, tooltip);
     }
 
     /** onglet de rappel quand le panneau est replié : au bord droit, à mi-hauteur. */

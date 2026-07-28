@@ -98,7 +98,7 @@ public class ScarecrowBlockEntity extends BlockEntity {
                 pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 18, 0.35, 0.6, 0.35, 0.03);
         var near = world.getClosestPlayer(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 32, false);
         if (near != null) {
-            near.sendMessage(Text.literal("§c🎃 Ton épouvantail est tombé en morceaux."), false);
+            gg.echelon.harbor.game.Notify.info(near, Text.literal("§c🎃 Ton épouvantail est tombé en morceaux."));
         }
         world.breakBlock(pos, false);
     }

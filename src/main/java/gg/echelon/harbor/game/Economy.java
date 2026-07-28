@@ -65,7 +65,7 @@ public final class Economy {
         if (asker == null) return 0;
         UUID target = targetName == null ? asker.getUuid() : Gold.resolve(targetName);
         if (target == null) {
-            asker.sendMessage(Text.literal("§cJoueur introuvable."), false);
+            Notify.action(asker, Text.literal("§cJoueur introuvable."));
             return 0;
         }
         boolean self = target.equals(asker.getUuid());
@@ -87,29 +87,29 @@ public final class Economy {
     public static int pay(ServerPlayerEntity from, String name, int amount) {
         if (from == null) return 0;
         if (amount <= 0) {   // garde-fou : /pay borne déjà à >= 1, un payload non
-            from.sendMessage(Text.literal("§cMontant invalide."), false);
+            Notify.action(from, Text.literal("§cMontant invalide."));
             return 0;        // (portefeuille /coinz) pourrait ne pas le faire.
         }
         UUID to = Gold.resolve(name);
         if (to == null || to.equals(from.getUuid())) {
-            from.sendMessage(Text.literal("§cDestinataire introuvable."), false);
+            Notify.action(from, Text.literal("§cDestinataire introuvable."));
             return 0;
         }
         if (!Gold.trySpend(from.getUuid(), amount)) {
-            from.sendMessage(Text.literal("§cSolde d'Or insuffisant (tu as "
-                    + Gold.format(Gold.balance(from.getUuid())) + ")."), false);
+            Notify.action(from, Text.literal("§cSolde d'Or insuffisant (tu as "
+                    + Gold.format(Gold.balance(from.getUuid())) + ")."));
             return 0;
         }
         Gold.add(to, amount);
-        from.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
+        Notify.action(from, Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
                 .append(Text.literal("Tu as versé " + Gold.format(amount) + " Or à "
-                        + Gold.nameOf(to) + ".").setStyle(Chat.style(0xE8F5EC))), false);
+                        + Gold.nameOf(to) + ".").setStyle(Chat.style(0xE8F5EC))));
         Notices.toast(from, "⛃", "toast.harbor.gold.sent", Gold.format(amount), Notices.GOLD);
         ServerPlayerEntity toPl = server == null ? null : server.getPlayerManager().getPlayer(to);
         if (toPl != null) {
-            toPl.sendMessage(Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
+            Notify.info(toPl, Text.literal("⛃ ").setStyle(Chat.style(Gold.COLOR))
                     .append(Text.literal(from.getGameProfile().getName() + " t'a versé "
-                            + Gold.format(amount) + " Or.").setStyle(Chat.style(0xE8F5EC))), false);
+                            + Gold.format(amount) + " Or.").setStyle(Chat.style(0xE8F5EC))));
             toPl.getServerWorld().playSound(null, toPl.getBlockPos(),
                     SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.6f, 1.4f);
             Notices.toast(toPl, "⛃", "toast.harbor.gold.recv", Gold.format(amount), Notices.GOLD);

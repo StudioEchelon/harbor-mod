@@ -404,7 +404,7 @@ public final class ClanEvents {
             pl.getInventory().offerOrDrop(new ItemStack(Items.EMERALD, 16));
             pl.getInventory().offerOrDrop(new ItemStack(Items.GOLDEN_APPLE, 2));
             pl.addExperience(150);
-            pl.sendMessage(Text.literal("§6⚓ Victoire de l'équipage ! §f16 émeraudes, 2 pommes d'or, 150 XP."), false);
+            Notify.info(pl, Text.literal("§6⚓ Victoire de l'équipage ! §f16 émeraudes, 2 pommes d'or, 150 XP."));
             pl.getServerWorld().playSound(null, pl.getBlockPos(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1f, 1f);
         }

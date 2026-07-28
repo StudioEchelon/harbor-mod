@@ -156,7 +156,7 @@ public final class Portals {
     // ── entrée dans le donjon ─────────────────────────────────────────
     private static void enter(ServerPlayerEntity pl, Portal p, ServerWorld world) {
         if (p.dest == null) {
-            pl.sendMessage(Text.literal("§c⚓ Ce portail n'est relié à aucun donjon. §7(/portail dest " + p.name + ")"), false);
+            Notify.action(pl, Text.literal("§c⚓ Ce portail n'est relié à aucun donjon. §7(/portail dest " + p.name + ")"));
             world.playSound(null, p.pos, SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, 0.8f, 0.7f);
             return;
         }
@@ -187,7 +187,7 @@ public final class Portals {
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§f" + p.name.toUpperCase() + "  §6" + "✦".repeat(Math.max(1, p.difficulty)))));
         var dt = gg.echelon.harbor.game.DungeonTypes.ALL[p.dungeonType];
-        pl.sendMessage(Text.literal("§6☠ " + dt.name() + " §7— " + dt.slogan()), false);
+        Notify.info(pl, Text.literal("§6☠ " + dt.name() + " §7— " + dt.slogan()));
     }
 
     // ── commandes ─────────────────────────────────────────────────────

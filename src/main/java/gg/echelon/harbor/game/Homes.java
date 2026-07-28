@@ -118,8 +118,8 @@ public final class Homes {
         Map<String, Home> mine = HOMES.computeIfAbsent(pl.getUuid(), k -> new LinkedHashMap<>());
         if (!mine.containsKey(name) && mine.size() >= limit(pl.getUuid())) {
             Notices.toast(pl, "⚑", "toast.harbor.home.full", String.valueOf(limit(pl.getUuid())), Notices.RED);
-            pl.sendMessage(Text.literal("§cLimite de domiciles atteinte (" + limit(pl.getUuid())
-                    + "). Monte en rang ou fais §f/delhome§c."), false);
+            Notify.action(pl, Text.literal("§cLimite de domiciles atteinte (" + limit(pl.getUuid())
+                    + "). Monte en rang ou fais §f/delhome§c."));
             return 0;
         }
         mine.put(name, new Home(pl.getServerWorld().getRegistryKey().getValue().toString(),
@@ -165,7 +165,7 @@ public final class Homes {
         if (pl == null) return 0;
         Map<String, Home> mine = HOMES.get(pl.getUuid());
         if (mine == null || mine.isEmpty()) {
-            pl.sendMessage(Text.literal("§7Aucun domicile — pose-en un avec §f/sethome [nom]§7."), false);
+            Notify.action(pl, Text.literal("§7Aucun domicile — pose-en un avec §f/sethome [nom]§7."));
             return 0;
         }
         MutableText out = Text.literal("⌂ ").setStyle(Chat.style(0x5AE68C))

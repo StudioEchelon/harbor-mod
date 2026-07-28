@@ -54,7 +54,7 @@ public class ComputerBlock extends HorizontalFacingBlock {
             }
         }
         if (!signal) {
-            player.sendMessage(Text.literal("§c✖ AUCUN SIGNAL §7— pose une §fantenne§7 à moins de 10 blocs, ciel dégagé."), false);
+            gg.echelon.harbor.game.Notify.action(player, Text.literal("§c✖ AUCUN SIGNAL §7— pose une §fantenne§7 à moins de 10 blocs, ciel dégagé."));
             world.playSound(null, pos, SoundEvents.BLOCK_NOTE_BLOCK_BASS.value(), SoundCategory.BLOCKS, 0.8f, 0.6f);
             return ActionResult.SUCCESS;
         }

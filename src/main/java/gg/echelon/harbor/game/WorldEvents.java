@@ -121,7 +121,7 @@ public final class WorldEvents {
     private static int force(ServerPlayerEntity pl, int type) {
         if (pl == null) return 0;
         if (!Expedition.inExpeditionSea(pl.getServerWorld())) {
-            pl.sendMessage(Text.translatable("harbor.worldevent.msg.not_sea").setStyle(Chat.style(0xE0645A)), false);
+            Notify.action(pl, Text.translatable("harbor.worldevent.msg.not_sea").setStyle(Chat.style(0xE0645A)));
             return 0;
         }
         if (active != null) end(sea(), false);
@@ -249,7 +249,7 @@ public final class WorldEvents {
         world.playSound(null, BlockPos.ofFloored(x, surf, z), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                 SoundCategory.AMBIENT, 2f, 0.5f);
         for (ServerPlayerEntity pl : world.getPlayers()) {
-            pl.sendMessage(Text.translatable(headlineKey(type)).setStyle(Chat.style(accent(type))), false);
+            Notify.info(pl, Text.translatable(headlineKey(type)).setStyle(Chat.style(accent(type))));
         }
         Harbor.LOGGER.info("Harbor — événement de monde {} à {},{} ({} gardiens).",
                 type, (int) x, (int) z, e.guards.size());
@@ -322,10 +322,10 @@ public final class WorldEvents {
                 Clans.addPoints(clan, 5);
                 Clans.addContribution(id, 5);
             }
-            pl.sendMessage(Text.translatable("harbor.worldevent.msg.reward")
+            Notify.info(pl, Text.translatable("harbor.worldevent.msg.reward")
                     .setStyle(Chat.style(0x5AE68C))
                     .append(Text.literal("  +").setStyle(Chat.style(0xFFD060)))
-                    .append(Gold.display(coin)), false);
+                    .append(Gold.display(coin)));
             rewarded++;
         }
         // le « vault » éclate : gerbe de loot contesté au site (course au butin)
@@ -334,8 +334,8 @@ public final class WorldEvents {
         world.playSound(null, BlockPos.ofFloored(e.x, e.surfaceY, e.z),
                 SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.AMBIENT, 2f, 1f);
         for (ServerPlayerEntity pl : world.getPlayers()) {
-            pl.sendMessage(Text.translatable("harbor.worldevent.msg.cleared", Text.translatable(nameKey(e.type)))
-                    .setStyle(Chat.style(accent(e.type))), false);
+            Notify.info(pl, Text.translatable("harbor.worldevent.msg.cleared", Text.translatable(nameKey(e.type)))
+                    .setStyle(Chat.style(accent(e.type))));
         }
         Harbor.LOGGER.info("Harbor — événement de monde {} bouclé ({} récompensé(s)).", e.type, rewarded);
         end(world, true);

@@ -185,7 +185,7 @@ public final class Shop {
         // PONT DE BOUCLE (1×/session) : première vente → pointer vers le Négoce
         // du labo, qui bonifie tous les prix de vente. Chat discret, pas actionbar.
         if (SELL_NUDGED.add(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7💡 Astuce : la recherche §fNégoce§7 du labo augmente tes prix de vente (jusqu'à +20 %)."), false);
+            Notify.info(pl, Text.literal("§7💡 Astuce : la recherche §fNégoce§7 du labo augmente tes prix de vente (jusqu'à +20 %)."));
         }
     }
 

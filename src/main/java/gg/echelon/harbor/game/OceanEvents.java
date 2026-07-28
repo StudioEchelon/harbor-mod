@@ -203,8 +203,8 @@ public final class OceanEvents {
             if (b != null) b.kills++;
             int gold = 6 + w.random.nextInt(10);                     // 6-15 ⛃
             Gold.add(killer.getUuid(), gold);
-            killer.sendMessage(Text.literal("§4🌒 §6+" + gold + " " + Gold.SYMBOL
-                    + " §7— la lune de sang paie ses morts."), true);
+            Notify.info(killer, Text.literal("§4🌒 §6+" + gold + " " + Gold.SYMBOL
+                    + " §7— la lune de sang paie ses morts."));
             if (w.random.nextFloat() < 0.25f) {                      // 1 mob sur 4 : item en prime
                 float r = w.random.nextFloat();
                 ItemStack extra = r < 0.45f ? new ItemStack(Items.GOLD_NUGGET, 2 + w.random.nextInt(3))
@@ -415,24 +415,24 @@ public final class OceanEvents {
         switch (eventId) {
             case DEBRIS -> {
                 startDebris(a, pl);
-                pl.sendMessage(Text.literal("§6🌊 PLUIE DE DÉBRIS §f— des caisses dérivent tout autour !"), false);
+                Notify.info(pl, Text.literal("§6🌊 PLUIE DE DÉBRIS §f— des caisses dérivent tout autour !"));
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_SPLASH,
                         SoundCategory.AMBIENT, 1.2f, 0.8f);
             }
             case FRENZY -> {
                 startFrenzy(a, pl);
-                pl.sendMessage(Text.literal("§b🐟 FRÉNÉSIE §f— les poissons mordent à pleines dents !"), false);
+                Notify.info(pl, Text.literal("§b🐟 FRÉNÉSIE §f— les poissons mordent à pleines dents !"));
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
                         SoundCategory.AMBIENT, 1f, 1.4f);
             }
             case WAVE -> {
-                pl.sendMessage(Text.literal("§c🌊 VAGUE SCÉLÉRATE §f— accroupis-toi pour t'accrocher !"), false);
+                Notify.info(pl, Text.literal("§c🌊 VAGUE SCÉLÉRATE §f— accroupis-toi pour t'accrocher !"));
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
                         SoundCategory.AMBIENT, 1f, 1.4f);
             }
             case MERCHANT -> {
                 startMerchant(a, pl);
-                pl.sendMessage(Text.literal("§d👻 MARCHAND FANTÔME §f— un vaisseau spectral approche…"), false);
+                Notify.info(pl, Text.literal("§d👻 MARCHAND FANTÔME §f— un vaisseau spectral approche…"));
                 world.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_VEX_AMBIENT,
                         SoundCategory.AMBIENT, 1f, 0.6f);
             }
@@ -453,12 +453,12 @@ public final class OceanEvents {
                 case MERCHANT -> "§d👻 §7Le marchand fantôme se dissout dans la brume…";
                 default -> null;
             };
-            if (msg != null) pl.sendMessage(Text.literal(msg), false);
+            if (msg != null) Notify.info(pl, Text.literal(msg));
             // PONT barils → machines (1×/session) : le joueur vient de ramasser
             // une belle pluie de débris, on pointe vers la transformation.
             if (a.eventId == DEBRIS && a.picked >= 5 && NUDGE_MACHINES.add(a.player)) {
-                pl.sendMessage(Text.literal("§7💡 Tout ce bois vaut bien plus transformé : "
-                        + "pose un §ftamis§7 ou un §fgrill§7 — crafts dans le wiki, touche §fH§7."), false);
+                Notify.info(pl, Text.literal("§7💡 Tout ce bois vaut bien plus transformé : "
+                        + "pose un §ftamis§7 ou un §fgrill§7 — crafts dans le wiki, touche §fH§7."));
             }
         }
     }
@@ -739,7 +739,7 @@ public final class OceanEvents {
         }
         // premier contact : petit rappel du clic droit quand il est arrivé
         if (a.age == 460 && !leaving) {
-            pl.sendMessage(Text.literal("§d👻 §7Le marchand t'attend — §fclic droit§7 pour voir ses offres."), false);
+            Notify.info(pl, Text.literal("§d👻 §7Le marchand t'attend — §fclic droit§7 pour voir ses offres."));
         }
     }
 
@@ -773,14 +773,14 @@ public final class OceanEvents {
                     && stand.squaredDistanceTo(pl) < 14 * 14) { a = cand; break; }
         }
         if (a == null || n < 1 || n > a.offers.size()) {
-            pl.sendMessage(Text.literal("§7Le marchand n'est plus là…"), false);
+            Notify.action(pl, Text.literal("§7Le marchand n'est plus là…"));
             return 0;
         }
         Offer o = a.offers.get(n - 1);
         if (count(pl, o.cost()) < o.costN()) {
-            pl.sendMessage(Text.literal("§c👻 Il te manque §f" + o.costN() + "× ")
+            Notify.action(pl, Text.literal("§c👻 Il te manque §f" + o.costN() + "× ")
                     .append(o.cost().getName().copy().formatted(Formatting.WHITE))
-                    .append(Text.literal("§c.")), false);
+                    .append(Text.literal("§c.")));
             return 0;
         }
         remove(pl, o.cost(), o.costN());
@@ -788,12 +788,12 @@ public final class OceanEvents {
         if (!pl.giveItemStack(reward)) pl.dropItem(reward, false);
         pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP,
                 SoundCategory.PLAYERS, 0.9f, 0.7f);
-        pl.sendMessage(Text.literal("§d👻 Échange conclu : §a" + o.rewardN() + "× ")
-                .append(o.reward().getName().copy().formatted(Formatting.GREEN)), false);
+        Notify.action(pl, Text.literal("§d👻 Échange conclu : §a" + o.rewardN() + "× ")
+                .append(o.reward().getName().copy().formatted(Formatting.GREEN)));
         // PONT troc → économie (1×/session) : premier échange conclu → /shop.
         if (NUDGE_SHOP.add(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7💡 Le §f/shop§7 achète et rachète en continu, "
-                    + "sans attendre un fantôme — 6 rayons, dont un pour les bâtisseurs."), false);
+            Notify.info(pl, Text.literal("§7💡 Le §f/shop§7 achète et rachète en continu, "
+                    + "sans attendre un fantôme — 6 rayons, dont un pour les bâtisseurs."));
         }
         return 1;
     }
@@ -817,13 +817,13 @@ public final class OceanEvents {
     private static int forceBlood(ServerPlayerEntity pl) {
         if (pl == null || !inRaftWorld(pl)) return 0;
         if (RaftSiege.isActive(pl.getUuid())) {   // VERROU : un assaut tient la mer
-            pl.sendMessage(Text.literal("§c⚔ Un assaut du raft est en cours — "
-                    + "la lune de sang attend son tour."), false);
+            Notify.action(pl, Text.literal("§c⚔ Un assaut du raft est en cours — "
+                    + "la lune de sang attend son tour."));
             return 0;
         }
         if (PirateRaid.isActive(pl.getUuid())) {  // VERROU : un raid pirate tient la mer
-            pl.sendMessage(Text.literal("§8☠ §cUn raid pirate est en cours — "
-                    + "la lune de sang attend son tour."), false);
+            Notify.action(pl, Text.literal("§8☠ §cUn raid pirate est en cours — "
+                    + "la lune de sang attend son tour."));
             return 0;
         }
         Blood b = BLOOD.computeIfAbsent(pl.getUuid(), u -> new Blood());
@@ -883,8 +883,8 @@ public final class OceanEvents {
         pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4🌒 LUNE DE SANG 🌒")));
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§cLes abysses ont soif — tiens jusqu'à l'aube…")));
-        pl.sendMessage(Text.literal("§4🌒 LUNE DE SANG §f— des créatures hostiles remontent "
-                + "autour du raft. §7Chaque mob abattu rapporte de l'Or, prime de survie à l'aube."), false);
+        Notify.info(pl, Text.literal("§4🌒 LUNE DE SANG §f— des créatures hostiles remontent "
+                + "autour du raft. §7Chaque mob abattu rapporte de l'Or, prime de survie à l'aube."));
         w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_WITHER_SPAWN,
                 SoundCategory.AMBIENT, 0.55f, 0.65f);
         w.playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE,
@@ -906,9 +906,9 @@ public final class OceanEvents {
         pl.networkHandler.sendPacket(new SubtitleS2CPacket(
                 Text.literal("§7La lune de sang se retire…")));
         Gold.add(pl.getUuid(), BLOOD_DAWN_BONUS);
-        pl.sendMessage(Text.literal("§e☀ §fTu as survécu à la lune de sang §7(" + b.kills
+        Notify.info(pl, Text.literal("§e☀ §fTu as survécu à la lune de sang §7(" + b.kills
                 + " créature" + (b.kills > 1 ? "s" : "") + " abattue" + (b.kills > 1 ? "s" : "")
-                + ") §6+" + BLOOD_DAWN_BONUS + " " + Gold.SYMBOL + " §7de prime."), false);
+                + ") §6+" + BLOOD_DAWN_BONUS + " " + Gold.SYMBOL + " §7de prime."));
         w.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME,
                 SoundCategory.AMBIENT, 0.8f, 1.1f);
     }
@@ -964,14 +964,14 @@ public final class OceanEvents {
     private static void tickNudges(ServerPlayerEntity pl) {
         long play = playTicks(pl);
         if (crossed(play, GRACE_PLAY_TICKS) && NUDGE_MACHINES.add(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7🧭 La grâce des débuts s'achève — la mer va s'agiter. "
-                    + "Transforme tes barils : §ftamis, grill, machines§7 (crafts : touche §fH§7)."), false);
+            Notify.info(pl, Text.literal("§7🧭 La grâce des débuts s'achève — la mer va s'agiter. "
+                    + "Transforme tes barils : §ftamis, grill, machines§7 (crafts : touche §fH§7)."));
         } else if (crossed(play, ISLANDS_PLAY_TICKS) && NUDGE_ISLANDS.add(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7🏝 Ta zone s'agrandit avec le temps de jeu — des §fîles§7 "
-                    + "émergent aux confins. Elles cachent villages et ressources rares."), false);
+            Notify.info(pl, Text.literal("§7🏝 Ta zone s'agrandit avec le temps de jeu — des §fîles§7 "
+                    + "émergent aux confins. Elles cachent villages et ressources rares."));
         } else if (crossed(play, VETERAN_PLAY_TICKS) && NUDGE_DUNGEONS.add(pl.getUuid())) {
-            pl.sendMessage(Text.literal("§7⚔ Cap sur les profondeurs : les §fcartes de donjon§7 "
-                    + "(caisses, /shop rayon LOOTS) mènent au vrai butin — de quoi financer le §flabo§7."), false);
+            Notify.info(pl, Text.literal("§7⚔ Cap sur les profondeurs : les §fcartes de donjon§7 "
+                    + "(caisses, /shop rayon LOOTS) mènent au vrai butin — de quoi financer le §flabo§7."));
         }
     }
 

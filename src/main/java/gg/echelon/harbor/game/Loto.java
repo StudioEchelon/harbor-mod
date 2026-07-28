@@ -129,12 +129,12 @@ public final class Loto {
             case 1 -> {   // acheter un ticket
                 if (g.order != null) return;   // partie déjà lancée
                 if (g.tickets.size() >= MAX_TICKETS) {
-                    pl.sendMessage(Text.literal("§cMaximum " + MAX_TICKETS + " tickets par partie."), false);
+                    Notify.action(pl, Text.literal("§cMaximum " + MAX_TICKETS + " tickets par partie."));
                     return;
                 }
                 if (!Gold.trySpend(pl.getUuid(), TICKET_PRICE)) {
-                    pl.sendMessage(Text.literal("§cSolde insuffisant — un ticket coûte ")
-                            .append(Gold.display(TICKET_PRICE)).append(Text.literal("§c.")), false);
+                    Notify.action(pl, Text.literal("§cSolde insuffisant — un ticket coûte ")
+                            .append(Gold.display(TICKET_PRICE)).append(Text.literal("§c.")));
                     pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ENTITY_VILLAGER_NO, SoundCategory.PLAYERS, 0.7f, 1.0f);
                     return;
                 }
@@ -207,8 +207,8 @@ public final class Loto {
                 case 2 -> "DOUBLE QUINE !";
                 default -> "QUINE !";
             };
-            pl.sendMessage(Text.literal("§6🎱 LOTO — §e" + label + " §7+")
-                    .append(Gold.display(amount)), false);
+            Notify.info(pl, Text.literal("§6🎱 LOTO — §e" + label + " §7+")
+                    .append(Gold.display(amount)));
             if (tier == 3) {
                 pl.getServerWorld().playSound(null, pl.getBlockPos(), SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 0.8f, 1.0f);
                 pl.getServerWorld().spawnParticles(ParticleTypes.FIREWORK,
@@ -220,7 +220,7 @@ public final class Loto {
             }
         }
         if (finished && g.totalWon == 0)
-            pl.sendMessage(Text.literal("§7🎱 LOTO — tirage terminé, pas de gain cette fois."), false);
+            Notify.info(pl, Text.literal("§7🎱 LOTO — tirage terminé, pas de gain cette fois."));
 
         ServerPlayNetworking.send(pl, new LotoDrawPayload((byte) number, g.drawn,
                 (byte) tier, amount, finished));

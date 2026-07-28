@@ -232,8 +232,8 @@ public final class Dungeons {
             return false;
         }
         if (DungeonInstances.full()) {
-            pl.sendMessage(Text.literal("§c⚓ Trop de donjons ouverts en ce moment ("
-                    + DungeonInstances.live() + "/" + DungeonInstances.MAX + ") — réessaie dans un instant."), false);
+            Notify.action(pl, Text.literal("§c⚓ Trop de donjons ouverts en ce moment ("
+                    + DungeonInstances.live() + "/" + DungeonInstances.MAX + ") — réessaie dans un instant."));
             return false;
         }
         return true;
@@ -265,7 +265,7 @@ public final class Dungeons {
         ServerWorld world = pl.getServerWorld();
         BlockPos center = DungeonInstances.claim(world, anchor, pl.getUuid());
         if (center == null) {
-            pl.sendMessage(Text.literal("§c⚓ Aucune emprise libre pour creuser ce donjon."), false);
+            Notify.action(pl, Text.literal("§c⚓ Aucune emprise libre pour creuser ce donjon."));
             return false;
         }
         BlockPos spawn = DungeonBuilder.buildPirate(world, center, type);
@@ -608,7 +608,7 @@ public final class Dungeons {
             r.barrels.add(bp);
         }
         if (r.wave == 1) {
-            pl.sendMessage(Text.literal("§6🛢 Un coup ou une flèche sur un baril = boum !"), false);
+            Notify.info(pl, Text.literal("§6🛢 Un coup ou une flèche sur un baril = boum !"));
         }
     }
 
@@ -631,7 +631,7 @@ public final class Dungeons {
         world.spawnParticles(ParticleTypes.GLOW, cp.getX() + 0.5, cp.getY() + 0.8, cp.getZ() + 0.5,
                 20, 0.4, 0.5, 0.4, 0.02);
         world.playSound(null, cp, SoundEvents.BLOCK_ENDER_CHEST_OPEN, SoundCategory.BLOCKS, 0.8f, 1.4f);
-        pl.sendMessage(Text.literal("§6🧰 Un coffre de salve apparaît !"), false);
+        Notify.info(pl, Text.literal("§6🧰 Un coffre de salve apparaît !"));
     }
 
     private static void spawnMob(Run r, ServerPlayerEntity pl, ServerWorld world, BlockPos sp, EntityType<?> type) {
@@ -784,7 +784,7 @@ public final class Dungeons {
             ServerPlayNetworking.send(pl, payload);
             if (!r.waveHintShown) {
                 r.waveHintShown = true;
-                pl.sendMessage(Text.literal("§e⬆ SAUTE pour esquiver l'onde !"), false);
+                Notify.info(pl, Text.literal("§e⬆ SAUTE pour esquiver l'onde !"));
             }
         }
         if (r.waveTick >= 0) {
@@ -925,8 +925,8 @@ public final class Dungeons {
         BattlePass.addXp(pl, (300 + 150 * r.difficulty) * (first ? 2 : 1), "donjon");
         long prime = Math.round((100 + 100 * r.difficulty) * mult) * (first ? 2 : 1);
         Gold.add(pl.getUuid(), prime);
-        pl.sendMessage(Text.literal("§a⚓ Prime : ").append(Gold.display(prime))
-                .append(Text.literal("§7 — le coffre du Capitaine t'attend.")), false);
+        Notify.info(pl, Text.literal("§a⚓ Prime : ").append(Gold.display(prime))
+                .append(Text.literal("§7 — le coffre du Capitaine t'attend.")));
 
         // COFFRE DU CAPITAINE : là où le boss est tombé (ou au centre), avec
         // foudre cosmétique + gerbe de particules + son de coffre.
@@ -1023,7 +1023,7 @@ public final class Dungeons {
             pl.networkHandler.sendPacket(new TitleFadeS2CPacket(4, 40, 10));
             pl.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("§4☠ DONJON ÉCHOUÉ ☠")));
             pl.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("§7Le portail s'est refermé…")));
-            pl.sendMessage(Text.literal("§c☠ Donjon échoué — le portail s'est refermé."), false);
+            Notify.info(pl, Text.literal("§c☠ Donjon échoué — le portail s'est refermé."));
             // vivant et encore dans le monde de la run → retour propre au portail
             if (!pl.isDead() && pl.getServerWorld() == world) {
                 world.playSound(null, pl.getBlockPos(), SoundEvents.BLOCK_FIRE_EXTINGUISH,

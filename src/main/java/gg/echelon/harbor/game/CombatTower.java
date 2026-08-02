@@ -4,10 +4,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import gg.echelon.harbor.Harbor;
 import gg.echelon.harbor.block.TowerPadBlock;
+import gg.echelon.harbor.network.TowerActionPayload;
+import gg.echelon.harbor.network.TowerDataPayload;
 import gg.echelon.harbor.util.SafeIO;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -156,12 +160,45 @@ public final class CombatTower {
             if (dirty && srv.getTicks() % 1200 == 0) flushNow();
         });
 
+        // ── réseau : /tour pousse l'état (le client ouvre TowerScreen), le
+        // bouton de l'écran répond par un TowerActionPayload. Toutes les gardes
+        // restent dans start()/cashOutCmd() — le paquet n'est qu'une intention.
+        PayloadTypeRegistry.playS2C().register(TowerDataPayload.ID, TowerDataPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TowerActionPayload.ID, TowerActionPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(TowerActionPayload.ID, (payload, ctx) ->
+                ctx.server().execute(() -> {
+                    if (payload.op() == 0) start(ctx.player());
+                    else if (payload.op() == 1) cashOutCmd(ctx.player());
+                }));
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
                 dispatcher.register(literal("tour")
-                        .executes(c -> { start(c.getSource().getPlayer()); return 1; })
+                        .executes(c -> { openUi(c.getSource().getPlayer()); return 1; })
+                        .then(literal("go").executes(c -> { start(c.getSource().getPlayer()); return 1; }))
                         .then(literal("stop").executes(c -> { cashOutCmd(c.getSource().getPlayer()); return 1; }))
                         .then(literal("info").executes(c -> { info(c.getSource().getPlayer()); return 1; }))
                         .then(literal("top").executes(c -> { top(c.getSource().getPlayer()); return 1; }))));
+    }
+
+    /** {@code /tour} : envoie l'état de la Tour — le client ouvre l'écran. */
+    public static void openUi(ServerPlayerEntity pl) {
+        if (pl == null) return;
+        Run r = RUNS.get(pl.getUuid());
+        int blocked = r != null ? 1
+                : Dungeons.active(pl) ? 2
+                : freeSlot() < 0 ? 3 : 0;
+        List<Map.Entry<UUID, Integer>> rows = new ArrayList<>(BEST.entrySet());
+        rows.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
+        List<String> names = new ArrayList<>(5);
+        List<Integer> floors = new ArrayList<>(5);
+        for (int i = 0; i < Math.min(5, rows.size()); i++) {
+            names.add(NAMES.getOrDefault(rows.get(i).getKey(), "?"));
+            floors.add(rows.get(i).getValue());
+        }
+        ServerPlayNetworking.send(pl, new TowerDataPayload(
+                BEST.getOrDefault(pl.getUuid(), 0),
+                r != null, r == null ? 0 : r.floor, r == null ? 0 : r.gold,
+                blocked, names, floors));
     }
 
     // ── API publique ──────────────────────────────────────────────────────
@@ -171,6 +208,20 @@ public final class CombatTower {
 
     /** meilleur étage jamais nettoyé par ce joueur (lecture externe, HUD/écrans). */
     public static int bestFloor(UUID id) { return BEST.getOrDefault(id, 0); }
+
+    /** état LIVE pour le scoreboard : {@code null} hors Tour, sinon
+     *  {étage, ennemis restants, taille de vague, phase (1 = combat, 2 = nettoyé)}. */
+    public static int[] hudState(UUID id) {
+        Run r = RUNS.get(id);
+        if (r == null) return null;
+        return new int[]{r.floor, r.mobs.size() + (r.bossId != null ? 1 : 0), r.waveSize, r.phase};
+    }
+
+    /** butin (Or) en jeu dans la run en cours — 0 hors Tour. */
+    public static long hudGold(UUID id) {
+        Run r = RUNS.get(id);
+        return r == null ? 0 : r.gold;
+    }
 
     /**
      * Dalle actionnée (marchée ou cliquée).
@@ -184,8 +235,12 @@ public final class CombatTower {
         if (pl == null) return;
         Run r = RUNS.get(pl.getUuid());
         if (r == null) {
-            if (stepped || exit) return;
-            start(pl);
+            // L'ENTRÉE PAR BLOC N'EXISTE PLUS : une dalle posée dans un hub est
+            // purement décorative. Hors run, on renvoie vers /tour (écran) —
+            // le bloc reste enregistré pour ne pas casser les mondes existants.
+            if (!stepped && !exit) {
+                pl.sendMessage(Text.literal("§6🗼 §7La Tour s'ouvre avec §f/tour§7."), true);
+            }
             return;
         }
         if (r.padCooldown > 0) return;
@@ -626,7 +681,7 @@ public final class CombatTower {
         pl.sendMessage(Text.literal("§6🗼 §eLA TOUR §7— record perso : §f"
                 + BEST.getOrDefault(pl.getUuid(), 0)), false);
         if (r == null) {
-            pl.sendMessage(Text.literal("§7Entre avec §f/tour§7 ou en cliquant une §ePorte de la Tour§7."), false);
+            pl.sendMessage(Text.literal("§7Entre avec §f/tour§7 (le bouton de l'écran lance la montée)."), false);
         } else {
             pl.sendMessage(Text.literal("§7Étage §f" + r.floor + "§7 · en jeu : §6" + r.gold
                     + " ⛃§7 · §b" + r.jobXp + " XP§7 · §d" + r.bpXp + " XP passe"), false);

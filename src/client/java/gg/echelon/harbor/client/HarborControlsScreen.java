@@ -102,6 +102,24 @@ public class HarborControlsScreen extends Screen {
         }
     }
 
+    /** Touche SYSTÈME de Minecraft : codée en dur dans {@code Keyboard.onKey}
+     *  (F1, F2, F3, F5, F11…), ce n'est PAS un {@link KeyBinding} — elle
+     *  n'apparaît donc dans aucune liste de contrôles vanilla. On l'affiche ici
+     *  à titre informatif pour qu'on ne la cherche pas en vain : plaque
+     *  identique aux lignes normales, pilule non cliquable. */
+    private static final class InfoRow {
+        final Text name;
+        final String searchName;
+        final Text keyLabel;
+        final String searchKey;
+        InfoRow(String nameKey, String key) {
+            name = t(Text.translatable(nameKey).getString());
+            searchName = fold(name.getString());
+            keyLabel = HarborUi.bold(t(key));
+            searchKey = fold(key);
+        }
+    }
+
     /** liste complète (ordre vanilla, catégorie Harbor remontée en tête). */
     private final List<Object> allRows = new ArrayList<>();
     /** vue filtrée par la recherche — reconstruite au changement de requête. */
@@ -157,12 +175,26 @@ public class HarborControlsScreen extends Screen {
         for (KeyBinding k : keys) byCat.computeIfAbsent(k.getCategory(), c -> new ArrayList<>()).add(k);
         List<String> order = new ArrayList<>(byCat.keySet());
         if (order.remove("key.category.harbor")) order.add(0, "key.category.harbor");
+        boolean sysAdded = false;
         for (String cat : order) {
             allRows.add(new Header(HarborUi.bold(t(Text.translatable(cat).getString().toUpperCase()))));
             for (KeyBinding k : byCat.get(cat)) allRows.add(new KeyRow(k));
+            if (cat.equals("key.category.harbor")) { addSystemRows(); sysAdded = true; }
         }
+        if (!sysAdded) addSystemRows();
         refreshConflicts();
         applyFilter();
+    }
+
+    /** touches codées en dur par Minecraft — informatives, non re-liables. */
+    private void addSystemRows() {
+        allRows.add(new Header(HarborUi.bold(t(
+                Text.translatable("harbor.ui.controls.system").getString().toUpperCase()))));
+        allRows.add(new InfoRow("harbor.ui.controls.sys.hud", "F1"));
+        allRows.add(new InfoRow("harbor.ui.controls.sys.screenshot", "F2"));
+        allRows.add(new InfoRow("harbor.ui.controls.sys.debug", "F3"));
+        allRows.add(new InfoRow("harbor.ui.controls.sys.camera", "F5"));
+        allRows.add(new InfoRow("harbor.ui.controls.sys.fullscreen", "F11"));
     }
 
     /** règle vanilla ({@code KeyBindingEntry.update}) : deux liaisons égales et
@@ -192,10 +224,12 @@ public class HarborControlsScreen extends Screen {
         Header pending = null;
         for (Object o : allRows) {
             if (o instanceof Header h) { pending = h; continue; }
-            KeyRow r = (KeyRow) o;
-            if (!q.isEmpty() && !r.searchName.contains(q) && !r.searchKey.contains(q)) continue;
+            String sn, sk;
+            if (o instanceof KeyRow r) { sn = r.searchName; sk = r.searchKey; }
+            else { InfoRow r = (InfoRow) o; sn = r.searchName; sk = r.searchKey; }
+            if (!q.isEmpty() && !sn.contains(q) && !sk.contains(q)) continue;
             if (pending != null) { rows.add(pending); pending = null; }
-            rows.add(r);
+            rows.add(o);
         }
         // le scroll n'est PAS remis à zéro ici : un rebind refiltre la vue et
         // la liste ne doit pas sauter en haut. Le reset se fait au changement
@@ -398,6 +432,15 @@ public class HarborControlsScreen extends Screen {
                                 ghov ? 0x66FFFFFF : 0x3300121E);
                         resetZones.add(new int[]{gx, py2, gx + gs, py2 + gs, i});
                     }
+                } else if (o instanceof InfoRow r) {
+                    // ligne informative : même plaque, pilule inerte (pas de zone)
+                    ctx.drawTexture(TEX_SHADOW, hx, y, rowW, rowH, 0, 0,
+                            SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+                    int pw = Math.max(46, textRenderer.getWidth(r.keyLabel) + 14);
+                    int ph = rowH - 5;
+                    int px = hx + rowW - pw - 3, py2 = y + (rowH - ph) / 2;
+                    HarborShaders.rrect(ctx, px + 1, py2 + 1, pw, ph, ph / 2f, 0xE617242A);
+                    HarborShaders.rrect(ctx, px, py2, pw, ph, ph / 2f, PILL_CREAM);
                 } else {
                     // en-tête de catégorie : trait fin sous le libellé
                     ctx.fill(hx, y + h - 2, hx + rowW, y + h - 1, 0x5513314B);
@@ -441,6 +484,13 @@ public class HarborControlsScreen extends Screen {
                         int gs = ph, gx = px - gs - 4;
                         HarborLayout.label(ctx, textRenderer, resetGlyph, gx, py2, gs, gs, PLATE_CREAM);
                     }
+                } else if (o instanceof InfoRow r) {
+                    ctx.drawText(textRenderer, r.name, hx + 6, y + (rowH - 8) / 2 + 1,
+                            PLATE_CREAM, false);
+                    int pw = Math.max(46, textRenderer.getWidth(r.keyLabel) + 14);
+                    int ph = rowH - 5;
+                    int px = hx + rowW - pw - 3, py2 = y + (rowH - ph) / 2;
+                    HarborLayout.label(ctx, textRenderer, r.keyLabel, px, py2, pw, ph, HarborLayout.INK);
                 } else {
                     ctx.drawText(textRenderer, ((Header) o).label, hx + 2, y + (h - 8) / 2, INK_NAVY, false);
                 }

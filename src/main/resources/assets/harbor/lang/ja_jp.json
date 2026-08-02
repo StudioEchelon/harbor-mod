@@ -409,6 +409,7 @@
   "harbor.ui.pause.voice": "🎙  VOICE ROOMS",
   "harbor.ui.pause.rank": "🏴  MY RANK",
   "harbor.ui.pause.options": "⚙  OPTIONS",
+  "harbor.ui.pause.huds": "📍  HUD LAYOUT",
   "harbor.ui.pause.quit": "⚓  ABANDON SHIP",
   "harbor.ui.pause.tagline": "PAUSED — THE WIND AWAITS",
   "harbor.ui.pause.journey": "YOUR VOYAGE",
@@ -1139,5 +1140,15 @@
   "harbor.ui.options.hud.target.visible": "SHOW TARGET",
   "harbor.ui.options.hud.target.scale": "TARGET SIZE",
   "harbor.ui.options.hud.waypoint.visible": "SHOW FLOATING SALVAGE WAYPOINTS",
-  "harbor.ui.options.hud.waypoint.scale": "WAYPOINTS SIZE"
+  "harbor.ui.options.hud.waypoint.scale": "WAYPOINTS SIZE",
+  "harbor.ui.controls.system": "システムキー（変更不可）",
+  "harbor.ui.controls.sys.hud": "HUDを隠す",
+  "harbor.ui.controls.sys.screenshot": "スクリーンショット",
+  "harbor.ui.controls.sys.debug": "デバッグ画面",
+  "harbor.ui.controls.sys.camera": "視点切り替え",
+  "harbor.ui.controls.sys.fullscreen": "フルスクリーン",
+  "harbor.ui.options.mods.note": "導入済みMod",
+  "harbor.ui.options.mods.replay": "Replay Viewerを開く",
+  "harbor.ui.options.mods.open": "Mod設定",
+  "harbor.ui.pause.mods": "Mod"
 }

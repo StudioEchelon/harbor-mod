@@ -18,11 +18,13 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * BESTIAIRE (Phase 5) — dossier plein écran DA Harbor. Une COLONNE par région
- * marine ({@link SeaRegions}), listant les {@link Species} de la région
- * (découverte = nom + nombre ; sinon « ??? »), avec le % de complétion et un
- * bouton RÉCLAMER quand la région est complète. Les listes d'espèces DÉFILENT
- * (offset commun aux colonnes). Lit le catalogue Species statique + le payload.
+ * BESTIAIRE (Phase 5) — DA MÉTAL commune aux écrans de bloc ({@link MachineSkin}),
+ * cadre générique (aucun asset dédié « bestiaire » dans la direction). Une
+ * COLONNE par région marine ({@link SeaRegions}), listant les {@link Species}
+ * de la région (découverte = nom + nombre ; sinon « ??? »), avec le % de
+ * complétion et un bouton RÉCLAMER quand la région est complète. Les listes
+ * d'espèces DÉFILENT (offset commun aux colonnes). Lit le catalogue Species
+ * statique + le payload.
  */
 public class BestiaryScreen extends Screen {
 
@@ -30,10 +32,10 @@ public class BestiaryScreen extends Screen {
     /** ordre d'affichage des régions (chaîne de progression Voyages). */
     private static final int[] ORDER = SeaRegions.UNLOCK_CHAIN;
 
-    // ── tokens de rendu (charte Harbor) ────────────────────────────────────
-    private static final int TXT = HarborLayout.CREAM;
-    private static final int TXT2 = HarborLayout.PALE;
-    private static final int TXT3 = HarborLayout.SUBTLE;
+    // ── tokens de rendu (encre métal, cf. MachineSkin) ─────────────────────
+    private static final int TXT = MachineSkin.CREAM;
+    private static final int TXT2 = MachineSkin.CREAM_DIM;
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;
     /** hauteur d'une ligne d'espèce (liste dense). */
     private static final int ROW = 13;
     /** pas vertical d'une ligne d'espèce. */
@@ -59,7 +61,11 @@ public class BestiaryScreen extends Screen {
     public void update(BestiaryDataPayload d) { this.data = d; }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -82,15 +88,15 @@ public class BestiaryScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.bestiary.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.bestiary.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
         int contentW = W - 2 * pad;
 
         HarborLayout.title(ctx, textRenderer, x + pad, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.bestiary.headline"), contentW - 200, CREAM);
+                tr("harbor.ui.bestiary.headline"), contentW - 200, TXT);
         int[] tot = totals();
         HarborLayout.badge(ctx, textRenderer, tr("harbor.ui.bestiary.total", tot[0], tot[1]),
                 x + W - pad, bodyY + 10, 17, HarborLayout.GOLD);
@@ -98,6 +104,7 @@ public class BestiaryScreen extends Screen {
         renderColumns(ctx, x + pad, HarborLayout.contentY(bodyY), y + H - 14, contentW,
                 mouseX, mouseY);
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     private void renderColumns(DrawContext ctx, int gx, int top, int bottom, int totalW,
@@ -129,9 +136,8 @@ public class BestiaryScreen extends Screen {
             int cx = HarborLayout.colX(gx, totalW, gut, n, c);
             int accent = (SeaRegions.COLORS[region] & 0xFFFFFF) | 0xFF000000;
 
-            // conteneur CREUSÉ + bandeau de région
-            HarborShaders.rrect(ctx, cx, top, colW, colH, 8, HarborLayout.PANEL_BG);
-            HarborShaders.embossInset(ctx, cx, top, colW, colH, 8);
+            // conteneur métal creusé + bandeau de région (identité couleur conservée)
+            MachineSkin.well(ctx, cx, top, colW, colH, 8);
             HarborShaders.rrect(ctx, cx, top, colW, 16, 5, (accent & 0x66FFFFFF));
             ctx.drawText(textRenderer, t(clip(
                             Text.translatable(SeaRegions.nameKey(region)).getString(), colW - 12)),

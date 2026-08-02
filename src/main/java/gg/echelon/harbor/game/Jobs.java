@@ -160,6 +160,9 @@ public final class Jobs {
         if (unlock == null) unlock = nextInfo(pl.getUuid(), j, lv);
         ServerPlayNetworking.send(pl, new JobLevelUpPayload(j.ordinal(), lv, unlock, epic));
 
+        // lucky block de MÉTIER : 1 bloc du métier par niveau gagné (JobLucky)
+        gg.echelon.harbor.HarborJobLucky.giveLevelBlock(pl, j);
+
         if (epic) {
             // particules autour du joueur + annonce globale (grands paliers seulement)
             pl.getServerWorld().spawnParticles(ParticleTypes.TOTEM_OF_UNDYING,

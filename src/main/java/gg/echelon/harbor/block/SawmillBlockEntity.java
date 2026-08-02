@@ -61,6 +61,10 @@ public class SawmillBlockEntity extends AutoMachineBlockEntity {
         super(HarborAutomation.SAWMILL_BE, pos, state, SLOTS);
     }
 
+    @Override public gg.echelon.harbor.screen.MachineKind kind() {
+        return gg.echelon.harbor.screen.MachineKind.SAWMILL;
+    }
+
     @Override protected int cycleTicks() { return CYCLE_TICKS; }
     @Override protected int inputSlots() { return 1; }
     @Override protected boolean acceptsInput(int slot, ItemStack stack) {

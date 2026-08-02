@@ -17,10 +17,13 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * REGISTRE DES VOYAGES (Phase 2) — dossier bleu royal plein écran (DA donjons).
- * À gauche : les CONTRATS proposés (type, zone, difficulté, prime, permis), liste
- * DÉFILABLE ; à droite : les contrats EN COURS avec leur jauge d'objectif. En bas :
- * reroll, accès à la CARTE de zone. Solde CoinZ en pastille haut-droite.
+ * REGISTRE DES VOYAGES (Phase 2) — À gauche : les CONTRATS proposés (type, zone,
+ * difficulté, prime, permis), liste DÉFILABLE ; à droite : les contrats EN COURS
+ * avec leur jauge d'objectif. En bas : reroll, accès à la CARTE de zone. Solde
+ * CoinZ en pastille haut-droite.
+ *
+ * <p>Cadre métal {@link MachineSkin} (aucun asset {@code HarborAsset} dédié aux
+ * voyages).</p>
  */
 public class VoyagesScreen extends Screen {
 
@@ -32,10 +35,10 @@ public class VoyagesScreen extends Screen {
             "harbor.voyage.type.capture", "harbor.voyage.type.dive", "harbor.voyage.type.fish"};
     private static final int[] TYPE_ACCENT = {YELLOW, RED, ORANGE, TEAL, CYAN, LILAC};
 
-    // ── tokens de rendu (charte Harbor : un seul jeu de couleurs par rôle) ──
-    private static final int TXT = HarborLayout.CREAM;     // texte principal
-    private static final int TXT2 = HarborLayout.PALE;     // texte secondaire
-    private static final int TXT3 = HarborLayout.SUBTLE;   // texte tertiaire
+    // ── tokens de rendu (encre métal MachineSkin, un seul jeu par rôle) ──
+    private static final int TXT = MachineSkin.CREAM;       // texte principal
+    private static final int TXT2 = MachineSkin.CREAM_DIM;  // texte secondaire
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;// texte tertiaire
     /** gouttière entre les deux colonnes. */
     private static final int GUT = 14;
     /** hauteur d'une carte d'offre. */
@@ -84,10 +87,12 @@ public class VoyagesScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = px(), y = py() + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = px();
+        int y = Math.max(over + 2, py() + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.voyages.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.voyages.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
@@ -99,7 +104,7 @@ public class VoyagesScreen extends Screen {
                 x + W - pad, bodyY + 10, 17, HarborLayout.GOLD);
 
         HarborLayout.title(ctx, textRenderer, x + pad, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.voyages.headline"), contentW - 150, CREAM);
+                tr("harbor.ui.voyages.headline"), contentW - 150, MachineSkin.CREAM);
 
         int top = HarborLayout.contentY(bodyY);          // en-têtes de section
         int listY = top + 14;                            // premières lignes
@@ -107,13 +112,19 @@ public class VoyagesScreen extends Screen {
         int listBottom = footerY - HarborLayout.GAP;
 
         int colW = HarborLayout.colW(contentW, GUT, 2);
-        renderOffers(ctx, HarborLayout.colX(x + pad, contentW, GUT, 2, 0),
-                top, listY, listBottom, colW, mouseX, mouseY);
-        renderActive(ctx, HarborLayout.colX(x + pad, contentW, GUT, 2, 1),
-                top, listY, listBottom, colW, mouseX, mouseY);
+        int col0X = HarborLayout.colX(x + pad, contentW, GUT, 2, 0);
+        int col1X = HarborLayout.colX(x + pad, contentW, GUT, 2, 1);
+        // séparateur vertical entre les deux colonnes (OFFRES | EN COURS)
+        HarborShaders.rrect(ctx, col1X - GUT / 2 - 1, top, 1, listBottom - top, 0.5f, 0x332C221A);
+
+        renderOffers(ctx, col0X, top, listY, listBottom, colW, mouseX, mouseY);
+        renderActive(ctx, col1X, top, listY, listBottom, colW, mouseX, mouseY);
         renderFooter(ctx, x + pad, footerY, mouseX, mouseY);
 
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     // ══ colonne OFFRES (défilable) ═════════════════════════════════════

@@ -15,8 +15,10 @@ import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
  * /warps — liste de destinations : nom, coordonnées, bouton EMBARQUER. Spawn et
- * donjons épinglés en tête (bande d'accent, sans étoile). Accent teal/cyan. Le
- * serveur re-résout la destination.
+ * donjons épinglés en tête (bande d'accent + pastille « ÉPINGLÉ »). Accent
+ * teal, sur cadre métal {@link MachineSkin} (pas d'asset {@code HarborAsset}
+ * dédié aux warps/boussole : la boussole existe déjà côté {@link HubScreen}).
+ * Le serveur re-résout la destination.
  */
 public class WarpsScreen extends Screen {
 
@@ -60,16 +62,23 @@ public class WarpsScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.warps.tab")}, 0, mouseX, mouseY, TEAL, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.warps.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
         int descY = HarborLayout.contentY(bodyY) - HarborLayout.GAP;
         int top = descY + HarborLayout.TEXT_H + HarborLayout.GAP;
 
+        int warpCount = data.warps().size();
+        int badgeW = HarborLayout.badge(ctx, textRenderer,
+                warpCount + (warpCount > 1 ? " destinations" : " destination"),
+                x + W - HarborLayout.PAD, HarborLayout.titleY(bodyY), 18, HarborLayout.GOLD);
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.warps.headline"), W - HarborLayout.PAD * 2, CREAM);
+                tr("harbor.ui.warps.headline"), W - HarborLayout.PAD * 2 - badgeW - HarborLayout.GAP,
+                MachineSkin.CREAM);
         ctx.drawText(textRenderer, t(tr("harbor.ui.warps.desc")),
                 x + HarborLayout.PAD, descY, TEAL_DESC, false);
 
@@ -107,13 +116,18 @@ public class WarpsScreen extends Screen {
             HarborLayout.rowBg(ctx, rx, ry, rw, rowH, false,
                     HarborLayout.hit(mouseX, mouseY, rx, ry, rw, rowH)
                             && mouseY >= top && mouseY <= bottom);
-            // bande d'accent pour spawn/donjons épinglés
-            if (e.reserved())
+            // bande d'accent pour spawn/donjons épinglés + pastille « ÉPINGLÉ »
+            int pillW = 0;
+            if (e.reserved()) {
                 HarborShaders.rrect(ctx, rx, ry, 4, rowH, 2, HarborLayout.GOLD);
+                pillW = HarborLayout.badge(ctx, textRenderer, "ÉPINGLÉ",
+                        bxx - HarborLayout.GAP, ry + 3, 12, HarborLayout.GOLD) + HarborLayout.GAP;
+            }
 
             int nameX = rx + 12;
-            int nameW = bxx - HarborLayout.GAP - nameX;
-            ctx.drawText(textRenderer, t(clip("⚓ " + e.name(), nameW)), nameX, ry + 5, CREAM, false);
+            int nameW = bxx - HarborLayout.GAP - pillW - nameX;
+            ctx.drawText(textRenderer, t(clip("⚓ " + e.name(), nameW)), nameX, ry + 5,
+                    MachineSkin.CREAM, false);
             String coords = e.reserved() && e.x() == 0 && e.y() == 0 && e.z() == 0
                     ? e.desc()
                     : e.x() + ", " + e.y() + ", " + e.z();
@@ -128,6 +142,9 @@ public class WarpsScreen extends Screen {
         HarborLayout.scrollbar(ctx, x + W - HarborLayout.PAD + 2, top, viewH, contentH, viewH, off);
 
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     @Override

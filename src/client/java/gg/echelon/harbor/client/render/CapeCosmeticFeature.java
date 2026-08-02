@@ -22,7 +22,12 @@ import net.minecraft.util.math.RotationAxis;
  * <p>C'est une réplique fidèle de {@code net.minecraft.client.render.entity.feature.CapeFeatureRenderer} :
  * <ul>
  *   <li>Même géométrie : on appelle {@link PlayerEntityModel#renderCape} qui dessine le
- *       ModelPart cape vanilla (plan 10×16, épaisseur 1, texture 64×32 mappée comme la cape MC).</li>
+ *       ModelPart cape vanilla (plan 10×16, épaisseur 1). La RÉSOLUTION affichée dépend
+ *       uniquement du fichier PNG lié (l'UV normalisée [0,1] s'adapte automatiquement à la
+ *       taille réelle du fichier) — une texture 512×256 au lieu de 64×32 donne un visage
+ *       80×128px au lieu de 10×16px, SANS toucher au ModelPart ni à son UV. Le contenu doit
+ *       être placé à l'offset proportionnel (8,8) dans le fichier HD, pas (0,0) : vanilla
+ *       réserve 1px (donc 8px à l'échelle HD ×8) tout autour pour les faces latérales du plan.</li>
  *   <li>Même physique de balancement : on lit les champs interpolés {@code capeX/Y/Z} du joueur
  *       (mis à jour chaque tick par Minecraft indépendamment de la présence d'une cape) et on
  *       recalcule les angles exactement comme le vanilla (poussée selon le déplacement, clamps,

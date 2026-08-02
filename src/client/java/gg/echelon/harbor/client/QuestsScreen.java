@@ -18,7 +18,8 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * /quetes — dossier DA Harbor des OBJECTIFS DU JOUR.
+ * /quetes — OBJECTIFS DU JOUR, cadre métal {@link MachineSkin} (aucun asset
+ * {@code HarborAsset} dédié aux quêtes).
  *
  * <p>Trois passes strictes, comme partout : formes → items → texte, avec un
  * {@code ctx.draw()} entre chacune (le rendu d'item casse l'état du shader
@@ -80,22 +81,25 @@ public class QuestsScreen extends Screen {
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
 
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{"OBJECTIFS DU JOUR"}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{"OBJECTIFS DU JOUR"}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         // ── en-tête : titre + pilule « reset dans … » ──────────────────
         int badgeW = HarborLayout.badge(ctx, textRenderer, "⌛ " + countdown(now),
                 x + W - HarborLayout.PAD, HarborLayout.titleY(bodyY), 18, HarborLayout.GOLD);
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                "QUÊTES DU JOUR", W - HarborLayout.PAD * 2 - badgeW - HarborLayout.GAP, CREAM);
+                "QUÊTES DU JOUR", W - HarborLayout.PAD * 2 - badgeW - HarborLayout.GAP,
+                MachineSkin.CREAM);
 
         int descY = HarborLayout.contentY(bodyY) - HarborLayout.GAP;
         ctx.drawText(textRenderer, t("Les 5 mêmes objectifs pour tout l'équipage. "
                         + Gold.symbol() + " " + fmt(data.balance()) + " Or"),
-                x + HarborLayout.PAD, descY, HarborLayout.PALE, false);
+                x + HarborLayout.PAD, descY, MachineSkin.CREAM_DIM, false);
 
         // ── liste ──────────────────────────────────────────────────────
         int listTop = descY + HarborLayout.TEXT_H + HarborLayout.GAP + 2;
@@ -135,6 +139,9 @@ public class QuestsScreen extends Screen {
             HarborShaders.embossTop(ctx, rx, ry, listW, ROW_H, HarborLayout.RADIUS);
             if (done && !claimed)
                 HarborShaders.outline(ctx, rx, ry, listW, ROW_H, HarborLayout.RADIUS, 1.2f, 0xAA5AE68C);
+            // bande d'accent : état de la quête (badge visuel gauche)
+            HarborShaders.rrect(ctx, rx, ry + 4, 4, ROW_H - 8, 2,
+                    claimed ? 0xFF5AE68C : done ? HarborLayout.GOLD : HarborLayout.TEAL);
 
             // barre de progression
             int barX = rx + 12, barY = ry + ROW_H - 14, barW = listW - 24 - 96;
@@ -184,15 +191,15 @@ public class QuestsScreen extends Screen {
             int nameW = listW - 24 - 96 - 28;
 
             ctx.drawText(textRenderer, bold(t(clip(r.icon() + " " + r.name(), nameW))),
-                    rx + 12, ry + 7, claimed ? HarborLayout.SUBTLE : CREAM, false);
+                    rx + 12, ry + 7, claimed ? MachineSkin.CREAM_FAINT : MachineSkin.CREAM, false);
             ctx.drawText(textRenderer, t(clip(r.desc(), nameW)),
-                    rx + 12, ry + 18, HarborLayout.PALE, false);
+                    rx + 12, ry + 18, MachineSkin.CREAM_DIM, false);
 
             // progression chiffrée, alignée à droite de la barre
             int barX = rx + 12, barW = listW - 24 - 96;
             String prog = Math.min(r.progress(), r.goal()) + " / " + r.goal();
             HarborLayout.right(ctx, textRenderer, prog, barX + barW, ry + ROW_H - 16, 9,
-                    done ? 0xFF5AE68C : HarborLayout.SUBTLE);
+                    done ? 0xFF5AE68C : MachineSkin.CREAM_FAINT);
 
             // récompense chiffrée, au-dessus du bouton
             String rew = Gold.symbol() + " " + fmt(r.gold()) + "   🎟 " + r.xp()
@@ -220,13 +227,16 @@ public class QuestsScreen extends Screen {
                 hoveredBonus, ready, ready ? HarborLayout.GOLD : HarborLayout.TEAL);
 
         ctx.drawText(textRenderer, bold(t("🏆 Bonus de complétion")),
-                listX + 12, bY + 7, data.bonusClaimed() ? HarborLayout.SUBTLE : CREAM, false);
+                listX + 12, bY + 7, data.bonusClaimed() ? MachineSkin.CREAM_FAINT : MachineSkin.CREAM, false);
         ctx.drawText(textRenderer, t(Gold.symbol() + " " + fmt(data.bonusGold())
                         + "   🎟 " + data.bonusXp() + " XP   📦 " + data.bonusKeys()
                         + " clés   ·   " + data.perfectDays() + " journée(s) parfaite(s)"),
-                listX + 12, bY + 18, HarborLayout.PALE, false);
+                listX + 12, bY + 18, MachineSkin.CREAM_DIM, false);
 
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     @Override

@@ -93,7 +93,10 @@ public final class HarborNewItems {
         HATCHERY = Registry.register(Registries.BLOCK,
                 Identifier.of(Harbor.MOD_ID, "hatchery"),
                 new HatcheryBlock(AbstractBlock.Settings.create()
-                        .strength(1.8f).sounds(BlockSoundGroup.COPPER)));
+                        .strength(1.8f).sounds(BlockSoundGroup.COPPER)
+                        // le modèle est un BASSIN ouvert (multi-éléments) : sans
+                        // nonOpaque, les faces voisines seraient cullées (x-ray)
+                        .nonOpaque()));
         HATCHERY_ITEM = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "hatchery"),
                 new BlockItem(HATCHERY, new Item.Settings().rarity(Rarity.UNCOMMON)));

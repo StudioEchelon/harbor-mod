@@ -57,7 +57,9 @@ import java.util.List;
  * Tick gaté 1×/s sur une horloge LOCALE (comme le phare) : gros travail
  * uniquement à l'échéance, et les grues se désynchronisent entre elles.
  */
-public class CraneBlockEntity extends BlockEntity implements SidedInventory {
+public class CraneBlockEntity extends BlockEntity implements SidedInventory,
+        net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory<
+                gg.echelon.harbor.screen.MachineKind> {
 
     public static final int SLOTS = 9;
     public static final int FUEL_CAP = 64;
@@ -474,6 +476,49 @@ public class CraneBlockEntity extends BlockEntity implements SidedInventory {
         full = nbt.getBoolean("Full");
         seen = nbt.getInt("Seen");
         zoneShown = nbt.getBoolean("Zone");   // clé absente = false = anneau éteint
+    }
+
+    // ── ÉCRAN DE MACHINE (DA métal) ───────────────────────────────────
+    // La grue est une MachineKind.CRANE : elle DOIT ouvrir HarborMachineScreen
+    // (grille de butin + jauge de carburant + bouton Zone), pas un coffre
+    // vanilla. Ordre des propriétés imposé par HarborMachineScreenHandler :
+    // {progress, max, fuel, fuelMax, zone, seen, eta, full}.
+    private final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+                @Override public int get(int index) {
+                    return switch (index) {
+                        case 0 -> 0;
+                        case 1 -> 1;
+                        case 2 -> fuel;
+                        case 3 -> FUEL_CAP;
+                        case 4 -> zoneShown ? 1 : 0;
+                        case 5 -> seen;
+                        case 6 -> etaSeconds();
+                        default -> full ? 1 : 0;
+                    };
+                }
+                @Override public void set(int index, int value) { }
+                @Override public int size() { return gg.echelon.harbor.screen.MachineKind.CRANE.propCount(); }
+            };
+
+    @Override
+    public net.minecraft.text.Text getDisplayName() {
+        return net.minecraft.text.Text.translatable(
+                gg.echelon.harbor.screen.MachineKind.CRANE.titleKey());
+    }
+
+    @Override
+    public gg.echelon.harbor.screen.MachineKind getScreenOpeningData(
+            net.minecraft.server.network.ServerPlayerEntity player) {
+        return gg.echelon.harbor.screen.MachineKind.CRANE;
+    }
+
+    @Override
+    public net.minecraft.screen.ScreenHandler createMenu(int syncId,
+                                                         net.minecraft.entity.player.PlayerInventory inv,
+                                                         PlayerEntity player) {
+        return new gg.echelon.harbor.screen.HarborMachineScreenHandler(
+                syncId, inv, this, gg.echelon.harbor.screen.MachineKind.CRANE, props);
     }
 
     @Override

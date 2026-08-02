@@ -134,10 +134,10 @@ public class ScarecrowBlock extends BlockWithEntity {
             return ActionResult.CONSUME;
         }
 
-        player.sendMessage(Text.literal("§6🎃 Épouvantail §7— état : §f" + be.durability()
-                + "§7/" + ScarecrowBlockEntity.MAX_DURABILITY + " · rayon §f"
-                + ScarecrowBlockEntity.RADIUS + " §7blocs · §f" + be.scaredTotal()
-                + " §7corbeau(x) repoussé(s)"), true);
+        // écran Harbor (DA métal) : durabilité, rayon, corbeaux repoussés
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
+        }
         return ActionResult.SUCCESS;
     }
 }

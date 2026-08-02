@@ -156,6 +156,15 @@ public class ReefWitchEntity extends HostileEntity {
             minion.refreshPositionAndAngles(x, getY(), z, random.nextFloat() * 360f, 0);
             minion.markSummoned(getId(), MINION_LIFE);
             minion.setTarget(getTarget());
+            // la sorcière elle-même porte le tag de l'événement qui l'a fait spawner
+            // (RaftSiege/PirateRaid) : on le reproduit sur ses sbires, sinon aliveNear()
+            // ne les compte pas dans MOB_CAP.
+            if (getCommandTags().contains(gg.echelon.harbor.game.RaftSiege.SIEGE_TAG)) {
+                minion.addCommandTag(gg.echelon.harbor.game.RaftSiege.SIEGE_TAG);
+            }
+            if (getCommandTags().contains(gg.echelon.harbor.game.PirateRaid.RAID_TAG)) {
+                minion.addCommandTag(gg.echelon.harbor.game.PirateRaid.RAID_TAG);
+            }
             world.spawnEntity(minion);
             world.spawnParticles(ParticleTypes.SOUL, x, getY() + 0.5, z, 15, 0.3, 0.5, 0.3, 0.03);
         }

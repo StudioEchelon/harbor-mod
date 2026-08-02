@@ -15,20 +15,21 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * SUCCÈS — dossier DA « timbre » (identité CYAN/CYAN_DARK, comme le Journal
- * de bord) : colonne de gauche = les 8 branches (icône, nom, fraction),
- * colonne de droite = la liste défilante des succès de la branche
- * sélectionnée, chaque carte affichant nom / description / récompense,
- * verrouillée (grisée) ou débloquée (timbrée verte).
+ * SUCCÈS — DA MÉTAL commune aux écrans de bloc ({@link MachineSkin}), cadre
+ * générique (aucun asset dédié « succès » dans la direction) : colonne de
+ * gauche = les 8 branches (icône, nom, fraction), colonne de droite = la
+ * liste défilante des succès de la branche sélectionnée, chaque carte
+ * affichant nom / description / récompense, verrouillée (grisée, ton métal)
+ * ou débloquée (timbrée verte).
  */
 public class AchievementScreen extends Screen {
 
     private static final int BASE_W = 680, BASE_H = 420;
 
-    private static final int LOCKED_STAMP = 0xFF16232B;   // carte non débloquée
-    private static final int DONE_STAMP = 0xFF16352A;     // carte débloquée
-    private static final int TEXT_DIM = 0x99F2E9DA;
-    private static final int TEXT_FAINT = 0x66F2E9DA;
+    private static final int LOCKED_STAMP = MachineSkin.WELL;   // carte non débloquée
+    private static final int DONE_STAMP = 0xFF1E5C3E;           // carte débloquée (vert timbré)
+    private static final int TEXT_DIM = MachineSkin.CREAM_DIM;
+    private static final int TEXT_FAINT = MachineSkin.CREAM_FAINT;
 
     private long bits0, bits1;
     private int branch = 0;
@@ -101,7 +102,11 @@ public class AchievementScreen extends Screen {
     private int winW() { return Math.min(BASE_W, width - 20); }
     private int winH() { return Math.min(BASE_H, height - 20); }
     private int px() { return width / 2 - winW() / 2; }
-    private int py() { return height / 2 - winH() / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(winW());
+        return Math.max(over + 2, height / 2 - winH() / 2 + over / 2);
+    }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -112,8 +117,8 @@ public class AchievementScreen extends Screen {
         int W = winW(), H = winH();
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.achievements.title")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.achievements.title")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         String prog = "🏆 " + totalDone() + " / " + Achievements.TOTAL;
@@ -148,6 +153,13 @@ public class AchievementScreen extends Screen {
                 int have = doneCountInBranch(b), haveTotal = totalInBranch(b);
                 ctx.drawText(textRenderer, t(have + " / " + haveTotal), lx + 32, ry + 18,
                         have >= haveTotal ? HarborLayout.GOLD : TEXT_FAINT, false);
+                // jauge de progression de la branche (détail supplémentaire :
+                // même donnée que le texte have/haveTotal, juste visualisée)
+                int gw = lw - 37, gy2 = ry + 28;
+                HarborShaders.rrect(ctx, lx + 32, gy2, gw, 3, 1.5f, MachineSkin.WELL);
+                float bf = haveTotal <= 0 ? 0f : have / (float) haveTotal;
+                if (bf > 0) HarborShaders.rrect(ctx, lx + 32, gy2, gw * bf, 3, 1.5f,
+                        have >= haveTotal ? HarborLayout.GOLD : HarborLayout.GREEN);
                 sidebarZones.add(new int[]{lx, ry, lx + lw, ry + rowH - 4, b});
                 ry += rowH;
             }
@@ -211,6 +223,7 @@ public class AchievementScreen extends Screen {
         HarborLayout.scrollbar(ctx, rx + rw - 3, rTop, viewH, contentH, viewH, (int) scroll);
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     private static String reward(Achievements.Ach a) {

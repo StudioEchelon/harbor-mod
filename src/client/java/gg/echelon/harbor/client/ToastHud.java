@@ -78,10 +78,10 @@ public final class ToastHud {
         int x = cx - w / 2;
         int y = baseY - i * 22 - (int) ((1f - a) * 6);   // léger glissement d'entrée
 
-        HarborShaders.rrect(ctx, x, y, w, h, 9, ((int) (0xE0 * a) << 24) | HudOptions.toast.rgb(0x0D181E));
-        HarborShaders.rrect(ctx, x + 6, y + 4, 3, h - 8, 1.5f, fullA | (accent & 0x00FFFFFF));
-        ctx.drawText(tr, HarborUi.t(icon), x + 13, y + 5, fullA | (accent & 0x00FFFFFF), false);
-        ctx.drawText(tr, label, x + 26, y + 5, fullA | 0xF2E9DA, false);
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, ((int) (0x99 * a) << 24) | HudOptions.toast.rgb(0x000000));
+        ctx.drawText(tr, HarborUi.t(icon), x + 9, y + 5, fullA | (accent & 0x00FFFFFF), false);
+        ctx.drawText(tr, label, x + 22, y + 5, fullA | 0xFFFFFF, false);
         return new float[]{x, y, w, h};
     }
 
@@ -100,10 +100,9 @@ public final class ToastHud {
             Text tag = Text.translatable("hud.harbor.afk").setStyle(HarborUi.FONT);
             int tw = tr.getWidth(tag) + 22;
             int tx = (ctx.getScaledWindowWidth() - tw) / 2, ty = 6;
-            HarborShaders.rrect(ctx, tx, ty, tw, 15, 7, 0xC00D181E);
-            HarborShaders.outline(ctx, tx, ty, tw, 15, 7, 1f, 0x668FD8FF);
+            HarborShaders.rrect(ctx, tx, ty, tw, 15, 6, 0x99000000);
             ctx.drawText(tr, HarborUi.t("⏾"), tx + 7, ty + 4, 0xFF8FD8FF, false);
-            ctx.drawText(tr, tag, tx + 18, ty + 4, 0xFFDCE6F0, false);
+            ctx.drawText(tr, tag, tx + 18, ty + 4, 0xFFFFFFFF, false);
         }
 
         // ── pile de toasts (au-dessus de la hotbar) ──

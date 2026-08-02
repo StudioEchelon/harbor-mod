@@ -65,9 +65,10 @@ public class GrowthTotemBlock extends BlockWithEntity {
                                  BlockHitResult hit) {
         if (world.isClient) return ActionResult.SUCCESS;
         if (!(world.getBlockEntity(pos) instanceof GrowthTotemBlockEntity be)) return ActionResult.PASS;
-        player.sendMessage(Text.literal("§a🌱 Totem de croissance §7— rayon §f"
-                + GrowthTotemBlockEntity.RADIUS + " §7blocs · §a" + be.grownTotal()
-                + " §7pousse(s) provoquée(s)"), true);
+        // écran Harbor (DA métal) : rayon + pousses provoquées
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
+        }
         return ActionResult.SUCCESS;
     }
 }

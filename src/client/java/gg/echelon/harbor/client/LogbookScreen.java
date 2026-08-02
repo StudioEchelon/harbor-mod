@@ -13,7 +13,9 @@ import net.minecraft.util.math.MathHelper;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * JOURNAL DE BORD — dossier plein écran DA Harbor.
+ * JOURNAL DE BORD — cadre métal {@link MachineSkin} (pas d'asset dédié
+ * « journal » dans {@code HarborAsset/} : cadre générique des machines/CoinZ,
+ * plus le timbre — les cartes internes sont maintenant bombées, pas gravées).
  * Onglet OBJECTIFS : les 10 quêtes de découverte, cochées, avec récompenses
  * et barre d'avancement globale. Onglet LIVRE DE MER : statistiques du joueur
  * (distance, profondeur, chasse, pêche, temps en mer) + récompense du jour.
@@ -31,7 +33,7 @@ public class LogbookScreen extends Screen {
     private static final int REWARD = 0xFFFFD060;     // récompense à prendre
     private static final int REWARD_DIM = 0x66FFD060; // récompense déjà prise
     private static final int STAT_ICON = 0xFF8FD8FF;  // pictogramme de statistique
-    // matériau STAMP (DA /raft) — couleurs OPAQUES, le relief dérive de la teinte
+    // cartes bombées (rrect + embossTop) — couleurs OPAQUES, plus de timbre
     private static final int HERO_STAMP = 0xFF123D30;   // carte « prochain cap » (jade profond)
     private static final int CARD_STAMP = 0xFF16262C;   // carte de quête à faire
     private static final int CARD_DONE = 0xFF16352A;    // carte de quête accomplie
@@ -91,10 +93,13 @@ public class LogbookScreen extends Screen {
         ctx.getMatrices().scale(s, s, 1f);
         ctx.getMatrices().translate(-width / 2f, -height / 2f, 0);
 
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        // le cadre descend du demi-débord réservé au mot-symbole (cf. VoteScreen)
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.logbook.tab.quests"), tr("harbor.ui.logbook.tab.stats")}, tab, amx, amy, CYAN, CYAN_DARK);
+        hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.logbook.tab.quests"), tr("harbor.ui.logbook.tab.stats")}, tab, amx, amy);
         int bodyY = HarborUi.bodyY(y);
 
         // pastille d'avancement en haut à droite (badge du kit → largeur mesurée)
@@ -105,6 +110,8 @@ public class LogbookScreen extends Screen {
 
         if (tab == 0) renderQuests(ctx, x, bodyY, titleW, now, amx, amy);
         else renderStats(ctx, x, bodyY, titleW, now, amx, amy);
+        // mot-symbole HARBOR : EN DERNIER (règle projet), encore dans le repère réduit
+        MachineSkin.wordmark(ctx, x, y, W);
         ctx.getMatrices().pop();
 
         // tooltip HORS matrice réduite : pleine taille, dessiné après toutes les
@@ -146,10 +153,11 @@ public class LogbookScreen extends Screen {
         if (hero >= 0) {
             var q = Logbook.QUESTS[hero];
             int hh = 46;
-            // halo + carte timbre jade + anneau doré qui pulse : LA chose à faire
+            // halo + carte jade bombée + anneau doré qui pulse : LA chose à faire
             HarborShaders.rrect(ctx, px0 - 3, cy - 3, gridW + 6, hh + 6, 10,
                     ((int) (40 + pulse * 50) << 24) | 0xFFD060);
-            HarborShaders.stampPlain(ctx, px0, cy, gridW, hh, HERO_STAMP);
+            HarborShaders.rrect(ctx, px0, cy, gridW, hh, 10, HERO_STAMP);
+            HarborShaders.embossTop(ctx, px0, cy, gridW, hh, 10);
             HarborShaders.outline(ctx, px0, cy, gridW, hh, 4, 1.4f,
                     ((int) (150 + pulse * 105) << 24) | 0xFFD060);
 
@@ -175,7 +183,8 @@ public class LogbookScreen extends Screen {
         } else {
             // tout est accompli : bannière de légende à la place du héros
             int hh = 30;
-            HarborShaders.stampPlain(ctx, px0, cy, gridW, hh, HERO_STAMP);
+            HarborShaders.rrect(ctx, px0, cy, gridW, hh, 10, HERO_STAMP);
+            HarborShaders.embossTop(ctx, px0, cy, gridW, hh, 10);
             HarborShaders.outline(ctx, px0, cy, gridW, hh, 4, 1.2f, 0xCCFFD060);
             HarborLayout.label(ctx, textRenderer, t(tr("harbor.ui.logbook.all_done")),
                     px0, cy, gridW, hh, REWARD);
@@ -194,7 +203,8 @@ public class LogbookScreen extends Screen {
             ease = 1 - (1 - ease) * (1 - ease);
             int cx = HarborLayout.colX(px0, gridW, gut, 2, col) - (int) ((1 - ease) * 18);
 
-            HarborShaders.stampPlain(ctx, cx, rowY, cardW, cardH, ok ? CARD_DONE : CARD_STAMP);
+            HarborShaders.rrect(ctx, cx, rowY, cardW, cardH, 8, ok ? CARD_DONE : CARD_STAMP);
+            HarborShaders.embossTop(ctx, cx, rowY, cardW, cardH, 8);
             // coche / icône
             HarborShaders.rrect(ctx, cx + 6, rowY + 8, 14, 14, 7,
                     ok ? HarborLayout.GREEN : 0x2EFFFFFF);
@@ -249,8 +259,9 @@ public class LogbookScreen extends Screen {
             float ease = MathHelper.clamp((now - openedAt - 30L * i) / 200f, 0f, 1f);
             ease = 1 - (1 - ease) * (1 - ease);
             int dy = (int) ((1 - ease) * 8);
-            // même material timbre que l'onglet OBJECTIFS (couleur opaque)
-            HarborShaders.stampPlain(ctx, cx, cy + dy, cardW, cardH, CARD_STAMP);
+            // même material bombé que l'onglet OBJECTIFS (couleur opaque, plus de timbre)
+            HarborShaders.rrect(ctx, cx, cy + dy, cardW, cardH, 8, CARD_STAMP);
+            HarborShaders.embossTop(ctx, cx, cy + dy, cardW, cardH, 8);
             ctx.drawText(textRenderer, t(stats[i][0]), cx + 10, cy + 12, STAT_ICON, false);
             ctx.drawText(textRenderer, t(clip(stats[i][1], cardW - 38)), cx + 28, cy + 6, ICE, false);
             // valeur numérique : alignée à DROITE de la carte
@@ -260,7 +271,8 @@ public class LogbookScreen extends Screen {
 
         // récompense du jour (dernière ligne, pleine largeur)
         int ry = top + ((stats.length + 1) / 2) * (cardH + HarborLayout.GAP) + 4;
-        HarborShaders.stampPlain(ctx, px0, ry, gridW, 40, HERO_STAMP);   // la prime du jour = mini-héros
+        HarborShaders.rrect(ctx, px0, ry, gridW, 40, 10, HERO_STAMP);   // la prime du jour = mini-héros
+        HarborShaders.embossTop(ctx, px0, ry, gridW, 40, 10);
 
         int bw2 = 110, bx = px0 + gridW - bw2 - HarborLayout.GAP, by = ry + 10;
         int dailyW = bx - HarborLayout.GAP - (px0 + 12);

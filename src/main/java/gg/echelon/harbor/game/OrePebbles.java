@@ -53,8 +53,13 @@ public final class OrePebbles {
     private static final int QUEUE_CAP = 192;
     /** on laisse le radeau de départ tranquille (il occupe le centre du monde). */
     private static final int MIN_DIST = 14;
-    /** proportion de chunks portant au moins un caillou. */
-    private static final float CHUNK_CHANCE = 0.55f;
+    /** proportion de chunks portant au moins un caillou.
+     *  0,55 → 0,28 : à 0,55 × 1-2 cailloux on tombait sur un rocher tous les
+     *  ~18 blocs, ce qui en faisait du BRUIT VISUEL plutôt qu'une trouvaille.
+     *  Fréquence divisée par deux (~1 caillou tous les ~26 blocs) ; la table de
+     *  rareté du CONTENU ({@link #place}) est inchangée — un caillou reste
+     *  exactement aussi intéressant, il est juste moins omniprésent. */
+    private static final float CHUNK_CHANCE = 0.28f;
 
     private static final int SURFACE_Y = Rafts.OCEAN_SURFACE_Y;       // 384 = premier Y d'air
     private static final int WATERLINE_Y = SURFACE_Y - 1;             // 383 = dernier bloc d'eau

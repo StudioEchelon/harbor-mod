@@ -12,8 +12,12 @@ import net.minecraft.util.math.MathHelper;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /** CONSOLE DE LA PLATEFORME OFFSHORE : niveau, débit, réservoir de brut, récolte
- *  (→ CoinZ), amélioration. Le tycoon du large, kit Harbor. */
+ *  (→ CoinZ), amélioration. Le tycoon du large — MÊME DA MÉTAL que les autres
+ *  écrans de machine ({@link MachineSkin}) : cadre en structure, plaques
+ *  d'ombre, boutons à la couleur du cadre, mot-symbole Harbor en haut. */
 public class OffshoreScreen extends Screen {
+
+    private static final int PANEL_W = 300, PANEL_H = 210;
 
     private OffshoreDataPayload data;
     private long openedAt;
@@ -37,8 +41,13 @@ public class OffshoreScreen extends Screen {
         // NO-OP : fond peint en tête de render()
     }
 
-    private int bx() { return width / 2 - 150; }
-    private int by() { return height / 2 - 105; }
+    private int bx() { return width / 2 - PANEL_W / 2; }
+
+    /** le cadre descend du demi-débord réservé au mot-symbole. */
+    private int by() {
+        int over = MachineSkin.wordOverhang(PANEL_W);
+        return Math.max(over + 2, height / 2 - PANEL_H / 2 + over / 2);
+    }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -46,17 +55,25 @@ public class OffshoreScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 220f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int w = 300, h = 210, x = bx(), y = by() + (int) ((1 - open) * 18);
+        int w = PANEL_W, h = PANEL_H, x = bx(), y = by() + (int) ((1 - open) * 18);
 
-        panel(ctx, x, y, w, h);
-        title(ctx, textRenderer, x + 12, y + 10, tr("harbor.ui.offshore.headline"));
+        // cadre EN STRUCTURE (asset machine_back, 9-tranches) + plaque d'ombre
+        MachineSkin.frame(ctx, x, y, w, h);
+        // bandeau d'identité + plaque de contenu : le texte ne se pose JAMAIS
+        // directement sur l'aplat métal (contraste), toujours sur une plaque.
+        MachineSkin.shadowPlate(ctx, x + 5, y + 3, w - 10, 26);
+        MachineSkin.plate(ctx, x + 8, y + 4, w - 16, 20, 5f);
+        MachineSkin.shadowPlate(ctx, x + 5, y + 23, w - 10, h - 26);
+        MachineSkin.plate(ctx, x + 8, y + 24, w - 16, h - 32, 5f);
+        ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.headline")),
+                x + 14, y + 9, MachineSkin.CREAM, false);
         String stars = "★".repeat(data.level()) + "☆".repeat(5 - data.level());
         String niv = tr("harbor.ui.offshore.level", data.level()) + "  " + stars;
         HarborLayout.right(ctx, textRenderer, niv, x + w - 14, y + 6, HarborLayout.TEXT_H, GOLD);
 
         // débit
         ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.rate", data.ratePerMin())),
-                x + 12, y + 26, DIM, false);
+                x + 12, y + 28, MachineSkin.CREAM_DIM, false);
 
         // pompe animée
         float pump = (float) Math.sin(now * 0.004);
@@ -66,12 +83,13 @@ public class OffshoreScreen extends Screen {
 
         // réservoir : jauge
         boolean full = data.barrels() >= data.capacity();
-        ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.tank")), x + 12, y + 46, WHITE, false);
+        ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.tank")), x + 12, y + 46,
+                MachineSkin.CREAM, false);
         String gauge = tr("harbor.ui.offshore.gauge", data.barrels(), data.capacity());
         HarborLayout.right(ctx, textRenderer, gauge, x + w - 14, y + 42, HarborLayout.TEXT_H,
-                full ? 0xFFFF7A5A : DIM);
+                full ? 0xFFFF7A5A : MachineSkin.CREAM_DIM);
         float gw = w - 24, gx = x + 12, gy = y + 60;
-        HarborShaders.rrect(ctx, gx, gy, gw, 10, 5, 0xFF17242A);
+        HarborShaders.rrect(ctx, gx, gy, gw, 10, 5, MachineSkin.DEEP);
         float frac = data.capacity() > 0 ? Math.min(1f, (float) data.barrels() / data.capacity()) : 0f;
         if (frac > 0.01f)
             HarborShaders.rrect(ctx, gx, gy, gw * frac, 10, 5, full ? 0xFFF2B33D : 0xFF2AA88C);
@@ -79,7 +97,7 @@ public class OffshoreScreen extends Screen {
 
         // valeur récoltable
         long value = (long) data.barrels() * data.coinPerBarrel();
-        ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.value", value, data.coinPerBarrel())), x + 12, y + 80, DIM, false);
+        ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.value", value, data.coinPerBarrel())), x + 12, y + 80, MachineSkin.CREAM_DIM, false);
         if (full)
             ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.full")),
                     x + 12, y + 92, 0xFFFF7A5A, false);
@@ -87,24 +105,25 @@ public class OffshoreScreen extends Screen {
             int remain = data.ratePerMin() > 0
                     ? Math.round((data.capacity() - data.barrels()) / (float) data.ratePerMin()) : 0;
             ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.eta", remain)),
-                    x + 12, y + 92, DIM, false);
+                    x + 12, y + 92, MachineSkin.CREAM_DIM, false);
         }
 
         // boutons
         int byy = y + h - 52;
-        HarborLayout.button(ctx, textRenderer, x + 12, byy, 136, 18, tr("harbor.ui.offshore.collect"),
-                HarborLayout.hit(mouseX, mouseY, x + 12, byy, 136, 18), true, GREEN);
+        // boutons EXACTEMENT à la couleur du cadre (touche métal du patron)
+        MachineSkin.button(ctx, textRenderer, x + 12, byy, 136, 18, tr("harbor.ui.offshore.collect"),
+                HarborLayout.hit(mouseX, mouseY, x + 12, byy, 136, 18), true);
         boolean canUp = data.level() < 5;
         String upLabel = canUp ? tr("harbor.ui.offshore.upgrade", data.upgradeCost()) : tr("harbor.ui.offshore.max");
         boolean afford = data.coins() >= data.upgradeCost();
-        HarborLayout.button(ctx, textRenderer, x + 152, byy, 136, 18, upLabel,
-                HarborLayout.hit(mouseX, mouseY, x + 152, byy, 136, 18), canUp && afford,
-                canUp ? GOLD : HarborLayout.mix(GOLD, HarborLayout.NAVY, 0.5f));
+        MachineSkin.button(ctx, textRenderer, x + 152, byy, 136, 18, upLabel,
+                HarborLayout.hit(mouseX, mouseY, x + 152, byy, 136, 18), canUp && afford);
         ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.coins", data.coins())),
-                x + 12, byy + 24, DIM, false);
+                x + 12, byy + 24, MachineSkin.CREAM_DIM, false);
         ctx.drawText(textRenderer, t(tr("harbor.ui.offshore.hint")),
-                x + 12, byy + 35, DIM, false);
+                x + 12, byy + 35, MachineSkin.CREAM_FAINT, false);
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, w);   // EN DERNIER (règle projet)
     }
 
     private static final String CoinZ_SYMBOL = "⛃";

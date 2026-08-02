@@ -21,8 +21,14 @@ public class HarborChestScreenHandler extends ScreenHandler {
     public static final int SLOT = 18;
     /** marge intérieure du panneau. */
     public static final int PAD = 12;
-    /** bandeau du titre au-dessus de la grille. */
-    public static final int TITLE_H = 24;
+    /**
+     * bandeau du titre au-dessus de la grille. 34 et non 24 : depuis le passage
+     * à la DA métal, le mot-symbole Harbor plonge de sa demi-hauteur DANS le
+     * cadre — le titre du palier doit tomber SOUS ce plongeon, pas dessous
+     * lui. Toutes les positions de slot en dérivent, donc une seule valeur à
+     * bouger.
+     */
+    public static final int TITLE_H = 34;
     /** respiration entre le coffre et l'inventaire joueur. */
     public static final int GAP = 10;
 

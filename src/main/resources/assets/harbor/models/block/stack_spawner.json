@@ -1,8 +1,76 @@
 {
- "parent": "minecraft:block/cube_bottom_top",
+ "parent": "minecraft:block/block",
  "textures": {
-  "top": "harbor:block/stack_spawner_top",
-  "bottom": "harbor:block/stack_spawner_top",
-  "side": "harbor:block/stack_spawner_side"
- }
+  "particle": "harbor:block/stack_spawner_side",
+  "side": "harbor:block/stack_spawner_side",
+  "top": "harbor:block/stack_spawner_top"
+ },
+ "elements": [
+  {
+   "__comment": "socle",
+   "from": [0, 0, 0], "to": [16, 3, 16],
+   "faces": {
+    "down":  {"texture": "#top", "cullface": "down"},
+    "up":    {"texture": "#top"},
+    "north": {"texture": "#side", "cullface": "north"},
+    "south": {"texture": "#side", "cullface": "south"},
+    "west":  {"texture": "#side", "cullface": "west"},
+    "east":  {"texture": "#side", "cullface": "east"}
+   }
+  },
+  {
+   "__comment": "chapiteau",
+   "from": [0, 13, 0], "to": [16, 16, 16],
+   "faces": {
+    "down":  {"texture": "#top"},
+    "up":    {"texture": "#top", "cullface": "up"},
+    "north": {"texture": "#side", "cullface": "north"},
+    "south": {"texture": "#side", "cullface": "south"},
+    "west":  {"texture": "#side", "cullface": "west"},
+    "east":  {"texture": "#side", "cullface": "east"}
+   }
+  },
+  {
+   "__comment": "pilier NO",
+   "from": [0, 3, 0], "to": [3, 13, 3],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west":  {"texture": "#side"}, "east":  {"texture": "#side"}
+   }
+  },
+  {
+   "__comment": "pilier NE",
+   "from": [13, 3, 0], "to": [16, 13, 3],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west":  {"texture": "#side"}, "east":  {"texture": "#side"}
+   }
+  },
+  {
+   "__comment": "pilier SO",
+   "from": [0, 3, 13], "to": [3, 13, 16],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west":  {"texture": "#side"}, "east":  {"texture": "#side"}
+   }
+  },
+  {
+   "__comment": "pilier SE",
+   "from": [13, 3, 13], "to": [16, 13, 16],
+   "faces": {
+    "north": {"texture": "#side"}, "south": {"texture": "#side"},
+    "west":  {"texture": "#side"}, "east":  {"texture": "#side"}
+   }
+  },
+  {
+   "__comment": "cœur du spawner, suspendu dans la cage",
+   "from": [4, 5, 4], "to": [12, 12, 12],
+   "faces": {
+    "down":  {"texture": "#top"},
+    "up":    {"texture": "#top"},
+    "north": {"texture": "#top"}, "south": {"texture": "#top"},
+    "west":  {"texture": "#top"}, "east":  {"texture": "#top"}
+   }
+  }
+ ]
 }

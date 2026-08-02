@@ -341,6 +341,8 @@ public class HudEditScreen extends Screen {
         els.add(new HudEl("harbor.ui.hudedit.el.info_feed", HudOptions.infoFeed, InfoFeedHud::renderPreview));
         els.add(new HudEl("harbor.ui.hudedit.el.job_toast", HudOptions.jobToast, JobToastHud::renderPreview));
         els.add(new HudEl("harbor.ui.hudedit.el.job_xp", HudOptions.jobXp, JobXpHud::renderPreview));
+        els.add(new HudEl("harbor.ui.hudedit.el.firestreak", HudOptions.firestreak,
+                FirestreakHud::renderPreview));
         els.add(new HudEl("harbor.ui.hudedit.el.ocean_event", HudOptions.oceanEvent, OceanEventHud::renderPreview));
         els.add(new HudEl("harbor.ui.hudedit.el.combo", HudOptions.combo,
                 gg.echelon.harbor.client.fx.ComboHud::renderPreview));

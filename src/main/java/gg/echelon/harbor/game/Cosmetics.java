@@ -70,7 +70,7 @@ public final class Cosmetics {
      * @param color couleur ARGB de rendu (cubes/particules/teinte) — pas de texture externe requise.
      * @param price prix en CoinZ (0 = offert / débloqué d'office).
      * @param minRank rang minimum requis pour ACHETER (0 = aucun), cf. {@link Ranks#rankIdx}.
-     * @param texture identifiant de texture (ex. {@code harbor:cape/cape_royal.png}) pour les capes
+     * @param texture identifiant de texture (ex. {@code harbor:textures/cape/cape_royal.png}) pour les capes
      *                rendues avec le VRAI rig de cape vanilla ; {@code null} pour les autres types.
      */
     public record Cosmetic(String id, Category category, Type type, Slot slot,
@@ -98,15 +98,23 @@ public final class Cosmetics {
         add("tricorne", Category.PLAYER, Type.MODEL, Slot.HAT, 0xFF2B2016, 900, 0);
         add("crown", Category.PLAYER, Type.MODEL, Slot.HAT, 0xFFF2C838, 3000, 1); // premium (rang ≥ 1)
 
-        // ── ARMURE : capes (VRAI rig de cape vanilla — texture 64×32, même
-        //    géométrie/physique de balancement que la cape Minecraft, PAR-DESSUS l'armure)
-        add("cape_crimson", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFFB02A2A, 800, 0, "harbor:cape/cape_crimson.png");
-        add("cape_royal", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF3550C8, 2400, 1, "harbor:cape/cape_royal.png"); // premium
-        add("cape_echelon", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF312E81, 1800, 0, "harbor:cape/cape_echelon.png"); // couleurs Echelon
+        // ── ARMURE : capes (VRAI rig de cape vanilla — même géométrie/physique de
+        //    balancement que la cape Minecraft, PAR-DESSUS l'armure). Rendu via un
+        //    ModelPart maison (CapeCosmeticFeature) : la texture n'est plus limitée
+        //    au 64×32 vanilla — cape_crimson/royal/echelon/mecene restent en 64×32
+        //    (à régénérer en HD un jour), les nouvelles sont en 512×256 (face 80×128).
+        add("cape_crimson", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFFB02A2A, 800, 0, "harbor:textures/cape/cape_crimson.png");
+        add("cape_royal", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF3550C8, 2400, 1, "harbor:textures/cape/cape_royal.png"); // premium
+        add("cape_echelon", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF312E81, 1800, 0, "harbor:textures/cape/cape_echelon.png"); // couleurs Echelon
         // Cape du Mécène : NON ACHETABLE (prix 0 + rang max), elle ne s'obtient
         // qu'en récompense du lucky block Nitro (cf. NitroLucky issues 0 et 2).
         // Le nom évite « Nitro » : la marque Discord n'entre pas dans le monde.
-        add("cape_mecene", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF8B49A5, 0, 99, "harbor:cape/cape_mecene.png");
+        add("cape_mecene", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF8B49A5, 0, 99, "harbor:textures/cape/cape_mecene.png");
+
+        // Nouvelles capes HD (designs fournis, juillet 2026) — prix provisoires, à confirmer.
+        add("cape_serrure", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFFE0A526, 1200, 0, "harbor:textures/cape/cape_serrure.png");
+        add("cape_brume", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF4FAF87, 1000, 0, "harbor:textures/cape/cape_brume.png");
+        add("cape_loto_marque", Category.ARMOR, Type.TEXTURE, Slot.CAPE, 0xFF3A5FC2, 1500, 0, "harbor:textures/cape/cape_loto_marque.png");
 
     }
 
@@ -228,6 +236,7 @@ public final class Cosmetics {
             Notices.toast(pl, "⛃", "toast.harbor.cosmetics.poor", Notices.RED);
             return;
         }
+        if (c.price() > 0) CoinZ.flushNow();   // argent réel : durabilité immédiate
         st.unlocked.add(c.id());
         save();
         Notices.toast(pl, "✔", "toast.harbor.cosmetics.bought", Notices.GOLD);

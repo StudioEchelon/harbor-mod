@@ -7,6 +7,7 @@ import gg.echelon.harbor.network.ComptoirDataPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
@@ -14,8 +15,9 @@ import net.minecraft.util.math.MathHelper;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * COMPTOIR (Phase 3) — dossier bleu royal plein écran (DA Harbor, patron
- * {@link VoyagesScreen}) à DEUX ONGLETS :
+ * COMPTOIR (Phase 3) — DA MÉTAL commune aux écrans de bloc ({@link MachineSkin})
+ * à DEUX ONGLETS. Aucun asset dédié « comptoir » dans la direction — le cadre
+ * générique métal, pas le dossier « timbre ». Onglets :
  * <ul>
  *   <li>CARGO : le butin lourd porté (nombre + valeur estimée) et le bouton de
  *       dépôt, gaté par la présence d'un terminal HarborOS ;</li>
@@ -28,10 +30,10 @@ public class ComptoirScreen extends Screen {
 
     private static final int W = 528, H = 300;
 
-    // ── tokens de rendu (charte Harbor) ────────────────────────────────────
-    private static final int TXT = HarborLayout.CREAM;
-    private static final int TXT2 = HarborLayout.PALE;
-    private static final int TXT3 = HarborLayout.SUBTLE;
+    // ── tokens de rendu (encre métal, cf. MachineSkin) ─────────────────────
+    private static final int TXT = MachineSkin.CREAM;
+    private static final int TXT2 = MachineSkin.CREAM_DIM;
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;
 
     private ComptoirDataPayload data;
     private int tab;
@@ -59,7 +61,11 @@ public class ComptoirScreen extends Screen {
     }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -82,9 +88,9 @@ public class ComptoirScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        hoveredTab = HarborUi.folder(ctx, textRenderer, x, y, W, H,
+        hoveredTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H,
                 new String[]{tr("harbor.ui.comptoir.tab_cargo"), tr("harbor.ui.comptoir.tab_factions")},
-                tab, mouseX, mouseY, CYAN, CYAN_DARK);
+                tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
@@ -105,6 +111,7 @@ public class ComptoirScreen extends Screen {
         else renderFactions(ctx, x + pad, top, bottom, contentW, mouseX, mouseY);
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     // ══ onglet CARGO ══════════════════════════════════════════════════════
@@ -112,11 +119,18 @@ public class ComptoirScreen extends Screen {
                              int mouseX, int mouseY) {
         depositZone = null;
         int ah = bottom - ay;
-        HarborShaders.shadow(ctx, ax + 1, ay + 3, aw - 2, ah - 2, HarborLayout.RADIUS, 6f, 0x3317242A);
-        HarborShaders.rrect(ctx, ax, ay, aw, ah, HarborLayout.RADIUS, HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, ax, ay, aw, ah, HarborLayout.RADIUS);
+        MachineSkin.shadowPlate(ctx, ax - 2, ay, aw + 4, ah + 4);
+        MachineSkin.plate(ctx, ax, ay, aw, ah, HarborLayout.RADIUS);
 
-        int cx = ax + 20, cy = ay + 20, textW = aw - 40;
+        // caisse de cargo réelle (HarborBlocks.CRATE_ITEM) — flush obligatoire
+        // entre les formes déjà posées et l'item (formes → items → texte).
+        int slotSz = 28, slotX = ax + 20, slotY = ay + 16;
+        MachineSkin.slot(ctx, slotX, slotY, slotSz);
+        ctx.draw();
+        ctx.drawItem(new ItemStack(gg.echelon.harbor.HarborBlocks.CRATE_ITEM), slotX + 6, slotY + 6);
+        ctx.draw();
+
+        int cx = slotX + slotSz + 14, cy = ay + 20, textW = ax + aw - 20 - cx;
         // grande valeur : cargo porté (chiffre en fonte display, pas d'accents)
         Text count = big(String.valueOf(data.cargoCount()));
         ctx.drawText(textRenderer, count, cx, cy, TXT, false);

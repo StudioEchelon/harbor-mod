@@ -15,9 +15,6 @@ import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
 import static gg.echelon.harbor.client.HarborUi.CREAM;
-import static gg.echelon.harbor.client.HarborUi.CYAN;
-import static gg.echelon.harbor.client.HarborUi.CYAN_DARK;
-import static gg.echelon.harbor.client.HarborUi.CYAN_PALE;
 import static gg.echelon.harbor.client.HarborUi.t;
 
 /**
@@ -30,9 +27,11 @@ import static gg.echelon.harbor.client.HarborUi.t;
  * voulue. Clic sur un emplacement occupé = retrait. Le serveur revérifie tout ;
  * l'écran ne fait que proposer et se rafraîchit sur le payload de retour.</p>
  *
- * <p>DA : dossier sombre teal du kit ({@link HarborUi#folder}), accents or,
- * cases creusées {@link HarborUi#slot} — zéro texture d'UI, comme les 36 autres
- * écrans.</p>
+ * <p>DA MÉTAL commune aux écrans de bloc ({@link MachineSkin}) : cadre
+ * générique (le seul asset dédié proche, {@code coffreUi/coffre.png}, porte le
+ * wordmark « COFFRE » cuit dans le PNG — un stockage nommé, pas un
+ * équipement ; le plaquer ici afficherait un titre faux, donc cadre générique
+ * plutôt qu'une correspondance douteuse). Cases creusées {@link MachineSkin#slot}.</p>
  */
 public class AccessoriesScreen extends Screen {
 
@@ -41,7 +40,7 @@ public class AccessoriesScreen extends Screen {
     private static final String[] SLOT_LABELS = {"Amulette", "Gants", "Anneau", "Ceinture", "Cape"};
 
     private static final int ROW_H = 30, BOX = 24, BAG_ROW_H = 22, BAG_VISIBLE = 7;
-    private static final int EMPTY_INK = 0x66DCE6FF;
+    private static final int EMPTY_INK = MachineSkin.CREAM_FAINT;
 
     private AccessoriesDataPayload data;
 
@@ -117,10 +116,12 @@ public class AccessoriesScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{"ACCESSOIRES"}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{"ACCESSOIRES"}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
         int top = HarborLayout.contentY(bodyY);
 
@@ -147,6 +148,7 @@ public class AccessoriesScreen extends Screen {
             ctx.drawItem(bagStacks[dragging], mouseX - 8, mouseY - 8);
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
         if (tooltipStack != null && dragging < 0)
             ctx.drawItemTooltip(textRenderer, tooltipStack, mouseX, mouseY);
     }
@@ -161,7 +163,7 @@ public class AccessoriesScreen extends Screen {
             HarborLayout.rowBg(ctx, x, ry, w, ROW_H - 4, dragging >= 0 && hov, hov);
             int bx = x + 5, by = ry + (ROW_H - 4 - BOX) / 2;
             slotBoxX[i] = bx; slotBoxY[i] = by;
-            HarborUi.slot(ctx, bx, by, BOX);
+            MachineSkin.slot(ctx, bx, by, BOX);
 
             ItemStack st = eqStacks[i];
             if (st != null && !st.isEmpty()) {
@@ -170,11 +172,11 @@ public class AccessoriesScreen extends Screen {
                         HarborLayout.GOLD, false);
                 ctx.drawText(textRenderer, eqNames[i], bx + BOX + 10, ry + 14, CREAM, false);
                 HarborLayout.right(ctx, textRenderer, t("✕"), x + w - 8, ry, ROW_H - 4,
-                        hov ? 0xFFD64538 : CYAN_PALE);
+                        hov ? 0xFFD64538 : MachineSkin.CREAM_DIM);
                 if (hov) tooltipStack = st;
             } else {
                 ctx.drawText(textRenderer, HarborUi.bold(t(SLOT_LABELS[i])), bx + BOX + 10, ry + 4,
-                        CYAN_PALE, false);
+                        MachineSkin.CREAM_DIM, false);
                 ctx.drawText(textRenderer, t("vide"), bx + BOX + 10, ry + 14, EMPTY_INK, false);
             }
         }
@@ -184,6 +186,10 @@ public class AccessoriesScreen extends Screen {
         bagX = x; bagY = y; bagW = w;
         HarborLayout.sectionHeader(ctx, textRenderer, x, y - 12, "Réserve");
         int n = bagStacks.length;
+        if (n > 0) {
+            String cnt = String.valueOf(n);
+            HarborLayout.right(ctx, textRenderer, cnt, x + w, y - 12, 9, MachineSkin.CREAM_FAINT);
+        }
         if (n == 0) {
             ctx.drawText(textRenderer, t("Aucun accessoire"), x + 4, y + 6, EMPTY_INK, false);
             ctx.drawText(textRenderer, t("dans l'inventaire."), x + 4, y + 18, EMPTY_INK, false);

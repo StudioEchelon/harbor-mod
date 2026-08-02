@@ -177,7 +177,13 @@ public final class Gold {
             Path f = file();
             if (!Files.exists(f)) { migrateFromCoinz(); return; }
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-            for (var e : root.entrySet()) BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+            for (var e : root.entrySet()) {
+                try {
+                    BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — Or : entrée illisible ignorée ({}) : {}", e.getKey(), bad.toString());
+                }
+            }
             Harbor.LOGGER.info("Harbor — Or : {} solde(s) chargé(s).", BALANCES.size());
         } catch (Exception e) {
             Harbor.LOGGER.error("Chargement Or impossible", e);
@@ -196,7 +202,14 @@ public final class Gold {
             Path coinz = server.getSavePath(WorldSavePath.ROOT).resolve("harbor_coinz.json");
             if (Files.exists(coinz)) {
                 JsonObject root = JsonParser.parseString(Files.readString(coinz, StandardCharsets.UTF_8)).getAsJsonObject();
-                for (var e : root.entrySet()) BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+                for (var e : root.entrySet()) {
+                    try {
+                        BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+                    } catch (Exception bad) {
+                        Harbor.LOGGER.warn("Harbor — migration Or : entrée illisible ignorée ({}) : {}",
+                                e.getKey(), bad.toString());
+                    }
+                }
             }
             save();
             Harbor.LOGGER.info("Harbor — Or : MIGRATION initiale, {} solde(s) copié(s) 1:1 depuis les CoinZ (harbor_coinz.json → harbor_gold.json, CoinZ inchangés).", BALANCES.size());

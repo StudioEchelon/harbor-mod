@@ -67,18 +67,15 @@ public final class QuestToastHud {
         int x = 8 + (int) ((1f - in) * 60) - (int) ((1f - out) * 40);
         int y = 8 + i * (H + 6);
 
-        // ombre + chanfrein (même famille que HarborLayout.button, DA « timbre »),
-        // teal au lieu de doré pour ne pas se confondre avec un succès
-        HarborShaders.shadow(ctx, x + 1, y + 3, W - 2, H - 2, 8, 5f, mulA(0xB0000000, a));
-        HarborShaders.key(ctx, x, y, W - 2, H - 2, 8f,
-                mulA(0xFF000000 | HudOptions.quest.rgb(0x10181D), a), true);
-        HarborShaders.outline(ctx, x, y, W - 2, H - 2, 8, 1.4f, mulA(0xFF5AE68C, a));
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, W - 2, H - 2, 6,
+                mulA(0x99000000 | HudOptions.quest.rgb(0x000000), a));
 
         ctx.drawItem(icon, x + 10, y + (H - 2 - 16) / 2);
 
         ctx.drawText(tr, HarborUi.t("📜 OBJECTIF ACCOMPLI"),
                 x + 34, y + 9, mulA(0xFF5AE68C, a), false);
-        ctx.drawText(tr, name, x + 34, y + 21, mulA(0xFFF2E9DA, a), false);
+        ctx.drawText(tr, name, x + 34, y + 21, mulA(0xFFFFFFFF, a), false);
         return new float[]{x, y, W - 2, H - 2};
     }
 

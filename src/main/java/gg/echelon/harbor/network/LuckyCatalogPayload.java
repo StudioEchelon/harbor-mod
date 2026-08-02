@@ -24,9 +24,16 @@ import net.minecraft.util.Identifier;
  * <p>⚠️ Ce paquet ne contient <b>aucune</b> information sur un tirage en cours —
  * il liste ce qui est possible, jamais ce qui vient de sortir.</p>
  *
- * @param weights poids de tirage, même indexation que {@code LuckyDrift.NAMES}
+ * <p>Depuis les lucky blocks de MÉTIER, le paquet transporte aussi la table de
+ * poids de {@code JobLucky} (une seule table, partagée par les 5 métiers) et
+ * l'onglet à ouvrir : le catalogue est devenu multi-tables.</p>
+ *
+ * @param weights    poids de tirage, même indexation que {@code LuckyDrift.NAMES}
+ * @param jobWeights poids de tirage des tables de métier ({@code JobLucky})
+ * @param tab        onglet à ouvrir : 0 = classique · 1-5 = métier ({@code ordinal+1})
  */
-public record LuckyCatalogPayload(int[] weights) implements CustomPayload {
+public record LuckyCatalogPayload(int[] weights, int[] jobWeights, byte tab)
+        implements CustomPayload {
 
     /** garde-fou anti-paquet aberrant (table corrompue / hostile). */
     private static final int MAX = 256;
@@ -38,13 +45,22 @@ public record LuckyCatalogPayload(int[] weights) implements CustomPayload {
             (p, buf) -> {
                 buf.writeVarInt(p.weights.length);
                 for (int w : p.weights) buf.writeVarInt(w);
+                buf.writeVarInt(p.jobWeights.length);
+                for (int w : p.jobWeights) buf.writeVarInt(w);
+                buf.writeByte(p.tab);
             },
             buf -> {
-                int n = Math.min(MAX, Math.max(0, buf.readVarInt()));
-                int[] w = new int[n];
-                for (int i = 0; i < n; i++) w[i] = Math.max(0, buf.readVarInt());
-                return new LuckyCatalogPayload(w);
+                int[] w = readTable(buf);
+                int[] j = readTable(buf);
+                return new LuckyCatalogPayload(w, j, buf.readByte());
             });
+
+    private static int[] readTable(RegistryByteBuf buf) {
+        int n = Math.min(MAX, Math.max(0, buf.readVarInt()));
+        int[] w = new int[n];
+        for (int i = 0; i < n; i++) w[i] = Math.max(0, buf.readVarInt());
+        return w;
+    }
 
     @Override public Id<? extends CustomPayload> getId() { return ID; }
 }

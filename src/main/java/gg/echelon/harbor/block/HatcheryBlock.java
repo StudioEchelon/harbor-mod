@@ -74,17 +74,9 @@ public class HatcheryBlock extends BlockWithEntity {
             return ActionResult.CONSUME;
         }
 
-        // main vide (ou autre item) : état courant
-        String status = be.fuel() <= 0
-                ? "§eveilleuse §8(1 éclosion sur " + HatcheryBlockEntity.IDLE_SLOWDOWN
-                  + ", sans espèce rare — kelp / herbes marines pour accélérer)"
-                : "§féclosion dans ~§b" + be.etaSeconds() + " s";
-        player.sendMessage(Text.literal("§b🐟 Écloserie §7— appâts : §f" + be.fuel()
-                + "§7/" + HatcheryBlockEntity.FUEL_CAP + " · " + status), true);
-        if (player.isSneaking()) {
-            gg.echelon.harbor.game.Notify.info(player, Text.literal("  §7Il lui faut de l'§fEAU §7dans les §b"
-                    + HatcheryBlockEntity.RADIUS + " blocs §7alentour, et au plus §f"
-                    + HatcheryBlockEntity.LOCAL_CAP + " §7créatures marines déjà présentes."));
+        // écran Harbor (DA métal) : appâts, prochaine éclosion, rayon, cap local
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
         }
         return ActionResult.SUCCESS;
     }

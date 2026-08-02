@@ -161,20 +161,25 @@ public final class Voyages {
             SEEN_WRECKS.remove(handler.player.getUuid());
         });
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
-            dispatcher.register(literal("voyages").executes(ctx -> {
-                ServerPlayerEntity pl = ctx.getSource().getPlayer();
-                if (pl == null) return 0;
-                send(pl, (byte) 0, true);
-                return 1;
-            }));
-            dispatcher.register(literal("carte").executes(ctx -> {
-                ServerPlayerEntity pl = ctx.getSource().getPlayer();
-                if (pl == null) return 0;
-                send(pl, (byte) 1, true);
-                return 1;
-            }));
-        });
+        // /voyages et /carte DÉSACTIVÉES : écrans retirés de la navigation, pas prêts
+        // pour un lancement (panneau "en cours" à hauteur fixe, entre autres). La
+        // logique de fond (grantZone, resetProgress, onTreasure, onCapture, hudActive)
+        // reste active — seuls ces deux points d'entrée écran sont coupés. Retirer ce
+        // commentaire et réenregistrer pour les rouvrir.
+        // CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
+        //     dispatcher.register(literal("voyages").executes(ctx -> {
+        //         ServerPlayerEntity pl = ctx.getSource().getPlayer();
+        //         if (pl == null) return 0;
+        //         send(pl, (byte) 0, true);
+        //         return 1;
+        //     }));
+        //     dispatcher.register(literal("carte").executes(ctx -> {
+        //         ServerPlayerEntity pl = ctx.getSource().getPlayer();
+        //         if (pl == null) return 0;
+        //         send(pl, (byte) 1, true);
+        //         return 1;
+        //     }));
+        // });
     }
 
     private static Entry get(UUID id) { return DATA.computeIfAbsent(id, k -> new Entry()); }

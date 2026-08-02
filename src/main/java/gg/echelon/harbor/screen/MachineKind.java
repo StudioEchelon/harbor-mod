@@ -94,7 +94,26 @@ public enum MachineKind {
      *  payload d'ouverture dépend de l'ordinal, ne JAMAIS réordonner. */
     CRANE("crane", 0, 9,
             s -> false,
-            new String[]{});
+            new String[]{}),
+
+    /** FOREUSE — 0 entrée, 9 sorties (le minerai remonté), jauge de CHARGES
+     *  (planches / bûches / charbon par clic droit sur le bloc). Appended À LA
+     *  FIN : le payload d'ouverture dépend de l'ordinal, ne JAMAIS réordonner. */
+    DRILL("drill", 0, 9,
+            s -> false,
+            new String[]{}),
+
+    /** CONCASSEUR — 3 entrées (minerai brut / bloc de minerai), 6 sorties
+     *  (poudres ×2), jauge de CHARGES. Appended À LA FIN : ne JAMAIS réordonner. */
+    CRUSHER("crusher", 3, 6,
+            s -> gg.echelon.harbor.block.CrusherBlockEntity.dustFor(s) != null,
+            new String[]{"minecraft:raw_iron", "minecraft:raw_gold", "minecraft:raw_copper"}),
+
+    /** SCIERIE — 1 entrée (réserve de plants pour replanter), 8 sorties (bûches),
+     *  jauge de CHARGES. Appended À LA FIN : ne JAMAIS réordonner. */
+    SAWMILL("sawmill", 1, 8,
+            s -> s.isIn(net.minecraft.registry.tag.ItemTags.SAPLINGS),
+            new String[]{"minecraft:oak_sapling", "minecraft:spruce_sapling", "minecraft:birch_sapling"});
 
     /** une bouteille d'EAU (pas n'importe quelle potion) : seule base de brassage. */
     public static boolean isWaterBottle(ItemStack s) {
@@ -180,8 +199,12 @@ public enum MachineKind {
      */
     public int propCount() { return this == CRANE ? 8 : 4; }
 
+    /** machine à CHARGES (foreuse-famille) : le carburant se verse par clic droit
+     *  sur le bloc, pas dans un slot — la jauge vit sans slot carburant. */
+    public boolean chargeFuel() { return this == DRILL || this == CRUSHER || this == SAWMILL; }
+
     /** la jauge ambrée de carburant est-elle pertinente pour cette machine ? */
-    public boolean hasFuelGauge() { return fuelSlot() >= 0 || this == CRANE; }
+    public boolean hasFuelGauge() { return fuelSlot() >= 0 || this == CRANE || chargeFuel(); }
 
     /** ids d'items proposés en fantôme dans le slot d'entrée vide. */
     public String[] hints() { return hints; }

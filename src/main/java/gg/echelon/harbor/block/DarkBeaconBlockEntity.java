@@ -56,7 +56,8 @@ import net.minecraft.util.math.Vec3d;
  * <p>Comme le lumineux, il fonctionne <b>en veilleuse sans carburant</b>
  * (effets réduits, jamais nuls) : un bloc muet à la pose se lit comme cassé.
  */
-public class DarkBeaconBlockEntity extends BlockEntity {
+public class DarkBeaconBlockEntity extends BlockEntity
+        implements gg.echelon.harbor.screen.UtilityMachine {
 
     /** réserve de combustible max (items). */
     public static final int FUEL_CAP = 32;
@@ -111,6 +112,32 @@ public class DarkBeaconBlockEntity extends BlockEntity {
         if (accepted > 0) { fuel += accepted; markDirty(); sync(); }
         return accepted;
     }
+
+    // ── écran DA métal (clic droit) ──────────────────────────────────────
+    @Override
+    public gg.echelon.harbor.screen.UtilityKind utilityKind() {
+        return gg.echelon.harbor.screen.UtilityKind.DARK_BEACON;
+    }
+
+    /** {réserve, cap, rayon actif, cible marquée, portée} + halo en 5. */
+    private final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> fuel;
+                case 1 -> FUEL_CAP;
+                case 2 -> lit() ? 1 : 0;
+                case 3 -> hasTarget() ? 1 : 0;
+                case 4 -> RANGE;
+                case 5 -> AMBIENT_RADIUS;
+                default -> 0;
+            };
+        }
+        @Override public void set(int index, int value) { }
+        @Override public int size() { return gg.echelon.harbor.screen.UtilityKind.PROPS; }
+    };
+
+    @Override public net.minecraft.screen.PropertyDelegate utilityProps() { return props; }
 
     private Vec3d corePos() {
         return new Vec3d(pos.getX() + 0.5, pos.getY() + CRYSTAL_Y, pos.getZ() + 0.5);

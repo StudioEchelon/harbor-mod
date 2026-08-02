@@ -33,10 +33,15 @@ public final class AccessoriesClientState {
     /** id d'effet des lunettes (miroir de {@code Accessories.Effect.LUNETTES}). */
     private static final String GOGGLES_ID = "lunettes_plongee";
 
+    /** id de la lunette d'inspection (miroir de {@code Accessories.Effect.LUNETTE_INSPECTION}) :
+     *  le WAILA la lit pour enrichir le panneau, c'est donc aussi du pur rendu. */
+    private static final String INSPECT_ID = "lunette_inspection";
+
     /** miroir de {@code Accessories.Slot} — amulette, gants, anneau, ceinture, cape. */
     public static final int SLOTS = 5;
 
     private static volatile boolean goggles;
+    private static volatile boolean inspect;
 
     /** stacks d'affichage résolus À LA RÉCEPTION, jamais dans la boucle de rendu. */
     private static final ItemStack[] EQUIPPED = new ItemStack[SLOTS];
@@ -44,9 +49,13 @@ public final class AccessoriesClientState {
     static { java.util.Arrays.fill(EQUIPPED, ItemStack.EMPTY); }
 
     public static void apply(AccessoriesDataPayload p) {
-        boolean g = false;
-        for (String s : p.equipped()) if (GOGGLES_ID.equals(s)) { g = true; break; }
+        boolean g = false, ins = false;
+        for (String s : p.equipped()) {
+            if (GOGGLES_ID.equals(s)) g = true;
+            else if (INSPECT_ID.equals(s)) ins = true;
+        }
         goggles = g;
+        inspect = ins;
         for (int i = 0; i < SLOTS; i++) {
             String id = i < p.equipped().length ? p.equipped()[i] : "";
             EQUIPPED[i] = stackOf(id);
@@ -67,9 +76,13 @@ public final class AccessoriesClientState {
     /** true tant que le joueur porte les lunettes de plongée. */
     public static boolean goggles() { return goggles; }
 
+    /** true tant que le joueur porte la lunette d'inspection (WAILA enrichi). */
+    public static boolean inspect() { return inspect; }
+
     /** filet de sécurité : déconnexion / changement de serveur. */
     public static void clear() {
         goggles = false;
+        inspect = false;
         java.util.Arrays.fill(EQUIPPED, ItemStack.EMPTY);
     }
 }

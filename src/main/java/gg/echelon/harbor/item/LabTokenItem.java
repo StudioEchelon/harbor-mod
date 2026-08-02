@@ -36,9 +36,19 @@ public class LabTokenItem extends Item {
         if (world instanceof ServerWorld sw && user instanceof ServerPlayerEntity sp) {
             stack.decrement(1);
             int total = Lab.creditTokens(sp, 1);
-            gg.echelon.harbor.game.Notify.info(sp, Text.literal("§d⚗ §fJETON DE LABORATOIRE §7crédité — la prochaine "
-                    + "amélioration du labo est §dGRATUITE et instantanée§7. §8(solde : "
-                    + total + ")"));
+            // Un joueur peut très bien tomber sur ce jeton AVANT d'avoir vu un
+            // laboratoire : le message doit donc dire ce qu'est le labo et
+            // comment y accéder, pas seulement « crédité ».
+            gg.echelon.harbor.game.Notify.info(sp, Text.literal("§d⚗ §fJETON DE LABORATOIRE §7crédité. "
+                    + "§8(solde : " + total + ")"));
+            gg.echelon.harbor.game.Notify.info(sp, Text.literal(
+                    "§7Le §dlaboratoire§7 est le bloc de recherche de ton radeau : il achète des "
+                    + "§faméliorations permanentes§7 (rendement, vitesse, armement). "
+                    + "Craft le §fLaboratoire§7, pose-le §fsur ton propre radeau§7, puis clic droit "
+                    + "— ou tape §d/labo§7."));
+            gg.echelon.harbor.game.Notify.info(sp, Text.literal(
+                    "§7Avec un jeton, la prochaine amélioration est §dGRATUITE et instantanée§7 "
+                    + "(pas de timer, pas d'Or)."));
             sw.playSound(null, sp.getBlockPos(), SoundEvents.BLOCK_BREWING_STAND_BREW,
                     SoundCategory.PLAYERS, 0.9f, 1.4f);
             sw.playSound(null, sp.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP,

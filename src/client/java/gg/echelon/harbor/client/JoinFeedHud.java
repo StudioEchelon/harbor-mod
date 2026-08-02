@@ -111,8 +111,9 @@ public final class JoinFeedHud {
         float x = sw - w - 6 + (1f - a) * 8;   // léger glissement depuis la droite
         float y = baseY - i * (h + 3);
 
-        HarborShaders.rrect(ctx, x, y, w, h, 6.5f,
-                ((int) (0xB4 * a) << 24) | HudOptions.joinFeed.rgb(NAVY));
+        // style HUD unifié : pastille noire translucide arrondie, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6f,
+                ((int) (0x99 * a) << 24) | HudOptions.joinFeed.rgb(0x000000));
         ctx.drawText(tr, label, (int) (x + 6), (int) (y + 3),
                 ((int) (0xFF * a) << 24) | accent, false);
         return new float[]{x, y, w, h};

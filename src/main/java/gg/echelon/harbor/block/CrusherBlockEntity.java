@@ -69,6 +69,10 @@ public class CrusherBlockEntity extends AutoMachineBlockEntity {
         super(HarborAutomation.CRUSHER_BE, pos, state, SLOTS);
     }
 
+    @Override public gg.echelon.harbor.screen.MachineKind kind() {
+        return gg.echelon.harbor.screen.MachineKind.CRUSHER;
+    }
+
     @Override protected int cycleTicks() { return CYCLE_TICKS; }
     @Override protected int inputSlots() { return INPUTS; }
     @Override protected boolean acceptsInput(int slot, ItemStack stack) { return dustFor(stack) != null; }

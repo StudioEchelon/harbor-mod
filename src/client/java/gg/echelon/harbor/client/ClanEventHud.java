@@ -90,14 +90,11 @@ public final class ClanEventHud {
         int h = 40 + rows * 11 + 12;                       // titre+barre / top3 / contribution
         int x = ctx.getScaledWindowWidth() - w - 8, y = 8;
 
-        // panneau sombre translucide arrondi + liseré accent
-        HarborShaders.shadow(ctx, x + 1, y + 2, w, h, 10, 6f, 0x5017242A);
-        HarborShaders.rrect(ctx, x, y, w, h, 10, 0xD80F1A24);
-        HarborShaders.outline(ctx, x, y, w, h, 10, 1.1f, (accent & 0x00FFFFFF) | 0x46000000);
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, 0x99000000 | HudOptions.clanEvent.rgb(0x000000));
 
-        // pastille accent + titre + timer
-        HarborShaders.rrect(ctx, x + 9, y + 7, 4, 12, 2, accent);
-        ctx.drawText(tr, name, x + 19, y + 9, 0xFFF2E9DA, false);
+        // titre + timer
+        ctx.drawText(tr, name, x + 10, y + 9, 0xFFFFFFFF, false);
         ctx.drawText(tr, timer, x + w - 9 - tr.getWidth(timer), y + 9, 0xFFB9C6CE, false);
 
         // barre de progression (temps restant)

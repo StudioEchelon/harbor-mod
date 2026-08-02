@@ -28,10 +28,12 @@ import java.util.function.Supplier;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * MENU OPTIONS — dossier bleu royal à onglets posé sur le monde flouté (DA
- * DungeonsScreen) : GÉNÉRAL / SON / CONTRÔLES / PACKS / GRAPHIQUES. Sliders
- * pilules SDF, toggles crème/nuit ; les écrans complexes (touches, packs)
- * restent vanilla, on y accède d'ici. Options.write() à la fermeture.
+ * MENU OPTIONS — cadre métal {@link MachineSkin} à onglets posé sur le monde
+ * flouté (pas d'asset dédié « options » dans {@code HarborAsset/} : cadre
+ * générique des machines/CoinZ, plus le timbre) : GÉNÉRAL / SON / CONTRÔLES /
+ * PACKS / GRAPHIQUES / AFFICHAGE. Sliders pilules SDF, toggles crème/nuit ; les
+ * écrans complexes (touches, packs) restent vanilla, on y accède d'ici.
+ * Options.write() à la fermeture.
  */
 public class HarborOptionsScreen extends Screen {
 
@@ -170,6 +172,24 @@ public class HarborOptionsScreen extends Screen {
                         // il faut recharger les packs ET revenir ici, sinon on reste coincé.
                         manager -> { options.refreshResourcePacks(manager); client.setScreen(this); },
                         client.getResourcePackDir(), Text.translatable("harbor.ui.options.packs.screen_title")))));
+
+                // ── ACCÈS AUX AUTRES MODS ────────────────────────────────
+                // Harbor remplace l'écran titre et le menu pause : les boutons
+                // que ReplayMod et Mod Menu y posent par mixin n'existent donc
+                // jamais. Sans ces deux entrées, leurs réglages sont
+                // littéralement inatteignables (cf. ModsBridge).
+                if (ModsBridge.replayAvailable() || ModsBridge.available()) {
+                    rows.add(new Gap(10));
+                    rows.add(new Note(tr("harbor.ui.options.mods.note")));
+                }
+                if (ModsBridge.replayAvailable()) {
+                    rows.add(new Action(tr("harbor.ui.options.mods.replay"),
+                            ModsBridge::openReplayViewer));
+                }
+                if (ModsBridge.available()) {
+                    rows.add(new Action(tr("harbor.ui.options.mods.open"),
+                            () -> ModsBridge.open(this)));
+                }
             }
             case 4 -> {   // GRAPHIQUES
                 // Les écrans du mod sont dessinés pour l'échelle 4 ; 0 = AUTO varie
@@ -317,7 +337,7 @@ public class HarborOptionsScreen extends Screen {
         @Override public int height() { return 30; }
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
-            HarborLayout.left(ctx, textRenderer, label, x, y, HarborLayout.TEXT_H + 2, HarborLayout.PALE);
+            HarborLayout.left(ctx, textRenderer, label, x, y, HarborLayout.TEXT_H + 2, MachineSkin.CREAM_DIM);
             String val = value.get();
             HarborLayout.right(ctx, textRenderer, val, x + w, y, HarborLayout.TEXT_H, CREAM);
             tx = x; ty = y + 17; tw = w;
@@ -357,7 +377,7 @@ public class HarborOptionsScreen extends Screen {
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
             boolean on = opt.getValue();
-            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, HarborLayout.PALE);
+            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, MachineSkin.CREAM_DIM);
             zx = x + w - 46; zy = y + 1;
             boolean hov = mx >= zx && mx <= zx + 46 && my >= zy && my <= zy + 18;
             HarborShaders.rrect(ctx, zx + 1, zy + 2, 46, 18, 9, SHADOW_INK);
@@ -395,7 +415,7 @@ public class HarborOptionsScreen extends Screen {
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
             boolean on = get.getAsBoolean();
-            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, HarborLayout.PALE);
+            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, MachineSkin.CREAM_DIM);
             zx = x + w - 46; zy = y + 1;
             boolean hov = mx >= zx && mx <= zx + 46 && my >= zy && my <= zy + 18;
             HarborShaders.rrect(ctx, zx + 1, zy + 2, 46, 18, 9, SHADOW_INK);
@@ -434,7 +454,7 @@ public class HarborOptionsScreen extends Screen {
         @Override public int height() { return 26; }
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
-            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, HarborLayout.PALE);
+            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, MachineSkin.CREAM_DIM);
             String val = fmt.apply(get.getAsInt());
             zw = Math.max(88, textRenderer.getWidth(t(val)) + 26);
             zx = x + w - zw; zy = y + 1;
@@ -468,7 +488,7 @@ public class HarborOptionsScreen extends Screen {
         @Override public int height() { return 26; }
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
-            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, HarborLayout.PALE);
+            HarborLayout.left(ctx, textRenderer, label, x, y + 1, 18, MachineSkin.CREAM_DIM);
             String val = fmt.label(opt.getValue());
             zw = Math.max(88, textRenderer.getWidth(t(val)) + 26);
             zx = x + w - zw; zy = y + 1;
@@ -524,7 +544,7 @@ public class HarborOptionsScreen extends Screen {
         Note(String text) { this.text = text; }
         @Override public int height() { return 14; }
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
-            ctx.drawText(textRenderer, t(text), x, y + 2, HarborLayout.PALE, false);
+            ctx.drawText(textRenderer, t(text), x, y + 2, MachineSkin.CREAM_DIM, false);
         }
     }
 
@@ -534,7 +554,7 @@ public class HarborOptionsScreen extends Screen {
 
         @Override public void render(DrawContext ctx, int x, int y, int w, int mx, int my) {
             HarborLayout.left(ctx, textRenderer, tr("harbor.ui.options.voice.input_level"), x, y + 1, 18,
-                    HarborLayout.PALE);
+                    MachineSkin.CREAM_DIM);
             int bw = 130, bx = x + w - bw, by = y + 6;
             HarborShaders.rrect(ctx, bx, by, bw, 8, 4, TRACK_BG);   // track
             if (Voice.isMicError()) {
@@ -567,10 +587,12 @@ public class HarborOptionsScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        // le cadre descend du demi-débord réservé au mot-symbole (cf. VoteScreen)
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        _hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab,
-                mouseX, mouseY, CYAN, CYAN_DARK);
+        _hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
@@ -608,6 +630,8 @@ public class HarborOptionsScreen extends Screen {
         HarborLayout.scrollbar(ctx, px + pw + 2, viewY, viewH, contentH, viewH, (int) scroll);
 
         super.render(ctx, mouseX, mouseY, delta);
+        // mot-symbole HARBOR : EN DERNIER (règle projet)
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     // ── entrées ───────────────────────────────────────────────────────

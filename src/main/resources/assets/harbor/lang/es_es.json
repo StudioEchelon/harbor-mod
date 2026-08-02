@@ -409,6 +409,7 @@
   "harbor.ui.pause.voice": "🎙  VOICE ROOMS",
   "harbor.ui.pause.rank": "🏴  MY RANK",
   "harbor.ui.pause.options": "⚙  OPTIONS",
+  "harbor.ui.pause.huds": "📍  HUD LAYOUT",
   "harbor.ui.pause.quit": "⚓  ABANDON SHIP",
   "harbor.ui.pause.tagline": "PAUSED — THE WIND AWAITS",
   "harbor.ui.pause.journey": "YOUR VOYAGE",
@@ -1139,5 +1140,15 @@
   "harbor.ui.options.hud.target.visible": "SHOW TARGET",
   "harbor.ui.options.hud.target.scale": "TARGET SIZE",
   "harbor.ui.options.hud.waypoint.visible": "SHOW FLOATING SALVAGE WAYPOINTS",
-  "harbor.ui.options.hud.waypoint.scale": "WAYPOINTS SIZE"
+  "harbor.ui.options.hud.waypoint.scale": "WAYPOINTS SIZE",
+  "harbor.ui.controls.system": "Teclas del sistema (no configurables)",
+  "harbor.ui.controls.sys.hud": "Ocultar interfaz",
+  "harbor.ui.controls.sys.screenshot": "Captura de pantalla",
+  "harbor.ui.controls.sys.debug": "Pantalla de depuración",
+  "harbor.ui.controls.sys.camera": "Cambiar cámara",
+  "harbor.ui.controls.sys.fullscreen": "Pantalla completa",
+  "harbor.ui.options.mods.note": "Mods instalados",
+  "harbor.ui.options.mods.replay": "Abrir Replay Viewer",
+  "harbor.ui.options.mods.open": "Ajustes de mods",
+  "harbor.ui.pause.mods": "Mods"
 }

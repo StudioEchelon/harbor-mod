@@ -2,8 +2,11 @@ package gg.echelon.harbor.client;
 
 import gg.echelon.harbor.game.CoinZ;
 import gg.echelon.harbor.game.Gold;
+import gg.echelon.harbor.game.PremiumShop;
 import gg.echelon.harbor.network.CoinzSendPayload;
 import gg.echelon.harbor.network.CoinzUiPayload;
+import gg.echelon.harbor.network.PremiumShopBuyPayload;
+import gg.echelon.harbor.network.PremiumShopUiPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -19,50 +22,60 @@ import static gg.echelon.harbor.client.HarborUi.t;
 import static gg.echelon.harbor.client.HarborUi.tr;
 
 /**
- * /coinz — LE PORTEFEUILLE. Même exception DA assumée que {@link RaftScreen},
- * {@link LotoScreen} et {@link KitsScreen} : le panneau est un PNG de la
- * direction ({@code textures/gui/coinz/coinz.png}, format PAYSAGE), les plaques
- * de ligne sont {@code shadow.png} au ratio natif, et tout le reste (textes,
- * boutons, surbrillances) sort du kit HarborUi / HarborShaders.
+ * /coinz — LE PORTEFEUILLE. Identité CoinZ MÉTAL : le panneau n'est plus le PNG
+ * violet (coinz.png retiré de l'écran), c'est un habillage vectoriel sombre
+ * (HarborShaders : cadre navy + carte charbon) sur lequel se détache le
+ * wordmark métal argenté {@code textures/gui/coinz/wordmark_metal.png} — le
+ * métal est CLAIR, il ne se pose que sur du sombre. Les plaques de ligne
+ * restent {@code shadow.png} au ratio natif, et tout le reste (textes, boutons,
+ * surbrillances) sort du kit HarborUi / HarborShaders.
  *
- * <p><b>Mesures du PNG</b> (scan alpha + couleur, pas d'estimation) :
- * image 3731×1981 ; cadre navy {@code #0E2845} de 20 px sur x=241..3341 et
- * y=285..1980 ; aire de contenu violette {@code #B266FF} à partir de x≈309 /
- * y≈353 (un liseré clair {@code #C287FF} occupe l'entre-deux). Le wordmark
- * graffiti « COINZ » démarre à y=13 <i>au-dessus</i> du cadre et <b>plonge sur
- * la carte jusqu'à y=555</b> (colonne x=1946, la pointe du diamant), sur la
- * bande x≈1290..2285. D'où {@link #CONTENT_T} = 575 : rien ne se dessine
- * au-dessus.</p>
+ * <p><b>Mesures</b> : la géométrie (3731×1981, carte x=310..3272 / y≤1950,
+ * contenu sous y=575) est conservée du panneau historique pour ne pas toucher
+ * la mise en page. {@code wordmark_metal.png} fait 1024×1024 avec de grosses
+ * marges transparentes : sa boîte OPAQUE mesurée (scan alpha, pas d'estimation)
+ * est <b>x=34..990, y=282..824</b> → UV 34,282 taille 956×542 (ratio ≈ 1,764),
+ * pièce à clé du coin haut-droit incluse. On ne blitte QUE cette boîte, centrée
+ * dans la bande haute (0..{@link #CONTENT_T}).</p>
  *
- * <p><b>Protection du wordmark</b> : il est cuit dans le PNG, donc invisible au
- * moteur. Comme sur {@link KitsScreen}, on re-blitte la bande haute du PNG
- * (0..CONTENT_T) <b>en tout dernier</b>, après le contenu ET après
- * {@code super.render()} — le logo ne peut plus jamais être recouvert, même par
+ * <p><b>Règle du wordmark</b> : blitté <b>en tout dernier</b>, après le contenu
+ * ET après {@code super.render()} — il ne peut jamais être recouvert, même par
  * un champ de saisie ou une infobulle de widget.</p>
  *
  * <p>Contenu : solde en grand, classement défilant strictement découpé
  * ({@code enableScissor}) avec ta ligne épinglée, formulaire d'envoi (qui passe
  * par la logique de {@code Economy.pay} côté serveur — tout est revérifié
- * là-bas) et un encart « comment en gagner ».</p>
+ * là-bas), un encart « comment en gagner » et l'onglet BOUTIQUE (pavillons
+ * Founder / VIP / VIP+ contre des CoinZ — cf. {@link PremiumShop}).</p>
  */
 public class CoinzScreen extends Screen {
 
     // ── ASSETS ────────────────────────────────────────────────────────────
-    private static final Identifier TEX_PANEL = Identifier.of("harbor", "textures/gui/coinz/coinz.png");
+    private static final Identifier TEX_WORDMARK = Identifier.of("harbor", "textures/gui/coinz/wordmark_metal.png");
     private static final Identifier TEX_SHADOW = Identifier.of("harbor", "textures/gui/harbor/shadow.png");
 
-    /** dimensions natives des PNG (mesurées, ne pas ré-estimer). */
+    /** géométrie du panneau historique, conservée comme repère de layout. */
     private static final int IMG_W = 3731, IMG_H = 1981;
     private static final int SHADOW_W = 1194, SHADOW_H = 648;
 
-    /** carte intérieure de coinz.png, en pixels SOURCE (bord navy exclu). */
+    /** carte intérieure, en pixels SOURCE (bord navy exclu). */
     private static final float CARD_L = 310, CARD_R = 3272, CARD_B = 1950;
-    /** descente réelle du wordmark sur la carte (mesurée : 555) + marge. */
+    /** haut historique du cadre (y=285) et de la carte (y=353), pixels SOURCE. */
+    private static final float FRAME_T = 285, CARD_T = 353;
+    /** bande réservée au wordmark métal : rien ne se dessine au-dessus. */
     private static final float CONTENT_T = 575;
 
+    /** boîte OPAQUE de wordmark_metal.png (1024², scan alpha : x=34..990, y=282..824). */
+    private static final int WM_U = 34, WM_V = 282, WM_UW = 956, WM_VH = 542, WM_TEX = 1024;
+
+    // ── habillage vectoriel sombre (le métal est clair → fond sombre) ─────
+    private static final int FRAME_NAVY = 0xFF0E2845;    // cadre (couleur du panneau historique)
+    private static final int CARD_DARK = 0xFF101B2C;     // carte charbon-marine
+    private static final int CARD_EDGE = 0x338FB4D9;     // liseré discret de la carte
+
     // ── encres ────────────────────────────────────────────────────────────
-    private static final int INK_NAVY = 0xFF122A46;      // texte sur le violet
-    private static final int INK_SOFT = 0xB3122A46;      // secondaire sur le violet
+    private static final int INK_NAVY = 0xFFE7EDF5;      // texte principal sur la carte sombre
+    private static final int INK_SOFT = 0xB3C6D2E2;      // secondaire sur la carte sombre
     private static final int PLATE_CREAM = 0xFFF4F0FF;   // texte sur une plaque shadow
     private static final int PLATE_SOFT = 0xCCCDBFE6;    // secondaire sur plaque
     /** OR (vedette de l'écran) et LILAS premium (encart CoinZ) — jamais confondus. */
@@ -70,8 +83,8 @@ public class CoinzScreen extends Screen {
     private static final int LILAC = 0xFF000000 | CoinZ.GOLD;   // CoinZ.GOLD = lilas premium désormais
     private static final int OK = 0xFF6BE8A2;
     private static final int BAD = 0xFFE08A7E;
-    private static final int TRACK = 0x33122A46;
-    private static final int THUMB = 0xCC122A46;
+    private static final int TRACK = 0x33C6D2E2;
+    private static final int THUMB = 0xCCC6D2E2;
     private static final int FIELD_BG = 0x4400121E;
     private static final int SELF_TINT = 0x552AA88C;
     private static final int SELF_LINE = 0xAA6BE8A2;
@@ -109,9 +122,27 @@ public class CoinzScreen extends Screen {
     private float scroll, maxScroll;
     private int rowStep = 17;
 
-    // ── zones cliquables recalculées à chaque frame ───────────────────────
-    private int[] sendZone;          // {x, y, x2, y2}
-    private int[] listRect;          // {x, y, w, h}
+    // ── zones cliquables : allouées UNE fois, mutées en place à chaque frame ──
+    private final int[] sendZone = new int[4];          // {x, y, x2, y2}
+    private final int[] listRect = new int[4];          // {x, y, w, h}
+
+    // ── onglet BOUTIQUE premium (dépenser les CoinZ en grades) ────────────
+    /** délai de la confirmation en deux clics (« ACHETER » → « SÛR ? »). */
+    private static final long CONFIRM_MS = 4000;
+    private boolean shopTab;
+    private PremiumShopUiPayload shop;          // état serveur de l'onglet (null = pas encore reçu)
+    private String confirmId;                   // offre en attente du 2e clic
+    private long confirmAt;
+    private final int[] tabWalletZone = new int[4], tabShopZone = new int[4];   // {x, y, w, h}
+    private int[][] buyZones;                   // par offre : {x, y, w, h} — alloué une fois dans buildLabels()
+    private Text lblTabWallet, lblTabShop, lblShopTitle, lblBuy, lblConfirm, lblOwned;
+    private Text[] offerName = new Text[0], offerPrice = new Text[0];
+    private Text shopBalText;
+    private long shopBalKey = Long.MIN_VALUE;
+    private Text statusFounder, statusVip, statusVipPlus;
+    private Text shopFeedback, shopFeedbackFit;
+    private boolean shopFeedbackOk;
+    private int shopFeedbackFitW = -1;
 
     private TextFieldWidget nameField, amountField;
 
@@ -128,6 +159,31 @@ public class CoinzScreen extends Screen {
             sfx(gg.echelon.harbor.HarborSounds.UI_REWARD, 1.2f);
             if (amountField != null) amountField.setText("");
         }
+    }
+
+    /** rafraîchi par le serveur : état de l'onglet BOUTIQUE (+ retour d'achat). */
+    public void updateShop(PremiumShopUiPayload d) {
+        shop = d;
+        confirmId = null;
+        shopBalKey = Long.MIN_VALUE;   // force le recalcul du solde ❖
+        statusFounder = d == null ? null : statusLine("Founder", d.founderState(), d.founderExpiry());
+        statusVip = d == null ? null : statusLine("VIP", d.vipState(), d.vipExpiry());
+        statusVipPlus = d == null ? null : statusLine("VIP+", d.vipPlusState(), d.vipPlusExpiry());
+        shopFeedback = d != null && !d.feedbackKey().isEmpty()
+                ? t(tr(d.feedbackKey(), d.feedbackArg())) : null;
+        shopFeedbackOk = d != null && d.feedbackOk();
+        shopFeedbackFit = null;
+        shopFeedbackFitW = -1;
+        if (shopFeedbackOk) sfx(gg.echelon.harbor.HarborSounds.UI_REWARD, 1.2f);
+    }
+
+    /** « VIP : jusqu'au 12/08 » / « VIP+ : permanent » / « VIP : — ». */
+    private Text statusLine(String label, byte state, long expiryMs) {
+        String v = state == 2 ? tr("harbor.ui.pshop.perm")
+                : state == 1 ? tr("harbor.ui.pshop.until",
+                        new java.text.SimpleDateFormat("dd/MM").format(new java.util.Date(expiryMs)))
+                : "—";
+        return t(label + " : " + v);
     }
 
     // ══ CACHES ════════════════════════════════════════════════════════════
@@ -182,6 +238,26 @@ public class CoinzScreen extends Screen {
                 t("• " + tr("harbor.ui.coinz.earn.shop")),
                 t("• " + tr("harbor.ui.coinz.earn.vote")),
         };
+        // onglet BOUTIQUE : libellés + catalogue (code partagé PremiumShop.OFFERS —
+        // affichage seulement, le serveur re-vérifie prix et état à l'achat)
+        lblTabWallet = t(tr("harbor.ui.pshop.tab_wallet"));
+        lblTabShop = t(tr("harbor.ui.pshop.tab_shop"));
+        lblShopTitle = HarborUi.bold(t(tr("harbor.ui.pshop.title")));
+        lblBuy = t(tr("harbor.ui.pshop.buy"));
+        lblConfirm = t(tr("harbor.ui.pshop.confirm"));
+        lblOwned = t(tr("harbor.ui.pshop.owned"));
+        int nOffers = PremiumShop.OFFERS.size();
+        offerName = new Text[nOffers];
+        offerPrice = new Text[nOffers];
+        buyZones = new int[nOffers][];
+        for (int i = 0; i < nOffers; i++) buyZones[i] = new int[4];
+        for (int i = 0; i < nOffers; i++) {
+            PremiumShop.Offer o = PremiumShop.OFFERS.get(i);
+            String dur = o.days() == 0 ? tr("harbor.ui.pshop.perm") : tr("harbor.ui.pshop.days", o.days());
+            offerName[i] = HarborUi.bold(t(o.groupLabel() + " " + dur));
+            // le ❖ est remplacé par la pièce blittée en passe 1 (cf. CoinIcon)
+            offerPrice[i] = t(CoinZ.format(o.price()));
+        }
     }
 
     // ══ CYCLE DE VIE ══════════════════════════════════════════════════════
@@ -198,7 +274,7 @@ public class CoinzScreen extends Screen {
         String keepAmount = amountField == null ? "" : amountField.getText();
 
         nameField = new TextFieldWidget(textRenderer, 0, 0, 80, 12, Text.literal(""));
-        nameField.setPlaceholder(phName.copy().styled(st -> st.withColor(0x9A8BB8)));
+        nameField.setPlaceholder(phName.copy().styled(st -> st.withColor(0x7C8CA6)));
         nameField.setDrawsBackground(false);
         nameField.setMaxLength(16);
         nameField.setEditableColor(PLATE_CREAM);
@@ -206,7 +282,7 @@ public class CoinzScreen extends Screen {
         addDrawableChild(nameField);
 
         amountField = new TextFieldWidget(textRenderer, 0, 0, 44, 12, Text.literal(""));
-        amountField.setPlaceholder(phAmount.copy().styled(st -> st.withColor(0x9A8BB8)));
+        amountField.setPlaceholder(phAmount.copy().styled(st -> st.withColor(0x7C8CA6)));
         amountField.setDrawsBackground(false);
         amountField.setMaxLength(10);
         amountField.setEditableColor(PLATE_CREAM);
@@ -232,12 +308,19 @@ public class CoinzScreen extends Screen {
         float fade = MathHelper.clamp((now - openedAt) / 150f, 0f, 1f);
         ctx.fill(0, 0, width, height, ((int) (fade * 0xB4) << 24));
 
-        // ── panneau coinz.png centré, ratio préservé. RÈGLE PARTAGÉE avec
-        // RaftScreen / LotoScreen / KitsScreen (mêmes deux fractions). ──
+        // ── panneau VECTORIEL sombre centré, même gabarit que l'ancien PNG
+        // (mêmes deux fractions que RaftScreen / LotoScreen / KitsScreen). ──
         float s = Math.min(0.84f * height / IMG_H, 0.90f * width / IMG_W);
         int dw = (int) (IMG_W * s), dh = (int) (IMG_H * s);
         int dx = (width - dw) / 2, dy = (int) ((height - dh) * 0.5f);
-        ctx.drawTexture(TEX_PANEL, dx, dy, dw, dh, 0, 0, IMG_W, IMG_H, IMG_W, IMG_H);
+        // cadre navy (de FRAME_T au bas) + carte charbon + liseré discret —
+        // le wordmark métal, clair, se détachera sur cette carte sombre.
+        HarborShaders.rrect(ctx, dx + (int) ((CARD_L - 70) * s), dy + (int) (FRAME_T * s),
+                (int) ((CARD_R - CARD_L + 140) * s), dh - (int) (FRAME_T * s), 26 * s, FRAME_NAVY);
+        int cardX = dx + (int) (CARD_L * s), cardY = dy + (int) (CARD_T * s);
+        int cardW = (int) ((CARD_R - CARD_L) * s), cardH = dy + (int) (CARD_B * s) - cardY;
+        HarborShaders.rrect(ctx, cardX, cardY, cardW, cardH, 14 * s, CARD_DARK);
+        HarborShaders.outline(ctx, cardX, cardY, cardW, cardH, 14 * s, 1.0f, CARD_EDGE);
 
         // carte intérieure, en coordonnées écran (dérivée des mesures source)
         int ix = dx + (int) (CARD_L * s);
@@ -252,8 +335,30 @@ public class CoinzScreen extends Screen {
         int leftW = (int) (cw * 0.44f);
         int rightX = cx + leftW + colGap, rightW = cw - leftW - colGap;
 
-        sendZone = null;
-        listRect = null;
+        // ── barre d'onglets PORTEFEUILLE / BOUTIQUE ────────────────────────
+        // (HarborLayout.button en « passe formes » : même tolérance que le
+        // bouton ENVOYER du portefeuille, déjà dessiné avant le ctx.draw())
+        int tabH = 13;
+        int tabW = Math.min(96, (cw - 6) / 2);
+        boolean hotTabW = HarborLayout.hit(mouseX, mouseY, cx, top, tabW, tabH);
+        boolean hotTabS = HarborLayout.hit(mouseX, mouseY, cx + tabW + 6, top, tabW, tabH);
+        tabWalletZone[0] = cx; tabWalletZone[1] = top; tabWalletZone[2] = tabW; tabWalletZone[3] = tabH;
+        tabShopZone[0] = cx + tabW + 6; tabShopZone[1] = top; tabShopZone[2] = tabW; tabShopZone[3] = tabH;
+        // l'onglet ACTIF est en couleur, l'inactif est éteint (mais cliquable)
+        HarborLayout.button(ctx, textRenderer, cx, top, tabW, tabH,
+                lblTabWallet, hotTabW, !shopTab, HarborLayout.GOLD);
+        HarborLayout.button(ctx, textRenderer, cx + tabW + 6, top, tabW, tabH,
+                lblTabShop, hotTabS, shopTab, LILAC);
+        top += tabH + 6;
+
+        // ── onglet BOUTIQUE : remplace tout le contenu du portefeuille ─────
+        if (shopTab) {
+            hideFields();
+            renderShop(ctx, mouseX, mouseY, cx, cw, top, bot);
+            super.render(ctx, mouseX, mouseY, delta);
+            drawWordmark(ctx, dx, dy, dw, s);
+            return;
+        }
 
         // ── chargement : rien d'autre à dessiner ──
         if (data == null) {
@@ -289,14 +394,14 @@ public class CoinzScreen extends Screen {
         nameField.visible = amountField.visible = true;
 
         boolean sendHot = HarborLayout.hit(mouseX, mouseY, fx + amtW + 4, r2y, btnW, fieldH);
-        sendZone = new int[]{fx + amtW + 4, r2y, fx + amtW + 4 + btnW, r2y + fieldH};
+        sendZone[0] = fx + amtW + 4; sendZone[1] = r2y; sendZone[2] = fx + amtW + 4 + btnW; sendZone[3] = r2y + fieldH;
 
         // ══ COLONNE DROITE : classement ════════════════════════════════════
         int rTop = top + 11;
         int selfRowH = 15;
         int listBot = bot - selfRowH - 3;
         int viewH = Math.max(0, listBot - rTop);
-        listRect = new int[]{rightX, rTop, rightW, viewH};
+        listRect[0] = rightX; listRect[1] = rTop; listRect[2] = rightW; listRect[3] = viewH;
 
         List<CoinzUiPayload.Entry> rows = data.top();
         int rowH = 15;
@@ -317,6 +422,9 @@ public class CoinzScreen extends Screen {
                 lblButton, sendHot, true, HarborLayout.GOLD);
         if (earnH >= 26) {
             ctx.drawTexture(TEX_SHADOW, cx, earnTop, leftW, earnH, 0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+            // pièce CoinZ du solde premium : c'est une TEXTURE, donc passe 1.
+            // Le texte du montant est décalé de CoinIcon.ADVANCE en passe 2.
+            CoinIcon.inline(ctx, cx + 6, earnTop + 11, 10);
         }
 
         // ligne « TOI », épinglée : visible même hors du top affiché
@@ -372,9 +480,9 @@ public class CoinzScreen extends Screen {
             HarborLayout.left(ctx, textRenderer, lblEarn, cx + 6, earnTop + 1, 10, PLATE_SOFT);
             if (premiumKey != data.coinz()) {
                 premiumKey = data.coinz();
-                premiumText = HarborUi.bold(t(CoinZ.SYMBOL + " " + CoinZ.format(data.coinz()) + " CoinZ"));
+                premiumText = HarborUi.bold(t(CoinZ.format(data.coinz()) + " CoinZ"));
             }
-            HarborLayout.left(ctx, textRenderer, premiumText, cx + 6, earnTop + 11, 10, LILAC);
+            HarborLayout.left(ctx, textRenderer, premiumText, cx + 6 + CoinIcon.ADVANCE, earnTop + 11, 10, LILAC);
             int ew = leftW - 12;
             if (earnFitW != ew) {
                 earnFitW = ew;
@@ -432,12 +540,120 @@ public class CoinzScreen extends Screen {
         drawWordmark(ctx, dx, dy, dw, s);
     }
 
-    /** re-blit de la bande haute du PNG (cadre + wordmark graffiti), dessinée
-     *  APRÈS tout le contenu : le logo ne peut plus jamais être recouvert. */
+    /** colonne d'affichage d'un pavillon : Founder (l'entrée de gamme) d'abord. */
+    private static int shopCol(String group) {
+        return "founder".equals(group) ? 0 : "vip".equals(group) ? 1 : 2;
+    }
+
+    /** rangée d'une offre dans sa colonne (OFFERS est trié par groupe). */
+    private static int shopRow(int offerIdx) {
+        int col = shopCol(PremiumShop.OFFERS.get(offerIdx).group());
+        int row = 0;
+        for (int j = offerIdx - 1; j >= 0 && shopCol(PremiumShop.OFFERS.get(j).group()) == col; j--) row++;
+        return row;
+    }
+
+    /** état serveur (0/1/2) du pavillon d'une offre. */
+    private byte shopState(String group) {
+        return "founder".equals(group) ? shop.founderState()
+                : "vip".equals(group) ? shop.vipState() : shop.vipPlusState();
+    }
+
+    /**
+     * Onglet BOUTIQUE : bandeau (solde ❖ + état des pavillons), grille 3
+     * colonnes (Founder / VIP / VIP+) — Founder n'a qu'une offre (30j, soutien
+     * mensuel), VIP et VIP+ en ont trois (7j, 30j, permanent). Retour d'achat
+     * en bas. Achat en DEUX clics (« ACHETER » → « SÛR ? ») ; toutes les
+     * décisions sont prises côté serveur ({@code PremiumShop.handle}), ici on
+     * ne fait qu'afficher.
+     * Passes : formes/boutons → {@code ctx.draw()} → textes (règle du mod).
+     */
+    private void renderShop(DrawContext ctx, int mouseX, int mouseY, int cx, int cw, int top, int bot) {
+        if (shop == null) {
+            HarborLayout.label(ctx, textRenderer, lblLoading, cx, top, cw, bot - top, INK_SOFT);
+            return;
+        }
+        long now = Util.getMeasuringTimeMs();
+        if (confirmId != null && now - confirmAt > CONFIRM_MS) confirmId = null;
+
+        List<PremiumShop.Offer> offers = PremiumShop.OFFERS;
+        int headH = 24, fbH = 11, gap = 5;
+        int gridTop = top + headH + gap;
+        int gridBot = bot - fbH - 2;
+        int colW = (cw - 2 * gap) / 3;
+        int rowH = Math.max(16, (gridBot - gridTop - 2 * gap) / 3);
+
+        // ── PASSE 1 : plaques + boutons ────────────────────────────────────
+        ctx.drawTexture(TEX_SHADOW, cx, top, cw, headH, 0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+        CoinIcon.inline(ctx, cx + 6, top + 11, 11);   // pièce du solde de l'onglet Boutique
+        for (int i = 0; i < offers.size(); i++) {
+            PremiumShop.Offer o = offers.get(i);
+            int col = shopCol(o.group());
+            int x = cx + col * (colW + gap);
+            int y = gridTop + shopRow(i) * (rowH + gap);
+            ctx.drawTexture(TEX_SHADOW, x, y, colW, rowH, 0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
+            // pièce du prix — mêmes coordonnées que le texte de la passe 2
+            if (rowH >= 24) CoinIcon.inline(ctx, x + 5, y + rowH - 12, 10);
+            else CoinIcon.inline(ctx, x + 5 + textRenderer.getWidth(offerName[i]) + 6, y, rowH);
+
+            byte st = shopState(o.group());
+            boolean buyable = st != 2;   // pavillon déjà permanent → plus rien à vendre
+            int btnH = Math.min(12, rowH - 4);
+            int btnW = Math.min(56, colW / 3);
+            int bx = x + colW - btnW - 3, by = y + (rowH - btnH) / 2;
+            boolean hot = buyable && HarborLayout.hit(mouseX, mouseY, bx, by, btnW, btnH);
+            boolean confirming = buyable && o.id().equals(confirmId);
+            HarborLayout.button(ctx, textRenderer, bx, by, btnW, btnH,
+                    confirming ? lblConfirm : buyable ? lblBuy : lblOwned, hot, buyable, LILAC);
+            buyZones[i][0] = bx; buyZones[i][1] = by; buyZones[i][2] = btnW; buyZones[i][3] = btnH;
+        }
+        ctx.draw();
+
+        // ── PASSE 2 : textes ───────────────────────────────────────────────
+        HarborLayout.left(ctx, textRenderer, lblShopTitle, cx + 6, top + 2, 9, PLATE_SOFT);
+        if (shopBalKey != shop.coinz()) {
+            shopBalKey = shop.coinz();
+            shopBalText = HarborUi.bold(t(CoinZ.format(shop.coinz()) + " CoinZ"));
+        }
+        HarborLayout.left(ctx, textRenderer, shopBalText, cx + 6 + CoinIcon.ADVANCE, top + 11, 11, LILAC);
+        // état des trois pavillons : Founder + VIP sur la ligne 1, VIP+ dessous
+        if (statusVip != null) HarborLayout.right(ctx, textRenderer, statusVip, cx + cw - 6, top + 2, 9, PLATE_CREAM);
+        if (statusFounder != null && statusVip != null)
+            HarborLayout.right(ctx, textRenderer, statusFounder,
+                    cx + cw - 6 - textRenderer.getWidth(statusVip) - 12, top + 2, 9, PLATE_CREAM);
+        if (statusVipPlus != null) HarborLayout.right(ctx, textRenderer, statusVipPlus, cx + cw - 6, top + 12, 9, PLATE_CREAM);
+
+        for (int i = 0; i < offers.size(); i++) {
+            int x = cx + shopCol(offers.get(i).group()) * (colW + gap);
+            int y = gridTop + shopRow(i) * (rowH + gap);
+            if (rowH >= 24) {
+                HarborLayout.left(ctx, textRenderer, offerName[i], x + 5, y + 3, 10, PLATE_CREAM);
+                HarborLayout.left(ctx, textRenderer, offerPrice[i], x + 5 + CoinIcon.ADVANCE, y + rowH - 12, 10, LILAC);
+            } else {   // fenêtre basse : nom + prix sur la même ligne
+                HarborLayout.left(ctx, textRenderer, offerName[i], x + 5, y, rowH, PLATE_CREAM);
+                HarborLayout.left(ctx, textRenderer, offerPrice[i],
+                        x + 5 + textRenderer.getWidth(offerName[i]) + 6 + CoinIcon.ADVANCE, y, rowH, LILAC);
+            }
+        }
+
+        if (shopFeedback != null) {
+            if (shopFeedbackFitW != cw) { shopFeedbackFitW = cw; shopFeedbackFit = clipText(shopFeedback, cw); }
+            HarborLayout.left(ctx, textRenderer, shopFeedbackFit, cx + 2, gridBot + 2, fbH,
+                    shopFeedbackOk ? OK : BAD);
+        }
+    }
+
+    /** wordmark « COINZ » métal, dessiné APRÈS tout le contenu : le logo ne
+     *  peut jamais être recouvert. On ne blitte QUE la boîte opaque mesurée
+     *  ({@link #WM_U}…), centrée dans la bande haute (0..CONTENT_T) — jamais
+     *  le PNG 1024² plein cadre et ses marges transparentes. */
     private void drawWordmark(DrawContext ctx, int dx, int dy, int dw, float s) {
         int stripH = (int) (CONTENT_T * s);
-        ctx.drawTexture(TEX_PANEL, dx, dy, dw, stripH,
-                0, 0, IMG_W, (int) CONTENT_T, IMG_W, IMG_H);
+        int th = (int) (stripH * 0.94f);
+        int tw = th * WM_UW / WM_VH;             // ratio opaque ≈ 1,764
+        int x = dx + (dw - tw) / 2;
+        int y = dy + (stripH - th) / 2;
+        ctx.drawTexture(TEX_WORDMARK, x, y, tw, th, WM_U, WM_V, WM_UW, WM_VH, WM_TEX, WM_TEX);
     }
 
     /** une ligne de classement : rang · pseudo (déjà tronqué) · montant à droite. */
@@ -477,6 +693,50 @@ public class CoinzScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        // ── onglets PORTEFEUILLE / BOUTIQUE ──
+        if (tabWalletZone != null && HarborLayout.hit(mx, my,
+                tabWalletZone[0], tabWalletZone[1], tabWalletZone[2], tabWalletZone[3])) {
+            if (shopTab) { shopTab = false; sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 1.0f); }
+            return true;
+        }
+        if (tabShopZone != null && HarborLayout.hit(mx, my,
+                tabShopZone[0], tabShopZone[1], tabShopZone[2], tabShopZone[3])) {
+            if (!shopTab) {
+                shopTab = true;
+                hideFields();
+                sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 1.0f);
+                // (re)demande l'état au serveur — solde et grades toujours frais
+                ClientPlayNetworking.send(new PremiumShopBuyPayload(""));
+            }
+            return true;
+        }
+
+        // ── onglet BOUTIQUE : achats en deux clics ──
+        if (shopTab) {
+            if (buyZones != null && shop != null) {
+                for (int i = 0; i < buyZones.length; i++) {
+                    int[] z = buyZones[i];
+                    if (z == null || !HarborLayout.hit(mx, my, z[0], z[1], z[2], z[3])) continue;
+                    PremiumShop.Offer o = PremiumShop.OFFERS.get(i);
+                    byte st = shopState(o.group());
+                    if (st == 2) { sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 0.7f); return true; }
+                    long now = Util.getMeasuringTimeMs();
+                    if (o.id().equals(confirmId) && now - confirmAt <= CONFIRM_MS) {
+                        // 2e clic : on envoie — le serveur re-vérifie TOUT (prix, solde, état)
+                        confirmId = null;
+                        sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 1.2f);
+                        ClientPlayNetworking.send(new PremiumShopBuyPayload(o.id()));
+                    } else {
+                        confirmId = o.id();   // 1er clic : demande de confirmation
+                        confirmAt = now;
+                        sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 0.9f);
+                    }
+                    return true;
+                }
+            }
+            return super.mouseClicked(mx, my, button);
+        }
+
         if (sendZone != null && mx >= sendZone[0] && mx <= sendZone[2]
                 && my >= sendZone[1] && my <= sendZone[3]) {
             submit();
@@ -487,6 +747,7 @@ public class CoinzScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (shopTab) return super.keyPressed(keyCode, scanCode, modifiers);   // pas d'envoi d'Or depuis la boutique
         if ((keyCode == 257 || keyCode == 335)      // Entrée / Entrée du pavé
                 && (nameField != null && nameField.isFocused()
                 || amountField != null && amountField.isFocused())) {

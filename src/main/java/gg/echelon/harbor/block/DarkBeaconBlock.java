@@ -112,15 +112,10 @@ public class DarkBeaconBlock extends BlockWithEntity {
             return ActionResult.CONSUME;
         }
 
-        // main vide (ou autre item) : état courant, jamais silencieux
-        String status = be.fuel() <= 0
-                ? "§8veilleuse §7(charbon / os des abysses / larme de ghast)"
-                : be.hasTarget()
-                    ? "§5rayon verrouillé §7— cible §fmarquée"
-                    : "§fen veille, aucune cible à portée";
-        player.sendMessage(Text.literal("§5🕳 Phare d'ombre §7— réserve : §f" + be.fuel()
-                + "§7/" + DarkBeaconBlockEntity.FUEL_CAP + " · portée §f"
-                + DarkBeaconBlockEntity.RANGE + " §7· " + status), true);
+        // écran Harbor (DA métal) : réserve, portée, halo, cible
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
+        }
         return ActionResult.SUCCESS;
     }
 }

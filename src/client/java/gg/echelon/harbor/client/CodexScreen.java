@@ -32,11 +32,14 @@ import java.util.Locale;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * CODEX DU MARIN — dossier bleu royal à onglets (DA DungeonsScreen) posé sur
- * le monde flouté. Onglets = catégories, recherche en pilule, grille à scroll
- * fluide. Clic gauche = recette (établi 3×3 + four/fumage avec temps & xp),
- * clic droit = usages ; chaque ingrédient est cliquable, bouton ‹ + pile
- * d'historique pour revenir. R / U depuis n'importe quel inventaire.
+ * CODEX DU MARIN — DA MÉTAL commune aux écrans de bloc ({@link MachineSkin}),
+ * cadre générique posé sur le monde flouté ({@code wiki.png} de la direction
+ * est déjà pris par {@link WikiScreen} — un autre écran, un autre sujet ; le
+ * dupliquer ici créerait deux écrans à l'identité visuelle indiscernable).
+ * Onglets = catégories, recherche en pilule, grille à scroll fluide. Clic
+ * gauche = recette (établi 3×3 + four/fumage avec temps & xp), clic droit =
+ * usages ; chaque ingrédient est cliquable, bouton ‹ + pile d'historique pour
+ * revenir. R / U depuis n'importe quel inventaire.
  */
 public class CodexScreen extends Screen {
 
@@ -94,7 +97,11 @@ public class CodexScreen extends Screen {
     }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -242,7 +249,7 @@ public class CodexScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        _hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab, mouseX, mouseY, CYAN, CYAN_DARK);
+        _hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         if (mode == Mode.BROWSE) {
@@ -255,6 +262,8 @@ public class CodexScreen extends Screen {
 
         Hot h = hoveredHot(mouseX, mouseY);
         if (h != null && !h.stack.isEmpty()) HarborTooltip.render(ctx, mouseX, mouseY, h.stack);
+
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     private void renderBrowse(DrawContext ctx, int x, int y, int bodyY, int mouseX, int mouseY) {
@@ -273,13 +282,10 @@ public class CodexScreen extends Screen {
         search.setX(sx + 24);
         search.setY(sy + 6);
 
-        // grille scrollable
+        // grille scrollable — logement creusé dans le métal
         int gx = x + HarborLayout.PAD, gy = HarborLayout.contentY(bodyY);
         int cols = (W - HarborLayout.PAD * 2) / CELL, viewH = H - 110;
-        HarborShaders.rrect(ctx, gx - 6, gy - 6, cols * CELL + 12, viewH + 12,
-                HarborLayout.RADIUS, HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, gx - 6, gy - 6, cols * CELL + 12, viewH + 12,
-                HarborLayout.RADIUS); // grille creusée
+        MachineSkin.well(ctx, gx - 6, gy - 6, cols * CELL + 12, viewH + 12, HarborLayout.RADIUS);
         int totalRows = (filtered.size() + cols - 1) / cols;
         int maxScroll = Math.max(0, totalRows * CELL - viewH);
         scrollTarget = MathHelper.clamp(scrollTarget, 0, maxScroll);
@@ -308,7 +314,7 @@ public class CodexScreen extends Screen {
                 totalRows * CELL, viewH, (int) scrollF);
 
         ctx.drawText(textRenderer, t(tr("harbor.ui.codex.hint_click")),
-                x + HarborLayout.PAD, y + H - 20, HarborLayout.PALE, false);
+                x + HarborLayout.PAD, y + H - 20, MachineSkin.CREAM_DIM, false);
         String n = tr("harbor.ui.codex.item_count", filtered.size());
         HarborLayout.right(ctx, textRenderer, n, x + W - HarborLayout.PAD, y + H - 20,
                 HarborLayout.TEXT_H, HarborLayout.GOLD);
@@ -327,17 +333,15 @@ public class CodexScreen extends Screen {
         HarborLayout.title(ctx, textRenderer, bx + 56, by, target.getName().getString(),
                 W - HarborLayout.PAD * 2 - 56, CREAM);
         ctx.drawText(textRenderer, t(mode == Mode.RECIPES ? tr("harbor.ui.codex.how_to_get") : tr("harbor.ui.codex.what_for")),
-                bx + 56, descY, HarborLayout.PALE, false);
+                bx + 56, descY, MachineSkin.CREAM_DIM, false);
 
         int lx = x + HarborLayout.PAD, ly = descY + HarborLayout.TEXT_H + HarborLayout.GAP;
         int lw = W - HarborLayout.PAD * 2, lh = H - 116;
-        HarborShaders.rrect(ctx, lx - 6, ly - 6, lw + 12, lh + 12, HarborLayout.RADIUS,
-                HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, lx - 6, ly - 6, lw + 12, lh + 12, HarborLayout.RADIUS);
+        MachineSkin.well(ctx, lx - 6, ly - 6, lw + 12, lh + 12, HarborLayout.RADIUS);
         if (shown.isEmpty()) {
             ctx.drawText(textRenderer, t(mode == Mode.RECIPES
                     ? tr("harbor.ui.codex.no_recipe")
-                    : tr("harbor.ui.codex.no_uses")), lx + 8, ly + 14, HarborLayout.PALE, false);
+                    : tr("harbor.ui.codex.no_uses")), lx + 8, ly + 14, MachineSkin.CREAM_DIM, false);
         }
 
         int total = 0;
@@ -357,7 +361,7 @@ public class CodexScreen extends Screen {
         // barre de défilement : celle DU KIT
         HarborLayout.scrollbar(ctx, lx + lw + 8, ly, lh, total, lh, (int) rScrollF);
         ctx.drawText(textRenderer, t(tr("harbor.ui.codex.hint_back")),
-                x + HarborLayout.PAD, py() + H - 20, HarborLayout.PALE, false);
+                x + HarborLayout.PAD, py() + H - 20, MachineSkin.CREAM_DIM, false);
     }
 
     private int cardHeight(Recipe<?> r) {
@@ -426,7 +430,7 @@ public class CodexScreen extends Screen {
             slot(ctx, gx + 56, gy);
             put(ctx, result, gx + 56, gy);
             String info = (cook.getCookingTime() / 20f) + " s   ✦ " + cook.getExperience() + " xp";
-            ctx.drawText(textRenderer, t(info), gx + 86, gy + 5, HarborLayout.PALE, false);
+            ctx.drawText(textRenderer, t(info), gx + 86, gy + 5, MachineSkin.CREAM_DIM, false);
         } else {
             ctx.drawText(textRenderer, t(tr("harbor.ui.codex.station.stonecutter")), lx + 10, cy + 5, SKY, false);
             int gx = lx + 10, gy = cy + 18;

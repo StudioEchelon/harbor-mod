@@ -1,6 +1,9 @@
 package gg.echelon.harbor.block;
 
 import gg.echelon.harbor.HarborAutomation;
+import gg.echelon.harbor.screen.HarborMachineScreenHandler;
+import gg.echelon.harbor.screen.MachineKind;
+import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
@@ -30,7 +33,8 @@ import net.minecraft.util.math.Direction;
  * travail, appelé à l'échéance) et {@link #idleTick(ServerWorld)} (effets
  * ambiants, appelé 1×/s).</p>
  */
-public abstract class AutoMachineBlockEntity extends BlockEntity implements SidedInventory {
+public abstract class AutoMachineBlockEntity extends BlockEntity
+        implements SidedInventory, ExtendedScreenHandlerFactory<MachineKind> {
 
     /**
      * VEILLEUSE — doctrine du phare et de la grue. Sans carburant, la machine ne
@@ -46,6 +50,9 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
     protected final DefaultedList<ItemStack> items;
     protected int fuel;
     protected int timer;
+    /** durée du cycle EN COURS (les foreuses tirent chaque cycle au hasard) —
+     *  sert de borne pleine à la flèche de progression de l'écran. */
+    private int cycleLen;
     /** cycles déjà sautés en veilleuse (persisté : sinon un rechargement de chunk le remet à 0 et la veilleuse n'aboutit JAMAIS). */
     private int idleCycles;
     /** vrai quand la machine a de quoi travailler : lu par le BER. */
@@ -54,10 +61,32 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
     protected AutoMachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int slots) {
         super(type, pos, state);
         this.items = DefaultedList.ofSize(slots, ItemStack.EMPTY);
-        this.timer = cycleTicks();
+        this.timer = this.cycleLen = cycleTicks();
     }
 
+    /**
+     * ÉCRAN — {progress, max, fuel, FUEL_CAP}, poussé au client par le
+     * ScreenHandler pendant que l'écran est ouvert (même contrat que
+     * {@code MachineBlockEntity.props}, taille 4 = {@code MachineKind.propCount()}).
+     */
+    protected final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> Math.max(0, cycleLen - Math.max(0, timer));
+                case 1 -> Math.max(1, cycleLen);
+                case 2 -> fuel;
+                default -> HarborAutomation.FUEL_CAP;
+            };
+        }
+        @Override public void set(int index, int value) { }
+        @Override public int size() { return 4; }
+    };
+
     // ── à implémenter ─────────────────────────────────────────────────────
+    /** identité écran de la machine (slots, filtres, textes). */
+    public abstract MachineKind kind();
+
     /** durée nominale d'un cycle en ticks (peut être randomisée par la sous-classe). */
     protected abstract int cycleTicks();
 
@@ -105,7 +134,7 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
 
         timer -= 20;
         if (timer > 0) return;
-        timer = cycleTicks();
+        timer = cycleLen = cycleTicks();
         markDirty();
 
         if (fuel <= 0) {
@@ -233,6 +262,7 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
         Inventories.readNbt(nbt, items, registries);
         fuel = Math.max(0, Math.min(HarborAutomation.FUEL_CAP, nbt.getInt("Fuel")));
         if (nbt.contains("Timer")) timer = Math.max(20, nbt.getInt("Timer"));
+        cycleLen = Math.max(cycleLen, timer);   // jamais une barre > 100 %
         idleCycles = Math.max(0, Math.min(IDLE_SLOWDOWN, nbt.getInt("IdleCycles")));
         working = nbt.getBoolean("Working");
     }
@@ -245,5 +275,22 @@ public abstract class AutoMachineBlockEntity extends BlockEntity implements Side
     @Override
     public NbtCompound toInitialChunkDataNbt(RegistryWrapper.WrapperLookup registries) {
         return createNbt(registries);
+    }
+
+    // ── ouverture de l'écran (DA métal commune des machines) ──────────────
+    @Override
+    public net.minecraft.text.Text getDisplayName() {
+        return net.minecraft.text.Text.translatable(kind().titleKey());
+    }
+
+    @Override
+    public MachineKind getScreenOpeningData(net.minecraft.server.network.ServerPlayerEntity player) {
+        return kind();
+    }
+
+    @Override
+    public net.minecraft.screen.ScreenHandler createMenu(
+            int syncId, net.minecraft.entity.player.PlayerInventory inv, PlayerEntity player) {
+        return new HarborMachineScreenHandler(syncId, inv, this, kind(), props);
     }
 }

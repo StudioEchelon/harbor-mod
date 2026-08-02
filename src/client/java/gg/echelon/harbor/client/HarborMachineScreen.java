@@ -72,27 +72,28 @@ import java.util.List;
  */
 public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandler> {
 
-    // ══ ASSETS (mesures au pixel, cf. javadoc de classe) ══════════════════
-    private static final Identifier TEX_BACK =
+    // ══ ASSETS (mesures au pixel, cf. javadoc de classe) — package : réutilisés
+    // par HarborUtilityScreen (mêmes PNG de la direction, même 9-tranches). ═══
+    static final Identifier TEX_BACK =
             Identifier.of("harbor", "textures/gui/machine/machine_back.png");
-    private static final Identifier TEX_SHADOW =
+    static final Identifier TEX_SHADOW =
             Identifier.of("harbor", "textures/gui/machine/machine_shadow.png");
-    private static final Identifier TEX_WORD =
+    static final Identifier TEX_WORD =
             Identifier.of("harbor", "textures/gui/machine/machine_word.png");
 
-    private static final int TEX_W = 2950, TEX_H = 1960;
+    static final int TEX_W = 2950, TEX_H = 1960;
     /** encre utile du cadre. */
-    private static final int BACK_U = 244, BACK_V = 235, BACK_RW = 2463, BACK_RH = 1490;
+    static final int BACK_U = 244, BACK_V = 235, BACK_RW = 2463, BACK_RH = 1490;
     /** encre utile de la plaque d'ombre. */
-    private static final int SHAD_U = 349, SHAD_V = 409, SHAD_RW = 2251, SHAD_RH = 1142;
+    static final int SHAD_U = 349, SHAD_V = 409, SHAD_RW = 2251, SHAD_RH = 1142;
     /** encre utile du mot-symbole. */
-    private static final int WORD_U = 549, WORD_V = 429, WORD_RW = 1877, WORD_RH = 717;
+    static final int WORD_U = 549, WORD_V = 429, WORD_RW = 1877, WORD_RH = 717;
 
     /** 9-tranches du cadre : 120 px source → 12 unités GUI (échelle 0,10, donc
      *  bordure 2 u, biseau 3,5 u, rayon de coin 7,4 u). */
-    private static final int BACK_SLICE = 120, BACK_CORNER = 12;
+    static final int BACK_SLICE = 120, BACK_CORNER = 12;
     /** 9-tranches de la plaque d'ombre (bord doux ≈ 25 px). */
-    private static final int SHAD_SLICE = 90, SHAD_CORNER = 9;
+    static final int SHAD_SLICE = 90, SHAD_CORNER = 9;
 
     // ══ PALETTE DU PATRON — relevée sur machine_back.png ══════════════════
     /** bordure brun foncé du cadre (20 px dans le PNG). */
@@ -111,11 +112,11 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     // Déclinaisons OBTENUES PAR MÉLANGE de la face vers la bordure : elles
     // restent donc strictement dans la palette fournie (aucune teinte inventée).
     /** plaque de sous-panneau : mix(FACE, BORDER, 0.30). */
-    private static final int PLATE = 0xFF877E79;
+    static final int PLATE = 0xFF877E79;
     /** logement creusé (case de slot) : mix(FACE, BORDER, 0.55). */
-    private static final int WELL = 0xFF716257;
+    static final int WELL = 0xFF716257;
     /** fond de piste (flèche, jauge) : mix(FACE, BORDER, 0.75). */
-    private static final int DEEP = 0xFF604B3C;
+    static final int DEEP = 0xFF604B3C;
 
     // Accents : tokens du kit (jamais d'hex libre) — le structurel vient du
     // patron, l'information vient de la charte.
@@ -293,11 +294,16 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     private void paintFuel(DrawContext ctx) {
         if (!handler.hasFuelGauge()) return;
         float gx = x + handler.gaugeX(), gy = y + handler.gaugeY();
-        float gw = HarborMachineScreenHandler.GAUGE_W, gh = handler.gaugeH();
+        float gw = handler.gaugeW(), gh = handler.gaugeH();
         HarborShaders.rrect(ctx, gx - 1, gy - 1, gw + 2, gh + 2, 3f, BORDER);
         HarborShaders.rrect(ctx, gx, gy, gw, gh, 2f, DEEP);
         float f = handler.fuelRatio();
-        if (f > 0f) {
+        if (f > 0f && gw > gh) {
+            // jauge HORIZONTALE (machines à charges) : remplissage gauche → droite
+            float fw = Math.max(2f, gw * f);
+            HarborShaders.rrect(ctx, gx, gy, fw, gh, 2f, AMBER, 0, 0, 0.06f);
+            HarborShaders.rrect(ctx, gx + 1, gy + 1, fw - 2, 1.5f, 0.75f, 0x55FFFFFF);
+        } else if (f > 0f) {
             float fh = Math.max(2f, gh * f);
             HarborShaders.rrect(ctx, gx, gy + gh - fh, gw, fh, 2f, AMBER, 0, 0, 0.06f);
             // reflet chaud sur le bord gauche de la colonne
@@ -555,11 +561,19 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     private ItemStack computeGhost(ItemStack in) {
         return switch (handler.kind) {
             case GRILL -> smelted(in);
+            case CRUSHER -> crushed(in);
             case CRUCIBLE_STONE -> new ItemStack(Items.LAVA_BUCKET);
             case CRUCIBLE_WOOD -> new ItemStack(Items.WATER_BUCKET);
             case COMPOST -> new ItemStack(Items.DIRT);
             default -> ItemStack.EMPTY;
         };
+    }
+
+    /** poudre produite par le concasseur (table statique, accessible client). */
+    private static ItemStack crushed(ItemStack in) {
+        var dust = gg.echelon.harbor.block.CrusherBlockEntity.dustFor(in);
+        return dust == null ? ItemStack.EMPTY
+                : new ItemStack(dust, gg.echelon.harbor.block.CrusherBlockEntity.YIELD);
     }
 
     /** résultat de cuisson COMESTIBLE, comme le fait GrillBlockEntity côté serveur. */
@@ -625,7 +639,7 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
      * de servir 13 machines de tailles différentes avec un seul cadre sans
      * jamais écraser un coin (« échelle proportionnelle, jamais d'étirement »).
      */
-    private static void nineSlice(DrawContext ctx, Identifier tex, int dx, int dy, int dw, int dh,
+    static void nineSlice(DrawContext ctx, Identifier tex, int dx, int dy, int dw, int dh,
                                   int u, int v, int rw, int rh, int s, int c) {
         int mw = Math.max(1, dw - c * 2), mh = Math.max(1, dh - c * 2);
         int sw = Math.max(1, rw - s * 2), sh = Math.max(1, rh - s * 2);
@@ -644,13 +658,13 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     }
 
     /** socle d'ombre du patron sous un sous-panneau. */
-    private static void shadowPlate(DrawContext ctx, int px, int py, int pw, int ph) {
+    static void shadowPlate(DrawContext ctx, int px, int py, int pw, int ph) {
         nineSlice(ctx, TEX_SHADOW, px, py, pw, ph, SHAD_U, SHAD_V, SHAD_RW, SHAD_RH,
                 SHAD_SLICE, SHAD_CORNER);
     }
 
     /** sous-panneau CREUSÉ dans la palette du cadre : liseré brun + aplat. */
-    private static void plate(DrawContext ctx, float px, float py, float pw, float ph,
+    static void plate(DrawContext ctx, float px, float py, float pw, float ph,
                               float r, int fill) {
         HarborShaders.rrect(ctx, px, py, pw, ph, r, BORDER);
         HarborShaders.rrect(ctx, px + 1, py + 1, pw - 2, ph - 2, Math.max(0f, r - 1f), fill);
@@ -663,7 +677,7 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
      * {@link #FACE}, ombre {@link #BEVEL_LO} en bas. C'est la demande du patron
      * (« un bouton exactement de la même couleur »).
      */
-    private static void metalKey(DrawContext ctx, float px, float py, float pw, float ph,
+    static void metalKey(DrawContext ctx, float px, float py, float pw, float ph,
                                  boolean hover) {
         HarborShaders.rrect(ctx, px, py, pw, ph, 4f, BORDER);
         HarborShaders.rrect(ctx, px + 1, py + 1, pw - 2, ph - 2, 3f, BEVEL_HI);
@@ -677,7 +691,7 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
      * des rectangles arrondis). La barre EST la flèche : c'est la grammaire que
      * tout joueur lit d'instinct depuis le four.
      */
-    private void arrow(DrawContext ctx, float ax, float ay, float aw, float ah, float ratio) {
+    static void arrow(DrawContext ctx, float ax, float ay, float aw, float ah, float ratio) {
         float headW = Math.min(11f, aw * 0.38f);
         float shaftLen = Math.max(1f, aw - headW);
         float shaftH = Math.max(3f, ah * 0.42f);

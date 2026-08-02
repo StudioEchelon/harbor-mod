@@ -75,61 +75,101 @@ public final class RaftIslands {
     /**
      * Chaque type porte sa propre configuration de grille : {@code cell}
      * (taille en chunks), {@code chance} (probabilité qu'une cellule soit
-     * élue), {@code minDist} (distance minimale au centre du monde) et
-     * {@code salt}/{@code margin} (hachage + marge intérieure de la cellule).
+     * élue), {@code minDist} (distance minimale au centre du monde),
+     * {@code salt}/{@code margin} (hachage + marge intérieure de la cellule)
+     * et {@code radius} (rayon MAXIMAL réellement posé par le plan, utilisé
+     * par la règle de séparation — voir {@link #overlapsRarer}).
      * Un seul endroit à toucher pour ajouter un type — plus besoin de mettre
      * à jour N {@code switch} dispersés dans le fichier.
+     *
+     * <h2>DENSITÉ (rééquilibrage)</h2>
+     * Comptage analytique dans un disque de rayon 500 blocs autour du raft
+     * ({@code chance × π(500² − minDist²) / (cell×16)²}) :
+     * <ul>
+     *   <li><b>avant</b> : ~477 sites, dont 153 SANDBAR (32 % du total !) et
+     *       114 SMALL — la cellule minuscule de SANDBAR (3 chunks) en faisait
+     *       le type dominant alors que c'est le moins intéressant ;</li>
+     *   <li><b>après</b> : ~289 sites (−39 %), et le plafond réel est plus bas
+     *       encore car la nouvelle séparation inter-sites élimine une partie
+     *       des candidats. SANDBAR retombe à ~55 et SMALL à ~67.</li>
+     * </ul>
+     * AUCUN type n'est supprimé (la variété reste entière) et les types rares
+     * et intéressants (LIGHTHOUSE, MERCHANT, VOLCANIC, TAVERN, PONTOON, ATOLL,
+     * RUINS) sont laissés strictement intacts.
      */
     private enum Kind {
-        SMALL(4, 0.60f, SMALL_MIN_DIST, 0x51AA11L, 1),
-        LARGE(12, 0.75f, LARGE_MIN_DIST, 0xB16B00L, 4),
-        VILLAGE(32, 0.60f, VILLAGE_MIN_DIST, 0xF15CE2L, 13),
-        PASTURE(7, 0.30f, PASTURE_MIN_DIST, 0x9A57F0L, 1),
+        //     cell chance  minDist            salt      margin radius
+        SMALL(5, 0.55f, SMALL_MIN_DIST, 0x51AA11L, 1, 8),         // ~67 (était 114)
+        LARGE(12, 0.75f, LARGE_MIN_DIST, 0xB16B00L, 4, 20),
+        VILLAGE(32, 0.60f, VILLAGE_MIN_DIST, 0xF15CE2L, 13, 20),
+        PASTURE(8, 0.28f, PASTURE_MIN_DIST, 0x9A57F0L, 1, 5),     // ~13 (était 18)
         // ── 16 types additionnels (fréquences variées, du courant au très rare) ──
-        SANDBAR(3, 0.45f, 30, 0x5A4D11L, 1),
-        CORAL(5, 0.35f, 48, 0xC0A1EEL, 1),
-        DESERT(8, 0.22f, 90, 0xDE5E44L, 2),
-        BAMBOO(6, 0.25f, 65, 0xBA6B77L, 1),
-        GARDEN(6, 0.22f, 60, 0x9A4E22L, 1),
-        GRAVEYARD(9, 0.18f, 100, 0x9EA155L, 2),
-        ICE(9, 0.20f, 140, 0x1CE00BL, 2),
-        MUSHROOM(6, 0.20f, 70, 0x53017FL, 1),
-        WRECK(6, 0.22f, 60, 0xBEEF01L, 1),
-        RUINS(10, 0.16f, 120, 0x50A199L, 3),
-        ATOLL(11, 0.16f, 110, 0xA70143L, 3),
-        TOTEM(8, 0.15f, 100, 0x707E88L, 2),
-        CAVE(9, 0.16f, 110, 0xCA4E33L, 2),
-        LIGHTHOUSE(14, 0.10f, 130, 0x11FE55L, 4),
-        MERCHANT(16, 0.08f, 160, 0xACE199L, 5),
-        VOLCANIC(20, 0.06f, 250, 0xF01CA1L, 6),
+        SANDBAR(5, 0.45f, 30, 0x5A4D11L, 1, 4),                   // ~55 (était 153)
+        CORAL(6, 0.32f, 48, 0xC0A1EEL, 1, 7),                     // ~27 (était 43)
+        DESERT(8, 0.22f, 90, 0xDE5E44L, 2, 9),
+        BAMBOO(7, 0.24f, 65, 0xBA6B77L, 1, 7),                    // ~15 (était 21)
+        GARDEN(7, 0.21f, 60, 0x9A4E22L, 1, 7),                    // ~13 (était 18)
+        GRAVEYARD(9, 0.18f, 100, 0x9EA155L, 2, 9),
+        ICE(9, 0.20f, 140, 0x1CE00BL, 2, 9),
+        MUSHROOM(7, 0.19f, 70, 0x53017FL, 1, 7),                  // ~12 (était 17)
+        WRECK(7, 0.21f, 60, 0xBEEF01L, 1, 7),                     // ~13 (était 18)
+        RUINS(10, 0.16f, 120, 0x50A199L, 3, 11),
+        ATOLL(11, 0.16f, 110, 0xA70143L, 3, 14),
+        TOTEM(8, 0.15f, 100, 0x707E88L, 2, 8),
+        CAVE(9, 0.16f, 110, 0xCA4E33L, 2, 9),
+        LIGHTHOUSE(14, 0.10f, 130, 0x11FE55L, 4, 7),
+        MERCHANT(16, 0.08f, 160, 0xACE199L, 5, 9),
+        VOLCANIC(20, 0.06f, 250, 0xF01CA1L, 6, 10),
         // ── structures flottantes HABITÉES (bois, pilotis, mobilier) ───
         /** cabane de pêcheur abandonnée : occasionnelle, délabrée, petit loot. */
-        FISHER_SHACK(8, 0.20f, 70, 0x5CA8B1L, 2),
+        FISHER_SHACK(8, 0.20f, 70, 0x5CA8B1L, 2, 6),
         /** taverne aquatique : rare, chaleureuse, loot de nourriture/boisson. */
-        TAVERN(18, 0.07f, 150, 0x7A0E12L, 5),
+        TAVERN(18, 0.07f, 150, 0x7A0E12L, 5, 14),
         /** ponton-maison : LA PLUS RARE du fichier (densité ≈ 4× sous VOLCANIC). */
-        PONTOON(28, 0.03f, 180, 0x90D70CL, 8);
+        PONTOON(28, 0.03f, 180, 0x90D70CL, 8, 13);
 
         final int cell;
         final float chance;
         final int minDist;
         final long salt;
         final int margin;
+        /** rayon max posé au sol (bord de l'île / de la plateforme + ponton). */
+        final int radius;
 
-        Kind(int cell, float chance, int minDist, long salt, int margin) {
+        Kind(int cell, float chance, int minDist, long salt, int margin, int radius) {
             this.cell = cell;
             this.chance = chance;
             this.minDist = minDist;
             this.salt = salt;
             this.margin = margin;
+            this.radius = radius;
         }
     }
 
     /** ordre de priorité au chargement de chunk : du plus rare au plus commun
      *  (un chunk élu pour plusieurs grilles à la fois privilégie le rare). */
     private static final Kind[] PRIORITY = java.util.Arrays.stream(Kind.values())
-            .sorted(java.util.Comparator.comparingDouble(k -> k.chance))
+            .sorted(java.util.Comparator.comparingDouble(k -> k.chance / (double) (k.cell * k.cell)))
             .toArray(Kind[]::new);
+
+    /** ordre de SÉPARATION : par densité absolue croissante ({@code chance /
+     *  cell²}), et non par {@code chance} seule — LARGE (0,75 mais cellule 12)
+     *  est bien plus rare au sol qu'un SANDBAR (0,45, cellule 5) et doit donc
+     *  garder sa place face à lui. */
+    private static final Kind[] BY_DENSITY = java.util.Arrays.stream(Kind.values())
+            .sorted(java.util.Comparator.comparingDouble(k -> k.chance / (double) (k.cell * k.cell)))
+            .toArray(Kind[]::new);
+
+    /** rang de rareté au sol indexé par {@code ordinal()} (0 = le plus rare).
+     *  ARBITRE déterministe de la règle de séparation : en cas de conflit,
+     *  c'est le type le plus rare qui garde sa place. */
+    private static final int[] RANK = new int[Kind.values().length];
+    static {
+        for (int i = 0; i < BY_DENSITY.length; i++) RANK[BY_DENSITY[i].ordinal()] = i;
+    }
+
+    /** marge d'air laissée entre les bords de deux sites voisins. */
+    private static final int SITE_GAP = 4;
 
     private record Pending(ServerWorld world, BlockPos center, Kind kind) {}
 
@@ -161,12 +201,7 @@ public final class RaftIslands {
     public static void init() {
         ServerChunkEvents.CHUNK_LOAD.register((world, chunk) -> {
             if (!isRaftWorld(world)) return;
-            ChunkPos cp = chunk.getPos();
-            long seed = world.getSeed();
-            // priorité au plus rare (PRIORITY est trié par chance croissante)
-            for (Kind k : PRIORITY) {
-                if (tryClaim(world, cp, seed, k)) return;
-            }
+            claimChunk(world, chunk.getPos(), world.getSeed());
         });
         Perf.tick("iles-raft", srv -> {
             if (!QUEUE.isEmpty() && BUILDING.size() < MAX_BUILDING) {
@@ -201,6 +236,20 @@ public final class RaftIslands {
         });
     }
 
+    /**
+     * RÈGLE UNIQUE de revendication d'un chunk : <b>un seul site par chunk</b>,
+     * et c'est le type le plus RARE qui l'emporte ({@link #PRIORITY} est trié
+     * par {@code chance} croissante). Partagée par {@code CHUNK_LOAD} et par le
+     * filet de sécurité {@link #scanNearPlayers} — sinon le second annulait le
+     * premier en régime permanent (il mettait en file TOUS les types élus sur
+     * un même chunk, pas seulement le plus rare).
+     */
+    private static void claimChunk(ServerWorld world, ChunkPos cp, long seed) {
+        for (Kind k : PRIORITY) {
+            if (tryClaim(world, cp, seed, k)) return;
+        }
+    }
+
     /** rebalaye les cellules à portée (224 b) de chaque joueur des mondes radeau
      *  et met en file tout site élu dont le chunk est déjà chargé. */
     private static void scanNearPlayers(net.minecraft.server.MinecraftServer srv) {
@@ -208,6 +257,9 @@ public final class RaftIslands {
             if (!isRaftWorld(w) || w.getPlayers().isEmpty()) continue;
             long seed = w.getSeed();
             maybeQueue(w, starterChunk(w), Kind.LARGE, true);   // île de départ garantie
+            // on collecte d'abord les chunks CANDIDATS (tous types confondus),
+            // puis on leur applique la MÊME règle de priorité que CHUNK_LOAD.
+            java.util.Set<Long> candidates = new java.util.HashSet<>();
             for (var pl : w.getPlayers()) {
                 int px = (int) pl.getX(), pz = (int) pl.getZ();
                 for (Kind kind : Kind.values()) {
@@ -217,11 +269,12 @@ public final class RaftIslands {
                     for (int cx = c0x; cx <= c1x; cx++) {
                         for (int cz = c0z; cz <= c1z; cz++) {
                             ChunkPos elect = chosen(seed, cx, cz, kind);
-                            if (elect != null) maybeQueue(w, elect, kind, false);
+                            if (elect != null) candidates.add(elect.toLong());
                         }
                     }
                 }
             }
+            for (long l : candidates) claimChunk(w, new ChunkPos(l), seed);
         }
     }
 
@@ -267,12 +320,13 @@ public final class RaftIslands {
             if (kind == Kind.PASTURE && (near(seed, center, Kind.SMALL, 24)
                     || near(seed, center, Kind.LARGE, 44)
                     || near(seed, center, Kind.VILLAGE, 44) || distStarter < 44)) return false;
-            // 16 nouveaux types : écart générique avec les grosses structures et
-            // l'île de départ (les grilles/minDist propres à chaque type limitent
-            // déjà le reste des collisions à une probabilité négligeable).
-            if (kind != Kind.SMALL && kind != Kind.LARGE && kind != Kind.VILLAGE && kind != Kind.PASTURE
-                    && (near(seed, center, Kind.LARGE, 40) || near(seed, center, Kind.VILLAGE, 40)
-                        || distStarter < 40)) return false;
+            // SÉPARATION UNIVERSELLE : l'ancien code ne testait, pour les 19
+            // autres types, que LARGE / VILLAGE / île de départ — leurs grilles
+            // étant indépendantes, ils pouvaient se SUPERPOSER entre eux.
+            // Désormais chaque site s'écarte de TOUS les autres, d'une distance
+            // proportionnée aux rayons réellement posés.
+            if (distStarter < Kind.LARGE.radius + kind.radius + SITE_GAP) return false;
+            if (overlapsRarer(seed, center, kind)) return false;
         }
         if (!world.isChunkLoaded(elect.x, elect.z)) return true;   // éligible, mais pas déclenchable encore
         String key = queueKey(world, kind, center);
@@ -323,6 +377,50 @@ public final class RaftIslands {
         int cx = Math.floorDiv(p.getX(), cell), cz = Math.floorDiv(p.getZ(), cell);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
+                ChunkPos c = chosen(seed, cx + dx, cz + dz, kind);
+                if (c == null) continue;
+                if (Math.hypot(c.getStartX() + 8 - p.getX(), c.getStartZ() + 8 - p.getZ()) < dist) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * SÉPARATION MINIMALE ENTRE TOUS LES SITES. Le site {@code kind} centré en
+     * {@code p} est refusé s'il empiète sur un site d'un type au moins aussi
+     * RARE que lui (le rare garde sa place — arbitrage déterministe, donc les
+     * deux sites d'un couple en conflit ne s'excluent jamais mutuellement).
+     * La distance requise vaut {@code radius(a) + radius(b) + SITE_GAP}.
+     *
+     * <p>COÛT : {@link #BY_DENSITY} étant trié du plus rare au plus commun, la
+     * boucle s'arrête dès qu'on atteint son propre rang — un type rare ne teste
+     * qu'une poignée de grilles, un type commun au plus 23 × 9 hachages. On
+     * n'arrive ici que sur un chunk ÉLU (pas à chaque chargement de chunk).
+     */
+    private static boolean overlapsRarer(long seed, BlockPos p, Kind kind) {
+        int myRank = RANK[kind.ordinal()];
+        for (Kind o : BY_DENSITY) {
+            int rank = RANK[o.ordinal()];
+            if (rank > myRank) break;                  // au-delà : plus commun que nous
+            int dist = kind.radius + o.radius + SITE_GAP;
+            if (o == kind ? nearSameKind(seed, p, kind, dist) : near(seed, p, o, dist)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Variante de {@link #near} pour le MÊME type : ignore la cellule de
+     * {@code p} (qui contient p lui-même) et n'arbitre qu'en faveur de la
+     * cellule « la plus petite » (z puis x), de sorte qu'un seul des deux
+     * voisins en conflit soit écarté.
+     */
+    private static boolean nearSameKind(long seed, BlockPos p, Kind kind, int dist) {
+        int cell = kind.cell * 16;
+        int cx = Math.floorDiv(p.getX(), cell), cz = Math.floorDiv(p.getZ(), cell);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;                  // sa propre cellule
+                if (dz > 0 || (dz == 0 && dx > 0)) continue;       // c'est à l'AUTRE de céder
                 ChunkPos c = chosen(seed, cx + dx, cz + dz, kind);
                 if (c == null) continue;
                 if (Math.hypot(c.getStartX() + 8 - p.getX(), c.getStartZ() + 8 - p.getZ()) < dist) return true;

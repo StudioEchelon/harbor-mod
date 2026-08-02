@@ -144,6 +144,7 @@ public final class CoinZCommands {
             case 1 -> CoinZ.add(id, -amount);
             default -> CoinZ.set(id, amount);
         };
+        CoinZ.flushNow();   // argent réel (admin) : durabilité immédiate
         String verb = mode == 0 ? "crédité de" : mode == 1 ? "débité de" : "fixé à";
         // DA premium : ❖ lilas (§d), pour ne jamais confondre avec l'Or ⛃ doré
         src.sendFeedback(() -> Text.literal("§d❖ " + CoinZ.nameOf(id) + " " + verb + " "

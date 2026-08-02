@@ -82,21 +82,17 @@ public final class JobToastHud {
         int y = 8 + yOff;
         int accent = JobsUi.color(t.job);
 
-        // ombre + corps chanfreiné + DOUBLE liseré : or dehors, accent métier dedans
-        HarborShaders.shadow(ctx, x + 1, y + 3, w - 2, h - 2, 8, 5f, mulA(0xB0000000, a));
-        HarborShaders.key(ctx, x, y, w - 2, h - 2, 8f,
-                mulA(0xFF000000 | HudOptions.jobToast.rgb(0x10181D), a), true);
-        HarborShaders.outline(ctx, x, y, w - 2, h - 2, 8, 1.4f, mulA(0xFFF2B33D, a));
-        HarborShaders.outline(ctx, x + 3, y + 3, w - 8, h - 8, 6, 1.1f, mulA(accent, a * 0.9f));
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w - 2, h - 2, 6,
+                mulA(0x99000000 | HudOptions.jobToast.rgb(0x000000), a));
 
-        // icône du métier sur pastille accent
+        // icône du métier
         int isz = 16, ix = x + 11, iy = y + (h - 2 - isz) / 2;
-        HarborShaders.rrect(ctx, ix - 3, iy - 3, isz + 6, isz + 6, 5, mulA(accent, a * 0.28f));
         ctx.drawItem(JobsUi.icon(t.job), ix, iy);
 
         int tx = x + 36;
         ctx.drawText(tr, t.title, tx, y + (t.epic ? 13 : 9), mulA(0xFFF2B33D, a), false);
-        ctx.drawText(tr, t.unlock, tx, y + (t.epic ? 29 : 23) + 4, mulA(0xFFF2E9DA, a), false);
+        ctx.drawText(tr, t.unlock, tx, y + (t.epic ? 29 : 23) + 4, mulA(0xFFFFFFFF, a), false);
 
         // éclat : bande claire adoucie qui traverse la bannière (scissor = la carte)
         if (shine >= 0f && shine <= 1f) {

@@ -21,8 +21,7 @@ import java.util.Set;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * ÉCRAN /perms — gestion complète des grades façon LuckPerms, DA Harbor (dossier
- * bleu royal plein écran sur verre dépoli, moteur SDF). Trois onglets :
+ * ÉCRAN /perms — gestion complète des grades façon LuckPerms. Trois onglets :
  * <ul>
  *   <li>GRADES : liste des groupes (préfixe/poids/héritage), création, sélection ;</li>
  *   <li>NŒUDS : cases à cocher groupées par catégorie pour le grade sélectionné ;</li>
@@ -31,6 +30,10 @@ import static gg.echelon.harbor.client.HarborUi.*;
  * Toute action passe par un {@link PermsActionPayload} revalidé serveur ; l'écran
  * redessine l'état complet reçu ({@link PermsUiPayload}). Rafraîchi toutes les 2 s
  * TANT QUE l'écran est ouvert. Rendu 2 passes : formes SDF → texte.
+ *
+ * <p>Cadre métal {@link MachineSkin} (aucun asset {@code HarborAsset} dédié à
+ * la modération/aux permissions — {@code staffUi/staff.png} est déjà pris par
+ * {@link StaffScreen}).</p>
  */
 public class PermsScreen extends Screen {
 
@@ -112,7 +115,7 @@ public class PermsScreen extends Screen {
         f.setPlaceholder(Text.literal(ph));
         f.setDrawsBackground(false);
         f.setMaxLength(max);
-        f.setEditableColor(CREAM & 0xFFFFFF);
+        f.setEditableColor(MachineSkin.CREAM & 0xFFFFFF);
         f.visible = false;
         return f;
     }
@@ -140,11 +143,13 @@ public class PermsScreen extends Screen {
         FrostedBackground.draw(ctx, width, height);
         long now = Util.getMeasuringTimeMs();
         float open = ease(MathHelper.clamp((now - openedAt) / 260f, 0f, 1f));
-        int x = px(), y = py() + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = px();
+        int y = Math.max(over + 2, py() + over / 2) + (int) ((1 - open) * 26);
         scroll += (scrollTarget - scroll) * MathHelper.clamp(delta * 0.45f, 0.06f, 1f);
 
         zones.clear();
-        hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab, mouseX, mouseY, CYAN, CYAN_DARK);
+        hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabLabels(), tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         HarborLayout.badge(ctx, textRenderer,
@@ -167,6 +172,9 @@ public class PermsScreen extends Screen {
                     error.isEmpty() ? HarborLayout.GREEN : ERROR_TEXT, false);
         }
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     private static float ease(float t) { return 1 - (1 - t) * (1 - t); }
@@ -210,12 +218,12 @@ public class PermsScreen extends Screen {
             emblem(ctx, cx + 14, ry + (rowVis - 20) / 2, 20, tagOf(g.name()), tagColor(g.name()));
             int textX = cx + 42;
             String nm = g.name() + (g.isDefault() ? " §a" + tr("harbor.ui.perms.default_tag") : "");
-            ctx.drawText(textRenderer, ct(trim(nm, nameRight - textX)), textX, ry + 4, CREAM, false);
+            ctx.drawText(textRenderer, ct(trim(nm, nameRight - textX)), textX, ry + 4, MachineSkin.CREAM, false);
             String sub = tr("harbor.ui.perms.weight", g.weight())
                     + (g.parentsCsv().isEmpty() ? "" : " · ⇐ " + g.parentsCsv())
                     + (g.prefix().isEmpty() ? "" : " · " + tr("harbor.ui.perms.prefix", g.prefix()));
             ctx.drawText(textRenderer, ct(trim(sub, nameRight - textX)), textX, ry + 15,
-                    HarborLayout.SUBTLE, false);
+                    MachineSkin.CREAM_FAINT, false);
             zones.add(new int[]{cx + 8, ry, nameRight, ry + rowVis, A_SELGROUP, i});
 
             // cluster poids −/+ et suppression, aligné sur la même grille pour chaque ligne
@@ -255,7 +263,7 @@ public class PermsScreen extends Screen {
         HarborShaders.rrect(ctx, cx, cy, cw, ch, 12, HarborLayout.PANEL_BG);
         HarborShaders.embossInset(ctx, cx, cy, cw, ch, 12); // panneau creusé
         ctx.drawText(textRenderer, ct(tr("harbor.ui.perms.nodes_hint")),
-                cx + 16, cy + 12, HarborLayout.SUBTLE, false);
+                cx + 16, cy + 12, MachineSkin.CREAM_FAINT, false);
 
         // deux colonnes régulières : pads latéraux 16, gouttière 18
         int colGut = 18, colW = (cw - 32 - colGut) / 2;
@@ -315,9 +323,9 @@ public class PermsScreen extends Screen {
             boolean hov = HarborLayout.hit(mouseX, mouseY, cx + 8, ry, lw - 8 - sb, rowVis);
             HarborLayout.rowBg(ctx, cx + 8, ry, lw - 8 - sb, rowVis, sel, hov);
             int nameW = lw - 24 - sb;
-            ctx.drawText(textRenderer, ct(trim(p.name(), nameW)), cx + 16, ry + 4, CREAM, false);
+            ctx.drawText(textRenderer, ct(trim(p.name(), nameW)), cx + 16, ry + 4, MachineSkin.CREAM, false);
             ctx.drawText(textRenderer, ct(trim(p.groupsCsv() + (p.temp().isEmpty() ? "" : " ⏳"), nameW)),
-                    cx + 16, ry + 15, HarborLayout.SUBTLE, false);
+                    cx + 16, ry + 15, MachineSkin.CREAM_FAINT, false);
             zones.add(new int[]{cx + 8, ry, cx + lw - sb, ry + rowVis, A_SELPLAYER, i});
         }
         if (players.size() > visible)
@@ -329,16 +337,16 @@ public class PermsScreen extends Screen {
         HarborShaders.embossInset(ctx, rx, cy, rw, listH, 12); // panneau creusé
         if (selPlayer < 0 || selPlayer >= players.size()) {
             ctx.drawText(textRenderer, ct(tr("harbor.ui.perms.select_player")), ix, cy + 16,
-                    HarborLayout.PALE, false);
+                    MachineSkin.CREAM_DIM, false);
             assignField.visible = false;
             return;
         }
         var p = players.get(selPlayer);
         // nom en fonte titre : le clamp anti-débordement est celui du kit
-        HarborLayout.title(ctx, textRenderer, ix, cy + 12, p.name(), rw - 32, CREAM);
+        HarborLayout.title(ctx, textRenderer, ix, cy + 12, p.name(), rw - 32, MachineSkin.CREAM);
         int cyy = cy + HarborLayout.TITLE_BLOCK;
         ctx.drawText(textRenderer, ct(tr("harbor.ui.perms.player_groups", p.groupsCsv())), ix, cyy,
-                HarborLayout.PALE, false);
+                MachineSkin.CREAM_DIM, false);
         cyy += 14;
         if (!p.temp().isEmpty()) {
             ctx.drawText(textRenderer, ct(tr("harbor.ui.perms.player_temp", p.temp())), ix, cyy,
@@ -359,7 +367,7 @@ public class PermsScreen extends Screen {
             boolean hov = HarborLayout.hit(mouseX, mouseY, gxx, gy, gw, pillH);
             HarborShaders.rrect(ctx, gxx, gy, gw, pillH, 9, cur ? PILL_ON : hov ? PILL_HOVER : PILL_BG);
             HarborLayout.label(ctx, textRenderer, ct(g.name()), gxx, gy, gw, pillH,
-                    cur ? CREAM : HarborLayout.PALE);
+                    cur ? MachineSkin.CREAM : MachineSkin.CREAM_DIM);
             zones.add(new int[]{gxx, gy, gxx + gw, gy + pillH, A_ASSIGN, i});
             gxx += gw + 6;
         }
@@ -370,7 +378,7 @@ public class PermsScreen extends Screen {
         cyy += 16;
         int durH = 16;
         HarborLayout.left(ctx, textRenderer, ct(tr("harbor.ui.perms.duration")), ix, cyy, durH,
-                HarborLayout.PALE);
+                MachineSkin.CREAM_DIM);
         int dxx = ix + textRenderer.getWidth(ct(tr("harbor.ui.perms.duration"))) + 10;
         for (int i = 0; i < durOptions.length; i++) {
             int dw = textRenderer.getWidth(ct(durOptions[i])) + 16;
@@ -378,7 +386,7 @@ public class PermsScreen extends Screen {
             boolean hov = HarborLayout.hit(mouseX, mouseY, dxx, cyy, dw, durH);
             HarborShaders.rrect(ctx, dxx, cyy, dw, durH, 8, cur ? PILL_DUR : hov ? PILL_HOVER : PILL_BG);
             HarborLayout.label(ctx, textRenderer, ct(durOptions[i]), dxx, cyy, dw, durH,
-                    cur ? HarborLayout.NAVY : HarborLayout.PALE);
+                    cur ? HarborLayout.NAVY : MachineSkin.CREAM_DIM);
             zones.add(new int[]{dxx, cyy, dxx + dw, cyy + durH, A_TEMPDUR, i});
             dxx += dw + 6;
         }
@@ -390,16 +398,20 @@ public class PermsScreen extends Screen {
         zones.add(new int[]{ix, cyy, ix + tbtnW, cyy + tbtnH, A_TEMP, 0});
         cyy += tbtnH + 6;
         ctx.drawText(textRenderer, ct(tr("harbor.ui.perms.temp_hint")),
-                ix, cyy, HarborLayout.SUBTLE, false);
+                ix, cyy, MachineSkin.CREAM_FAINT, false);
         assignField.visible = false;
     }
 
     // ── primitives ────────────────────────────────────────────────────
 
-    /** titre de dossier : délégué au clamp anti-débordement du kit. */
+    /** titre de dossier : délégué au clamp anti-débordement du kit + fin liseré
+     *  métal séparant l'en-tête du contenu (repère de section). */
     private void titleLine(DrawContext ctx, int x, int bodyY, String label) {
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                label, W - 2 * HarborLayout.PAD - 160, CREAM);
+                label, W - 2 * HarborLayout.PAD - 160, MachineSkin.CREAM);
+        int lineY = bodyY + HarborLayout.TITLE_BLOCK - HarborLayout.GAP - 4;
+        HarborShaders.rrect(ctx, x + HarborLayout.PAD, lineY, W - 2 * HarborLayout.PAD, 1, 0.5f,
+                0x332C221A);
     }
 
     /** tronque un libellé à longueur variable + « … » (fonte smooth). */

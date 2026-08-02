@@ -60,7 +60,11 @@ public class ResearchScreen extends Screen {
     public void update(ResearchDataPayload d) { this.data = d; }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -83,8 +87,10 @@ public class ResearchScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.research.tab")}, 0, mouseX, mouseY, TEAL, 0xFF176B58);
+        // DA MÉTAL commune aux écrans de bloc (cf. MachineSkin) : cadre
+        // machine_back en structure, languettes métal, plaques d'ombre.
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.research.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
@@ -109,6 +115,7 @@ public class ResearchScreen extends Screen {
         renderNorthStar(ctx, x + pad, nsY, contentW);
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     // ══ colonnes / nœuds (défilables) ════════════════════════════════════

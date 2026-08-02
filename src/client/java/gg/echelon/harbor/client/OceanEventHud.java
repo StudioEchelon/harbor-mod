@@ -65,18 +65,14 @@ public final class OceanEventHud {
         int h = 30;
         int x = (ctx.getScaledWindowWidth() - w) / 2, y = 8;
 
-        // fond sombre translucide arrondi + liseré accent discret
-        HarborShaders.shadow(ctx, x + 1, y + 2, w, h, 10, 6f, 0x5017242A);
-        HarborShaders.rrect(ctx, x, y, w, h, 10, 0xD8000000 | HudOptions.oceanEvent.rgb(0x0F1A24));
-        HarborShaders.outline(ctx, x, y, w, h, 10, 1.1f, (accent & 0x00FFFFFF) | 0x46000000);
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, 0x99000000 | HudOptions.oceanEvent.rgb(0x000000));
 
-        HarborShaders.rrect(ctx, x + 10, y + 7, 4, h - 14, 2, dot);
-
-        ctx.drawText(tr, name, x + 21, y + 6, 0xFFF2E9DA, false);
+        ctx.drawText(tr, name, x + 11, y + 6, 0xFFFFFFFF, false);
         ctx.drawText(tr, timer, x + w - 11 - timerW, y + 6, 0xFFB9C6CE, false);
 
         // barre de progression (temps restant)
-        int bx = x + 21, bw = w - 32;
+        int bx = x + 11, bw = w - 22;
         HarborShaders.rrect(ctx, bx, y + h - 9, bw, 4, 2, 0x30FFFFFF);
         if (frac > 0f) HarborShaders.rrect(ctx, bx, y + h - 9, bw * frac, 4, 2, dot);
         return new float[]{x, y, w, h};

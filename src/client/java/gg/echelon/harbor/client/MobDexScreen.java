@@ -17,7 +17,9 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * BESTIAIRE DES CRÉATURES — le « Pokédex » d'Harbor, DA dossier plein écran.
+ * BESTIAIRE DES CRÉATURES — le « Pokédex » d'Harbor, cadre métal
+ * {@link MachineSkin} (pas d'asset dédié « bestiaire » dans
+ * {@code HarborAsset/} : cadre générique des machines/CoinZ, plus le timbre).
  *
  * <p>Grille de vignettes à gauche (une par espèce), fiche détaillée à droite.
  * Une espèce jamais rencontrée s'affiche en <b>SILHOUETTE NOIRE</b> (l'icône est
@@ -38,9 +40,9 @@ public class MobDexScreen extends Screen {
     private static final int W = 588, H = 356;
     private static final int GRID_W = 340, COLS = 5, CELL = 64, CELL_H = 66, CELL_GAP = 4;
 
-    private static final int TXT = HarborLayout.CREAM;
-    private static final int TXT2 = HarborLayout.PALE;
-    private static final int TXT3 = HarborLayout.SUBTLE;
+    private static final int TXT = MachineSkin.CREAM;
+    private static final int TXT2 = MachineSkin.CREAM_DIM;
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;
 
     private MobDexDataPayload data;
 
@@ -85,7 +87,14 @@ public class MobDexScreen extends Screen {
     public void update(MobDexDataPayload d) { this.data = d; }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+
+    /** Y de base (hors animation d'ouverture) : le cadre descend du demi-débord
+     *  réservé au mot-symbole (cf. VoteScreen) — même source pour le rendu et
+     *  les hit-tests des onglets en {@link #mouseClicked}. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -138,8 +147,7 @@ public class MobDexScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                tabs, tab, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
         int pad = HarborLayout.PAD;
         int contentW = W - 2 * pad;
@@ -158,6 +166,8 @@ public class MobDexScreen extends Screen {
                 contentW - GRID_W - HarborLayout.GAP);
 
         super.render(ctx, mouseX, mouseY, delta);
+        // mot-symbole HARBOR : EN DERNIER (règle projet)
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     private void renderGrid(DrawContext ctx, int gx, int top, int bottom, int mouseX, int mouseY) {
@@ -289,7 +299,10 @@ public class MobDexScreen extends Screen {
         cy += 9;
         HarborLayout.left(ctx, textRenderer, kills(selected) + " éliminé · "
                 + seen(selected) + " observé", dx + 10, cy, 10, TXT3);
-        cy += 14;
+        cy += 10;
+        // séparateur avant la fiche à révélation progressive (en-têtes de section)
+        HarborShaders.rrect(ctx, dx + 10, cy, inner, 1, 0.5f, 0x2AFFFFFF);
+        cy += 8;
 
         cy = detailLine(ctx, dx, cy, inner, t >= 2, "Habitat", wrapHabitat, 2, e);
         cy = statLine(ctx, dx, cy, inner, t >= 2, "PV", t >= 2 ? String.valueOf(e.hp) : "???");

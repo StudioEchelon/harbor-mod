@@ -35,6 +35,8 @@ public final class Waila {
 
     /** distance max entre le joueur et le bloc interrogé (blocs). */
     private static final double RANGE = 8.0;
+    /** portée élargie quand le joueur porte la LUNETTE D'INSPECTION. */
+    private static final double RANGE_INSPECT = 14.0;
     /** débit max par joueur (ms). */
     private static final long MIN_INTERVAL_MS = 80;
 
@@ -63,11 +65,16 @@ public final class Waila {
     private static void answer(ServerPlayerEntity player, BlockPos pos) {
         if (player.isRemoved()) return;
         var world = player.getServerWorld();
-        if (player.squaredDistanceTo(Vec3d.ofCenter(pos)) > RANGE * RANGE) return;
+        // LUNETTE D'INSPECTION : portée un peu plus généreuse, et on répond même
+        // pour les blocs « sans rien à dire » — c'est le client qui complètera
+        // avec la description. Sans l'accessoire, comportement d'origine strict.
+        boolean inspect = Accessories.has(player.getUuid(), Accessories.Effect.LUNETTE_INSPECTION);
+        double range = inspect ? RANGE_INSPECT : RANGE;
+        if (player.squaredDistanceTo(Vec3d.ofCenter(pos)) > range * range) return;
         if (!world.isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)) return;
 
         BlockEntity be = world.getBlockEntity(pos);
-        if (be == null) return;
+        if (be == null && !inspect) return;
 
         int progress = -1, max = -1, used = -1, total = -1;
         ItemStack current = ItemStack.EMPTY;
@@ -83,7 +90,7 @@ public final class Waila {
             for (int i = 0; i < total; i++) if (!inv.getStack(i).isEmpty()) n++;
             used = n;
         }
-        if (progress < 0 && total < 0) return;   // rien d'intéressant à dire
+        if (progress < 0 && total < 0 && !inspect) return;   // rien d'intéressant à dire
 
         ServerPlayNetworking.send(player,
                 new WailaDataPayload(pos, progress, max, used, total, current));

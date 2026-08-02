@@ -11,5 +11,6 @@ public final class HarborMachinesClient {
 
     public static void init() {
         HandledScreens.register(HarborMachines.MACHINE_SCREEN_HANDLER, HarborMachineScreen::new);
+        HandledScreens.register(HarborMachines.UTILITY_SCREEN_HANDLER, HarborUtilityScreen::new);
     }
 }

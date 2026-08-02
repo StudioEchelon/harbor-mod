@@ -95,16 +95,15 @@ public final class TpRequestHud {
         int x = (ctx.getScaledWindowWidth() - w) / 2;
         int y = ctx.getScaledWindowHeight() - h - 74;   // au-dessus de la hotbar, sans la masquer
 
-        final int NAVY = 0x0D181E, GREEN = 0x5AE68C;
-        HarborShaders.shadow(ctx, x + 2, y + 4, w, h, 12, 6f, 0x66000000);
-        HarborShaders.rrect(ctx, x, y, w, h, 12, 0xE6000000 | NAVY);
-        HarborShaders.outline(ctx, x, y, w, h, 12, 1.2f, (GREEN & 0x00FFFFFF) | 0x66000000);
+        final int GREEN = 0x5AE68C;
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, 0x99000000 | HudOptions.tpRequest.rgb(0x000000));
 
         // tête du demandeur (visage + calque chapeau) — sinon pastille
         PlayerListEntry entry = mc.getNetworkHandler() != null
                 ? mc.getNetworkHandler().getPlayerListEntry(s.fromName()) : null;
         int hx = x + 10, hy = y + 10;
-        HarborShaders.rrect(ctx, hx - 2, hy - 2, 24, 24, 4, 0xFF000000 | NAVY);
+        HarborShaders.rrect(ctx, hx - 2, hy - 2, 24, 24, 4, 0x66000000);
         if (entry != null) {
             Identifier skin = entry.getSkinTextures().texture();
             ctx.drawTexture(skin, hx, hy, 20, 20, 8f, 8f, 8, 8, 64, 64);
@@ -114,7 +113,7 @@ public final class TpRequestHud {
         }
 
         int tx = hx + 30;
-        ctx.drawText(tr, Text.literal(s.fromName()).setStyle(HarborUi.FONT), tx, y + 9, 0xFFF2E9DA, false);
+        ctx.drawText(tr, Text.literal(s.fromName()).setStyle(HarborUi.FONT), tx, y + 9, 0xFFFFFFFF, false);
         ctx.drawText(tr, badge, tx, y + 20, s.rankColor(), false);
         ctx.drawText(tr, s.line(), x + 10, y + 34, 0xFFB9C6CE, false);
 

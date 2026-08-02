@@ -353,6 +353,7 @@ public class Harbor implements ModInitializer {
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
         HarborLuckyBlock.init();                        // lucky block cassable + machine à sous (40 issues)
         HarborNitro.init();                             // lucky block NITRO (5 rouleaux) + Panoplie du Mécène + /nitro
+        HarborJobLucky.init();                          // lucky blocks de MÉTIER (1 par métier, gagnés au level-up)
         gg.echelon.harbor.item.HarborKeys.init();       // clé rouillée (ouvre les barils verrouillés) — AVANT Crates
         gg.echelon.harbor.game.DriftStats.init();       // compteur de débris ramassés (scoreboard)
         gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets
@@ -444,6 +445,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Dungeons.init();
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.VoteDataPayload.ID,
                 gg.echelon.harbor.network.VoteDataPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.FirestreakDataPayload.ID,
+                gg.echelon.harbor.network.FirestreakDataPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.ThanksPayload.ID,
                 gg.echelon.harbor.network.ThanksPayload.CODEC);
         gg.echelon.harbor.game.Votes.init();
@@ -460,6 +463,7 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Notify.init();      // FIL D'INFOS : point de passage unique des messages
         gg.echelon.harbor.game.FirstCatch.init();  // onboarding : caisse « premier butin » à ~18 s du join
         gg.echelon.harbor.game.AquaFarmGuide.init();   // onboarding fermes aquatiques (nudges one-shot)
+        gg.echelon.harbor.game.BlockGuide.init();      // tooltip one-shot à la 1re pose (labo, runes, machines…)
         gg.echelon.harbor.game.PastureFlock.init();    // laine lente + anti-noyade des bêtes de pâturage
         gg.echelon.harbor.game.Achievements.init(); // arbre de 100 succès (8 branches)
         gg.echelon.harbor.game.Homes.init();       // domiciles multi-points (/sethome, /home…)
@@ -483,6 +487,8 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
+        gg.echelon.harbor.game.VotifierServer.init(); // listener Votifier v1/v2 des sites de listing (TCP 8192)
+        gg.echelon.harbor.game.PremiumShop.init();    // BOUTIQUE PREMIUM en jeu : CoinZ → grades vip/vip_plus (onglet de /coinz)
         gg.echelon.harbor.game.BattlePass.init();     // /battlepass (3 rangées, paliers, achats CoinZ)
         gg.echelon.harbor.game.Voyages.init();        // PHASE 2 : registre des voyages/contrats (/voyages, /carte) — après CoinZ/BattlePass/Wrecks
         gg.echelon.harbor.game.Quests.init();         // QUÊTES DU JOUR (/quetes, /daily) — après Gold/Jobs/BattlePass/Crates/DungeonStats

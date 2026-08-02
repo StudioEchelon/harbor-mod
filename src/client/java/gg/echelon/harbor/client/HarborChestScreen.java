@@ -8,9 +8,11 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
 
 /**
- * Écran des coffres progressifs — DA Harbor 100 % vectorielle : panneau nuit
- * arrondi (SDF), une petite case arrondie derrière CHAQUE slot, zéro texture
- * vanilla. La taille suit le palier (le 16×13 mange presque tout l'écran).
+ * Écran des coffres progressifs — MÊME DA MÉTAL que {@link HarborMachineScreen}
+ * et {@link HarborUtilityScreen} : cadre {@code machine_back} en structure
+ * (9-tranches, assets de la direction), plaques d'ombre, cases creusées dans la
+ * palette du cadre, mot-symbole Harbor à cheval sur le bord haut. La taille
+ * suit le palier (le 16×13 mange presque tout l'écran).
  *
  * IMPORTANT rendu 1.21.1 : super.render() rappelle renderBackground en fin de
  * frame et repeindrait par-dessus (bug connu du projet) → renderBackground est
@@ -18,28 +20,34 @@ import net.minecraft.text.Text;
  */
 public class HarborChestScreen extends HandledScreen<HarborChestScreenHandler> {
 
-    /** panneau nuit : token NAVY du kit, légèrement translucide. */
-    private static final int PANEL = (HarborLayout.NAVY & 0xFFFFFF) | 0xE0000000;
-    /** petite case de slot : token du kit. */
-    private static final int CELL = HarborLayout.PANEL_BG;
-    private static final int CREAM = HarborLayout.CREAM;
-    /** voile nuit posé sur le monde. */
-    private static final int VEIL = 0x900A1118;
-    private static final int RIM = 0x22FFFFFF;
-    private static final int HAIRLINE = 0x14FFFFFF;
+    private static final int CREAM = MachineSkin.CREAM;
+    private static final int HAIRLINE = (MachineSkin.BORDER & 0xFFFFFF) | 0x88000000;
 
     public HarborChestScreen(HarborChestScreenHandler handler, PlayerInventory inventory, Text title) {
         super(handler, inventory, title);
         this.backgroundWidth = handler.bgWidth();
         this.backgroundHeight = handler.bgHeight();
         this.titleX = HarborChestScreenHandler.PAD;
-        this.titleY = 8;
+        this.titleY = 20;   // sous le plongeon du mot-symbole
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        // même réservation du débord du mot-symbole que les écrans de machine
+        int over = MachineSkin.wordOverhang(backgroundWidth);
+        this.y = Math.max(over + 2, (this.height - this.backgroundHeight - over) / 2 + over);
+        if (this.y + this.backgroundHeight > this.height) {
+            this.y = Math.max(0, this.height - this.backgroundHeight);
+        }
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         paintPanel(ctx);   // AVANT super : renderBackground est neutralisé
+        ctx.draw();        // fin de la passe FORMES / TEXTURES
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, backgroundWidth);   // EN DERNIER
         this.drawMouseoverTooltip(ctx, mouseX, mouseY);
     }
 
@@ -53,30 +61,31 @@ public class HarborChestScreen extends HandledScreen<HarborChestScreenHandler> {
     protected void drawBackground(DrawContext ctx, float delta, int mouseX, int mouseY) {}
 
     private void paintPanel(DrawContext ctx) {
-        // voile nuit sur le monde, en forme SDF grainée (plus de ctx.fill dur)
-        HarborShaders.rrect(ctx, -8, -8, this.width + 16, this.height + 16, 0, VEIL, 0, 0, 0.05f);
+        MachineSkin.veil(ctx, this.width, this.height);
 
-        // panneau : ombre douce + case nuit arrondie + liseré discret
-        HarborShaders.shadow(ctx, x + 2, y + 8, backgroundWidth, backgroundHeight, 14, 9f, 0x8804070C);
-        HarborShaders.rrect(ctx, x, y, backgroundWidth, backgroundHeight, 12, PANEL);
-        HarborShaders.embossTop(ctx, x, y, backgroundWidth, backgroundHeight, 12); // relief bombé
-        HarborShaders.outline(ctx, x, y, backgroundWidth, backgroundHeight, 12, 1.1f, RIM);
+        // cadre EN STRUCTURE (asset machine_back) + sa plaque d'ombre
+        MachineSkin.frame(ctx, x, y, backgroundWidth, backgroundHeight);
+
+        // bandeau d'identité : le titre ne se pose JAMAIS sur l'aplat clair
+        // du cadre (contraste), toujours sur une plaque, comme l'écran machine.
+        int bandW = handler.gridWidth();
+        MachineSkin.shadowPlate(ctx, x + HarborChestScreenHandler.PAD - 4, y + 13, bandW + 8, 21);
+        MachineSkin.plate(ctx, x + HarborChestScreenHandler.PAD - 1, y + 14, bandW + 2, 16, 5f);
+
+        // plaque d'ombre sous la grille du coffre : le socle du patron
+        int gridTop = HarborChestScreenHandler.TITLE_H;
+        int gridH = handler.playerInvY() - HarborChestScreenHandler.GAP - gridTop;
+        MachineSkin.shadowPlate(ctx, x + HarborChestScreenHandler.PAD - 4,
+                y + gridTop - 3, handler.gridWidth() + 8, gridH + 9);
 
         // fine ligne de séparation coffre / inventaire joueur
         float divY = y + handler.playerInvY() - HarborChestScreenHandler.GAP / 2f - 1;
         HarborShaders.rrect(ctx, x + HarborChestScreenHandler.PAD, divY,
                 handler.gridWidth(), 1.4f, 0.7f, HAIRLINE);
 
-        // une case CREUSÉE derrière chaque slot (coffre + joueur) — géométrie identique à
-        // HarborUi.slot(), teintée nuit pour rester lisible sur le panneau NAVY.
-        // /!\ position dictée par le ScreenHandler : ne JAMAIS la décaler.
-        for (Slot s : handler.slots) slotBg(ctx, x + s.x, y + s.y);
-    }
-
-    /** habillage d'un slot (17×17 centré sur la case vanilla de 16×16). */
-    private static void slotBg(DrawContext ctx, float sx, float sy) {
-        HarborShaders.rrect(ctx, sx - 0.5f, sy - 0.5f, 17f, 17f, 4f, CELL);
-        HarborShaders.embossInset(ctx, sx - 0.5f, sy - 0.5f, 17f, 17f, 4f);
+        // une case CREUSÉE derrière chaque slot (coffre + joueur), DANS la palette
+        // du cadre. /!\ position dictée par le ScreenHandler : ne JAMAIS la décaler.
+        for (Slot s : handler.slots) MachineSkin.slot(ctx, x + s.x, y + s.y, 16f);
     }
 
     @Override

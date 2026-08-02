@@ -122,7 +122,7 @@ public final class PermNodes {
                     new Node(WORLDEVENT, "Événement de monde /worldevent"),
                     new Node(CLANEVENT, "Événement de clan /clanevent"),
                     new Node(NIGHT, "Nuit spéciale /nuit"),
-                    new Node(VOTEADMIN, "Test de vote /votetest"))),
+                    new Node(VOTEADMIN, "Votes : /votetest (simuler) et /votereset (rouvrir les fenêtres)"))),
             new Category("Structure & Admin", List.of(
                     new Node(WARP_MANAGE, "Gérer les warps /setwarp /delwarp"),
                     new Node(PORTAL, "Portails de donjon /portail"),

@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.item.Items;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
@@ -21,14 +22,36 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * HARBOR MARKET v2 — dossier bleu royal PLEIN ÉCRAN sur verre dépoli (DA
- * donjons). Onglet BOUTIQUE : catégories en liste, grille de cartes, prix
- * vivants. Onglet HÔTEL DES VENTES : recherche, tri prix/récent, filtre mes
- * ventes, publication, réclamation.
+ * HARBOR MARKET v3 — panneau {@code hdvUi/hdv.png} (« HÔTEL DE VENTE ») : asset
+ * DÉDIÉ (le dossier {@code HarborAsset/hdvUi/} correspond exactement à cet
+ * écran), plus le dossier « timbre » {@link HarborUi#folder}. Image unique
+ * (cadre + mot-symbole déjà cuits dans le PNG) posée sur sa plaque d'ombre, à
+ * échelle FIXE (le contenu ne dépend pas des données, contrairement à
+ * {@link HomesScreen}) — mêmes deux onglets qu'avant : BOUTIQUE (catégories en
+ * liste, grille de cartes, prix vivants) et HÔTEL DES VENTES (recherche, tri
+ * prix/récent, filtre mes ventes, publication, réclamation).
+ *
+ * <p>L'intérieur du panneau est plus LARGE que l'ancien dossier (ratio de
+ * l'asset) : la grille boutique passe de 5 à {@link #COLS} colonnes pour
+ * combler l'espace plutôt que de laisser du vide.</p>
  */
 public class MarketScreen extends Screen {
 
-    private static final int W = 560, H = 356;
+    private static final Identifier TEX_PANEL = Identifier.of("harbor", "textures/gui/hdv/hdv.png");
+    // dimensions réelles du PNG + intérieur MESURÉ pixel par pixel (aplat brun,
+    // sous le mot-symbole « HOTEL DE VENTE » cuit dans l'image)
+    private static final int IMG_W = 2950, IMG_H = 1960;
+    private static final float INT_L = 327, INT_R = 2577, INT_T = 629, INT_B = 1799;
+    /** budget de contenu inchangé (ancien corps de dossier = H(356) − onglets(22)). */
+    private static final int TARGET_INT_H = 334;
+    private static final float SCALE = TARGET_INT_H / (INT_B - INT_T);
+    private static final int FRAME_W = Math.round(IMG_W * SCALE), FRAME_H = Math.round(IMG_H * SCALE);
+    private static final int INT_X = Math.round(INT_L * SCALE), INT_Y = Math.round(INT_T * SCALE);
+    private static final int INT_W = Math.round((INT_R - INT_L) * SCALE);
+
+    // ── encres mesurées sur l'aplat brun-orangé du panneau ──────────────────
+    private static final int INK = 0xFF2E1B10;          // texte direct sur l'aplat (hors cartes)
+    private static final int HEADER_BAND = 0x3A1D1006;  // bandeau sombre sous le titre (lisibilité)
 
     // ── métriques propres à l'écran (une seule source, partagée rendu/hit-test) ──
     /** largeur de la colonne des catégories (boutique). */
@@ -37,9 +60,11 @@ public class MarketScreen extends Screen {
     private static final int ROW = 24;
     /** lignes d'annonces visibles dans le HDV. */
     private static final int ROWS = 8;
-    /** grille de cartes de la boutique. */
-    private static final int COLS = 5, CARD_W = 69, CARD_H = 82, CARD_GAP = 6, GRID_MAX = 15;
-    /** décalage du bandeau de publication sous le haut du corps de dossier. */
+    /** grille de cartes de la boutique — 6 colonnes : l'intérieur hdv est plus
+     *  large que l'ancien dossier timbre, autant combler au lieu de laisser du vide. */
+    private static final int COLS = 6, CARD_W = 69, CARD_H = 82, CARD_GAP = 6, GRID_MAX = 18;
+    /** décalage du bandeau de publication sous le haut du corps (INCHANGÉ : le
+     *  budget vertical de contenu est resté 334 px, seule la largeur a grandi). */
     private static final int PUBLISH_DY = 282;
 
     // ── couleurs SPÉCIFIQUES à l'écran (pas d'équivalent dans le kit) ──────────
@@ -67,8 +92,13 @@ public class MarketScreen extends Screen {
 
     public void update(MarketDataPayload d) { this.data = d; }
 
-    private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** origine du CADRE (hors animation d'ouverture) — source unique rendu/hit-test. */
+    private int px() { return width / 2 - FRAME_W / 2; }
+    private int py() { return height / 2 - FRAME_H / 2; }
+
+    /** origine de l'INTÉRIEUR (aplat brun), toujours hors animation. */
+    private int ix() { return px() + INT_X; }
+    private int iy() { return py() + INT_Y; }
 
     @Override
     protected void init() {
@@ -78,8 +108,8 @@ public class MarketScreen extends Screen {
             captured = true;
             sfx(gg.echelon.harbor.HarborSounds.UI_FOLDER_OPEN, 1.0f);
         }
-        search = new TextFieldWidget(textRenderer, px() + HarborLayout.PAD + 22,
-                HarborUi.bodyY(py()) + HarborLayout.TITLE_BLOCK + 4, 168, 14, Text.literal(""));
+        search = new TextFieldWidget(textRenderer, ix() + HarborLayout.PAD + 22,
+                iy() + 22 + HarborLayout.TITLE_BLOCK + 4, 168, 14, Text.literal(""));
         search.setPlaceholder(Text.translatable("harbor.ui.market.search_placeholder"));
         search.setDrawsBackground(false);
         search.setMaxLength(24);
@@ -108,36 +138,74 @@ public class MarketScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = px(), y = py() + (int) ((1 - open) * 26);
+        int fx = px(), fy = py() + (int) ((1 - open) * 26);
 
-        this._hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.market.tab.shop"), tr("harbor.ui.market.tab.auction")}, tab, mouseX, mouseY, CYAN, CYAN_DARK);
-        int bodyY = HarborUi.bodyY(y);
+        MachineSkin.shadowPlate(ctx, fx - 6, fy - 2, FRAME_W + 12, FRAME_H + 14);
+        ctx.drawTexture(TEX_PANEL, fx, fy, FRAME_W, FRAME_H, 0, 0, IMG_W, IMG_H, IMG_W, IMG_H);
+        int x = ix(), bodyY = fy + INT_Y;
 
-        // solde + météo des cours : deux pastilles du kit en haut-droite (elles ne
-        // marchent plus sur le titre, qui vit à gauche sur la même bande)
+        // bandeau sombre sous le titre : l'aplat brun est trop clair pour du texte
+        // direct — le reste du contenu vit déjà sur des plaques creusées (PANEL_BG).
+        HarborShaders.rrect(ctx, x, bodyY, INT_W, 22, 5f, HEADER_BAND);
+
+        // onglets (deux touches courtes en tête de bandeau, remplacent les
+        // languettes du dossier timbre) — _tabZones sert de source unique à
+        // mouseClicked, repeuplé ICI à chaque frame.
+        renderTabs(ctx, x, bodyY, mouseX, mouseY);
+
+        // le CONTENU commence sous le bandeau d'onglets (même pas que l'ancien
+        // TAB_H du dossier timbre) : bodyY reste réservé au bandeau lui-même.
+        int contentBodyY = bodyY + 22;
+
+        // solde + météo des cours : deux pastilles du kit en haut-droite
         var world = MinecraftClient.getInstance().world;
         float e = Waves.energy(world);
         String meteo = e > 0.6f ? tr("harbor.ui.market.weather.storm")
                 : e < 0.35f ? tr("harbor.ui.market.weather.calm")
                 : world.isRaining() ? tr("harbor.ui.market.weather.rain") : tr("harbor.ui.market.weather.normal");
         int soldeW = HarborLayout.badge(ctx, textRenderer, "◆ " + emeralds(),
-                x + W - HarborLayout.PAD, HarborLayout.titleY(bodyY), 18, HarborLayout.GOLD);
+                x + INT_W - HarborLayout.PAD, HarborLayout.titleY(contentBodyY), 18, HarborLayout.GOLD);
         HarborLayout.badge(ctx, textRenderer, meteo,
-                x + W - HarborLayout.PAD - soldeW - HarborLayout.GAP,
-                HarborLayout.titleY(bodyY), 18,
-                e > 0.6f ? HarborLayout.GOLD : HarborLayout.PALE);
+                x + INT_W - HarborLayout.PAD - soldeW - HarborLayout.GAP,
+                HarborLayout.titleY(contentBodyY), 18,
+                e > 0.6f ? HarborLayout.GOLD : MachineSkin.CREAM_DIM);
 
         search.visible = tab == 1;
         if (search.visible) {
             search.setX(x + HarborLayout.PAD + 22);
-            search.setY(HarborLayout.contentY(bodyY) + 4);
+            search.setY(HarborLayout.contentY(contentBodyY) + 4);
         }
 
-        if (tab == 0) renderShop(ctx, x, bodyY, mouseX, mouseY);
-        else renderHdv(ctx, x, bodyY, mouseX, mouseY);
+        if (tab == 0) renderShop(ctx, x, contentBodyY, mouseX, mouseY);
+        else renderHdv(ctx, x, contentBodyY, mouseX, mouseY);
 
         super.render(ctx, mouseX, mouseY, delta);
+    }
+
+    /** deux touches métal courtes en tête de bandeau (remplace les languettes du
+     *  dossier timbre : la géométrie de {@link #tabZone} fait foi pour le clic). */
+    private void renderTabs(DrawContext ctx, int x, int bodyY, int mouseX, int mouseY) {
+        String[] labels = {tr("harbor.ui.market.tab.shop"), tr("harbor.ui.market.tab.auction")};
+        int tx = x + HarborLayout.PAD, ty = bodyY + 2;
+        for (int i = 0; i < labels.length; i++) {
+            int tw = textRenderer.getWidth(t(labels[i])) + 20;
+            boolean sel = tab == i;
+            boolean hov = HarborLayout.hit(mouseX, mouseY, tx, ty, tw, 16);
+            HarborShaders.rrect(ctx, tx, ty, tw, 16, 5f, sel ? 0x66FFF2D9 : (hov ? 0x33FFF2D9 : 0x22000000));
+            HarborLayout.label(ctx, textRenderer, labels[i], tx, ty, tw, 16, sel ? INK : MachineSkin.CREAM_DIM);
+            _tabZones[i][0] = tx; _tabZones[i][1] = ty; _tabZones[i][2] = tw; _tabZones[i][3] = 16;
+            tx += tw + 6;
+        }
+    }
+
+    private final int[][] _tabZones = {new int[4], new int[4]};
+
+    private int tabZone(double mx, double my) {
+        for (int i = 0; i < _tabZones.length; i++) {
+            int[] z = _tabZones[i];
+            if (z[2] > 0 && HarborLayout.hit(mx, my, z[0], z[1], z[2], z[3])) return i;
+        }
+        return -1;
     }
 
     // ══ BOUTIQUE ══════════════════════════════════════════════════════
@@ -151,7 +219,7 @@ public class MarketScreen extends Screen {
 
     private void renderShop(DrawContext ctx, int x, int bodyY, int mouseX, int mouseY) {
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.market.shop_headline"), W - 2 * HarborLayout.PAD - 160, CREAM);
+                tr("harbor.ui.market.shop_headline"), INT_W - 2 * HarborLayout.PAD - 160, CREAM);
 
         // colonne catégories (conteneur creusé + lignes du kit)
         int listX = x + HarborLayout.PAD, listY = HarborLayout.contentY(bodyY);
@@ -164,12 +232,13 @@ public class MarketScreen extends Screen {
             boolean hover = HarborLayout.hit(mouseX, mouseY, listX + 4, cy, PANEL_W - 8, ROW - 2);
             HarborLayout.rowBg(ctx, listX + 4, cy, PANEL_W - 8, ROW - 2, sel, hover);
             HarborLayout.left(ctx, textRenderer, Market.CATEGORIES[c], listX + 14, cy, ROW - 2,
-                    sel ? CREAM : HarborLayout.PALE);
+                    sel ? CREAM : MachineSkin.CREAM_DIM);
         }
         // vendre main
         int sy = listY + Market.CATEGORIES.length * ROW + 12;
         HarborUi.button(ctx, textRenderer, listX, sy, PANEL_W, 24, tr("harbor.ui.market.sell_hand"), mouseX, mouseY, YELLOW & 0xFFFFFF);
-        ctx.drawText(textRenderer, t(tr("harbor.ui.market.sell_hand_hint")), listX, sy + 28, HarborLayout.SUBTLE, false);
+        ctx.drawText(textRenderer, t(tr("harbor.ui.market.sell_hand_hint")), listX, sy + 28,
+                (INK & 0xFFFFFF) | 0xCC000000, false);
         // REGISTRE DES VOYAGES (Phase 2) : le HDV mène aussi aux contrats
         int vy = sy + 44;
         HarborUi.button(ctx, textRenderer, listX, vy, PANEL_W, 24, tr("harbor.ui.market.voyages"), mouseX, mouseY, ORANGE & 0xFFFFFF);
@@ -178,7 +247,7 @@ public class MarketScreen extends Screen {
         // grille de cartes (conteneur creusé, calé sur PAD à droite)
         List<Integer> items = catalogOf(category);
         int contX = listX + PANEL_W + HarborLayout.GAP;
-        int contW = (x + W - HarborLayout.PAD) - contX;
+        int contW = (x + INT_W - HarborLayout.PAD) - contX;
         int contH = (bodyY + PUBLISH_DY + 28) - (listY - 4);
         HarborShaders.rrect(ctx, contX, listY - 4, contW, contH, HarborLayout.RADIUS, HarborLayout.PANEL_BG);
         HarborShaders.embossInset(ctx, contX, listY - 4, contW, contH, HarborLayout.RADIUS); // grille creusée
@@ -212,7 +281,7 @@ public class MarketScreen extends Screen {
             if (textRenderer.getWidth(t(name)) > CARD_W - 8)
                 name = textRenderer.trimToWidth(name, CARD_W - 14) + "…";
             HarborLayout.label(ctx, textRenderer, name, cx, cy + 48 - lift, CARD_W, 12,
-                    hover ? CREAM : HarborLayout.PALE);
+                    hover ? CREAM : MachineSkin.CREAM_DIM);
             if (hover) HarborLayout.label(ctx, textRenderer, tr("harbor.ui.market.click_buy"),
                     cx, cy + 62 - lift, CARD_W, 12, HarborLayout.GREEN);
         }
@@ -272,16 +341,16 @@ public class MarketScreen extends Screen {
 
     private void renderHdv(DrawContext ctx, int x, int bodyY, int mouseX, int mouseY) {
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.market.auction_headline"), W - 2 * HarborLayout.PAD - 160, CREAM);
+                tr("harbor.ui.market.auction_headline"), INT_W - 2 * HarborLayout.PAD - 160, CREAM);
 
-        int lx = x + HarborLayout.PAD, lw = W - 2 * HarborLayout.PAD;
+        int lx = x + HarborLayout.PAD, lw = INT_W - 2 * HarborLayout.PAD;
         int barY = HarborLayout.contentY(bodyY);
 
         // barre de recherche (champ creusé) + tris + filtre
         int searchW = 200;
         HarborShaders.rrect(ctx, lx, barY, searchW, HarborLayout.BTN_H, HarborLayout.RADIUS, HarborLayout.PANEL_BG);
         HarborShaders.embossInset(ctx, lx, barY, searchW, HarborLayout.BTN_H, HarborLayout.RADIUS); // champ creusé
-        HarborLayout.left(ctx, textRenderer, "🔍", lx + 8, barY, HarborLayout.BTN_H, HarborLayout.SUBTLE);
+        HarborLayout.left(ctx, textRenderer, "🔍", lx + 8, barY, HarborLayout.BTN_H, MachineSkin.CREAM_DIM);
 
         String[] sorts = {tr("harbor.ui.market.sort.recent"), tr("harbor.ui.market.sort.price_asc"), tr("harbor.ui.market.sort.price_desc")};
         int bx = lx + searchW + HarborLayout.GAP;
@@ -311,9 +380,12 @@ public class MarketScreen extends Screen {
         if (list.isEmpty()) {
             HarborLayout.left(ctx, textRenderer, data.listings().isEmpty()
                     ? tr("harbor.ui.market.no_listings")
-                    : tr("harbor.ui.market.no_results"), rx + 10, ly + 4, ROW, HarborLayout.PALE);
+                    : tr("harbor.ui.market.no_results"), rx + 10, ly + 4, ROW, MachineSkin.CREAM_DIM);
         }
         this._rowZones = new ArrayList<>();
+        // colonnes proportionnées à la largeur RÉELLE de la ligne (l'intérieur hdv
+        // est plus large que l'ancien dossier timbre : plus d'air pour le vendeur).
+        int nameX = rx + 26, sellerX = rx + rw - 330, priceRight = rx + rw - 150;
         for (int r = 0; r < ROWS; r++) {
             int idx = scroll + r;
             if (idx >= list.size()) break;
@@ -325,12 +397,11 @@ public class MarketScreen extends Screen {
             if (l.mine()) HarborShaders.rrect(ctx, rx, ry, rw, rh, 9, MINE_TINT);
             ctx.drawItem(l.stack(), rx + 4, ry + 3);
             // colonnes : nom (tronqué) | vendeur (tronqué) | prix aligné à DROITE
-            int nameX = rx + 26, sellerX = rx + 240, priceRight = rx + 380;
             String name = "×" + l.stack().getCount() + "  " + l.stack().getName().getString();
             HarborLayout.left(ctx, textRenderer, trim(name, sellerX - nameX - HarborLayout.GAP),
                     nameX, ry, rh, l.mine() ? HarborLayout.GOLD : CREAM);
             HarborLayout.left(ctx, textRenderer, trim(l.seller(), 88),
-                    sellerX, ry, rh, HarborLayout.SUBTLE);
+                    sellerX, ry, rh, MachineSkin.CREAM_FAINT);
             HarborLayout.right(ctx, textRenderer, l.price() + " ◆", priceRight, ry, rh, HarborLayout.GOLD);
             if (hover) {
                 String btn = l.mine() ? tr("harbor.ui.market.remove") : tr("harbor.ui.market.buy");
@@ -344,7 +415,7 @@ public class MarketScreen extends Screen {
         // barre de publication
         int by = bodyY + PUBLISH_DY;
         String lbl = tr("harbor.ui.market.publish_label");
-        HarborLayout.left(ctx, textRenderer, lbl, lx, by, HarborLayout.BTN_H, HarborLayout.PALE);
+        HarborLayout.left(ctx, textRenderer, lbl, lx, by, HarborLayout.BTN_H, MachineSkin.CREAM_DIM);
         String[] btns = {"−10", "−1", askPrice + " ◆", "+1", "+10"};
         int px2 = lx + textRenderer.getWidth(t(lbl)) + HarborLayout.GAP * 2;
         this._priceZones = new int[btns.length][];
@@ -363,7 +434,7 @@ public class MarketScreen extends Screen {
         }
         // publier / réclamer : empilés depuis le bord droit (plus de chevauchement
         // avec la rangée de prix, qui restait figée à x+150)
-        int right = x + W - HarborLayout.PAD;
+        int right = x + INT_W - HarborLayout.PAD;
         if (data.credits() > 0) {
             HarborUi.button(ctx, textRenderer, right - 114, by, 114, 24,
                     "◆ " + data.credits(), mouseX, mouseY, YELLOW & 0xFFFFFF);
@@ -383,7 +454,6 @@ public class MarketScreen extends Screen {
     }
 
     // ══ interactions ══════════════════════════════════════════════════
-    private int _hoverTab = -1;
     private int[][] _sortZones = new int[0][];
     private int[][] _priceZones = new int[0][];
     private List<int[]> _rowZones = new ArrayList<>();
@@ -391,13 +461,14 @@ public class MarketScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (_hoverTab >= 0) {
-            tab = _hoverTab;
+        int hoverTab = tabZone(mx, my);
+        if (hoverTab >= 0) {
+            tab = hoverTab;
             scroll = 0;
             sfx(gg.echelon.harbor.HarborSounds.UI_TAB_SWITCH, 1.0f);
             return true;
         }
-        int x = px(), bodyY = HarborUi.bodyY(py());
+        int x = ix(), bodyY = iy() + 22;   // même décalage que contentBodyY en render()
         if (tab == 0) {
             int listX = x + HarborLayout.PAD, listY = HarborLayout.contentY(bodyY);
             for (int c = 0; c < Market.CATEGORIES.length; c++) {

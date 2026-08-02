@@ -45,6 +45,7 @@ public abstract class SplashOverlayMixin {
 
     @Unique private static final Identifier HARBOR_LOGO =
             Identifier.of("harbor", "textures/gui/studio_echelon_logo.png");
+    @Unique private static final Text HARBOR$LABEL = Text.literal("STUDIO ECHELON");
     @Unique private long harbor$firstRenderMs = -1L;
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
@@ -132,7 +133,7 @@ public abstract class SplashOverlayMixin {
         // ── ligne discrète (font par défaut, protégée) ───────────────────
         if (alpha > 0.05f) {
             try {
-                Text label = Text.literal("STUDIO ECHELON");
+                Text label = HARBOR$LABEL;
                 int tw = this.client.textRenderer.getWidth(label);
                 int textA = (int) (alpha * appear * 120.0F) & 0xFF;
                 if (textA > 4) {

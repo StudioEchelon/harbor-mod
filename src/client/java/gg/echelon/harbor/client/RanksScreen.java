@@ -10,9 +10,11 @@ import net.minecraft.util.math.MathHelper;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * /rang v2 — dossier bleu royal plein écran sur verre dépoli (DA donjons+) :
- * onglet MON RANG (médaillon, progression épique, avantages cumulés) et
- * onglet L'ÉCHELLE (les 8 rangs, médaillons colorés, barre vivante).
+ * /rang v2 — onglet MON RANG (médaillon, progression épique, avantages
+ * cumulés) et onglet L'ÉCHELLE (les 8 rangs, médaillons colorés, barre vivante).
+ *
+ * <p>Cadre métal {@link MachineSkin} (aucun asset {@code HarborAsset} dédié
+ * aux rangs).</p>
  */
 public class RanksScreen extends Screen {
 
@@ -87,10 +89,12 @@ public class RanksScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        this._hoverTab = HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.ranks.tab.mine"), tr("harbor.ui.ranks.tab.ladder")}, tab, mouseX, mouseY, CYAN, CYAN_DARK);
+        this._hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.ranks.tab.mine"), tr("harbor.ui.ranks.tab.ladder")}, tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         double hours = ticks / 72000.0;
@@ -103,6 +107,9 @@ public class RanksScreen extends Screen {
         if (tab == 0) renderMine(ctx, x, bodyY, titleW, now, hours);
         else renderLadder(ctx, x, bodyY, titleW, now, hours, mouseX, mouseY);
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     // ── MON RANG : médaillon géant + progression + avantages ─────────────
@@ -110,7 +117,7 @@ public class RanksScreen extends Screen {
         int i = idx();
         var r = Ranks.RANKS[i];
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.ranks.mine_headline"), titleW, CREAM);
+                tr("harbor.ui.ranks.mine_headline"), titleW, MachineSkin.CREAM);
 
         // médaillon géant qui respire
         float pulse = 0.5f + 0.5f * (float) Math.sin(now * 0.003);
@@ -122,6 +129,8 @@ public class RanksScreen extends Screen {
         // fiche droite : progression + avantages (conteneur CREUX → embossInset)
         int dx = x + 200, dw = W - 200 - HarborLayout.PAD + 2;
         int cardY = HarborLayout.contentY(bodyY);
+        // séparateur métal entre le médaillon et la fiche
+        HarborShaders.rrect(ctx, dx - 20, cardY, 1, H - 118, 0.5f, 0x332C221A);
         HarborShaders.rrect(ctx, dx - 8, cardY, dw + 16, H - 118, HarborLayout.RADIUS,
                 HarborLayout.PANEL_BG);
         HarborShaders.embossInset(ctx, dx - 8, cardY, dw + 16, H - 118, HarborLayout.RADIUS);
@@ -156,7 +165,7 @@ public class RanksScreen extends Screen {
         };
         for (int k = 0; k < perks.length; k++) {
             ctx.drawText(textRenderer, t(clip(perks[k], dw - 12)), dx + 6,
-                    bodyY + 140 + k * 15, HarborLayout.CREAM, false);
+                    bodyY + 140 + k * 15, MachineSkin.CREAM, false);
         }
         ctx.drawText(textRenderer, t(tr("harbor.ui.ranks.footer")),
                 x + HarborLayout.PAD, bodyY + H - 52, HarborLayout.PALE, false);
@@ -167,7 +176,7 @@ public class RanksScreen extends Screen {
                               int mouseX, int mouseY) {
         int cur = idx();
         HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.ranks.ladder_headline"), titleW, CREAM);
+                tr("harbor.ui.ranks.ladder_headline"), titleW, MachineSkin.CREAM);
 
         // liste à hauteur de ligne UNIQUE (ROW_H) dans un conteneur creux
         final int pitch = HarborLayout.ROW_H;
@@ -189,7 +198,7 @@ public class RanksScreen extends Screen {
             boolean hover = HarborLayout.hit(mouseX, mouseY, rx, ry, rw, rowH);
             if (current) {
                 // le rang courant garde le fond « papier crème » signature de l'écran
-                HarborShaders.rrect(ctx, rx, ry, rw, rowH, 9, CREAM);
+                HarborShaders.rrect(ctx, rx, ry, rw, rowH, 9, MachineSkin.CREAM);
                 HarborShaders.embossTop(ctx, rx, ry, rw, rowH, 9);
             } else {
                 HarborLayout.rowBg(ctx, rx, ry, rw, rowH, false, hover);

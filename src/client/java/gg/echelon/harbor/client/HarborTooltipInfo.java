@@ -356,6 +356,17 @@ public final class HarborTooltipInfo {
         d.accept(HarborBlocks.CRATE_ITEM, "crate");
         d.accept(gg.echelon.harbor.HarborFoods.WHOLE_COCONUT, "whole_coconut");
         d.accept(gg.echelon.harbor.HarborFoods.COCONUT_MILK, "coconut_milk");
+        // systèmes longtemps restés MUETS : le tooltip est souvent le seul
+        // endroit où le joueur peut apprendre qu'ils existent.
+        d.accept(HarborBlocks.LAB_ITEM, "lab");
+        d.accept(gg.echelon.harbor.HarborRunes.RUNE_TABLE_ITEM, "rune_table");
+        d.accept(gg.echelon.harbor.game.RelicForge.RELIC_FORGE_ITEM, "relic_forge");
+        d.accept(gg.echelon.harbor.game.CombatTower.GATE_ITEM, "tower_gate");
+        d.accept(gg.echelon.harbor.HarborNewItems.LIGHTHOUSE_ITEM, "lighthouse");
+        d.accept(gg.echelon.harbor.HarborNewItems.HATCHERY_ITEM, "hatchery");
+        d.accept(gg.echelon.harbor.HarborCrane.CRANE_ITEM, "crane");
+        d.accept(gg.echelon.harbor.HarborLuckyBlock.LUCKY_BLOCK_ITEM, "lucky_block");
+        d.accept(gg.echelon.harbor.HarborNewItems.LAB_TOKEN, "lab_token");
         // outils & objets spéciaux
         d.accept(HarborBlocks.CRATE_KEY, "crate_key");
         d.accept(HarborBlocks.TREASURE_MAP, "treasure_map");
@@ -376,6 +387,16 @@ public final class HarborTooltipInfo {
         // ressources notables : d'où ça vient
         d.accept(HarborBlocks.ECHELONIUM, "echelonium");
         d.accept(HarborBlocks.GOLDEN_TREASURE, "golden_treasure");
+    }
+
+    /**
+     * Clé i18n « ce que ça fait » de cet item, ou {@code null}. Exposée pour
+     * que le WAILA (Lunette d'inspection) réutilise CE corpus au lieu d'en
+     * recréer un second qui divergerait.
+     */
+    public static String descKey(Item item) {
+        if (descMap == null) buildDescMap();
+        return descMap.get(item);
     }
 
     private static void staticDesc(ItemStack stack, boolean shift) {

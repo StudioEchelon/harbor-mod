@@ -131,11 +131,11 @@ public final class KeystrokesHud {
     /** une touche : pastille navy translucide, crème pleine quand elle est enfoncée. */
     private static void key(DrawContext ctx, TextRenderer tr, HudOptions.Hud o,
                             float x, float y, float w, float h, Text label, boolean down) {
+        // style HUD unifié : pastille noire translucide, blanche pleine quand enfoncée
         HarborShaders.rrect(ctx, x, y, w, h, 4f,
-                down ? 0xF0000000 | 0xF2E9DA : 0xA0000000 | o.rgb(NAVY));
-        if (!down) HarborShaders.outline(ctx, x, y, w, h, 4f, 1f, 0x30FFFFFF);
+                down ? 0xF0FFFFFF : 0x99000000 | o.rgb(0x000000));
         int tw = tr.getWidth(label);
         ctx.drawText(tr, label, (int) (x + (w - tw) / 2f), (int) (y + (h - 8) / 2f),
-                down ? 0xFF000000 | INK : 0xFF000000 | CREAM, false);
+                down ? 0xFF000000 | INK : 0xFFFFFFFF, false);
     }
 }

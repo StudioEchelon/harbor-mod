@@ -26,7 +26,8 @@ import net.minecraft.util.math.BlockPos;
  *       oublié au fond d'un chunk chargé ne coûte rien.</li>
  * </ul>
  */
-public class GrowthTotemBlockEntity extends BlockEntity {
+public class GrowthTotemBlockEntity extends BlockEntity
+        implements gg.echelon.harbor.screen.UtilityMachine {
 
     /** rayon d'action (blocs). */
     public static final int RADIUS = 6;
@@ -44,6 +45,29 @@ public class GrowthTotemBlockEntity extends BlockEntity {
     }
 
     public int grownTotal() { return grownTotal; }
+
+    // ── écran DA métal (clic droit) ──────────────────────────────────────
+    @Override
+    public gg.echelon.harbor.screen.UtilityKind utilityKind() {
+        return gg.echelon.harbor.screen.UtilityKind.GROWTH_TOTEM;
+    }
+
+    /** {rayon, pousses provoquées, pousses max / s}. */
+    private final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> RADIUS;
+                case 1 -> grownTotal;
+                case 2 -> MAX_GROWS;
+                default -> 0;
+            };
+        }
+        @Override public void set(int index, int value) { }
+        @Override public int size() { return gg.echelon.harbor.screen.UtilityKind.PROPS; }
+    };
+
+    @Override public net.minecraft.screen.PropertyDelegate utilityProps() { return props; }
 
     void tickServer() {
         ServerWorld world = (ServerWorld) getWorld();

@@ -70,12 +70,10 @@ public final class VoyageHud {
         int h = 30;
         int x = 8, y = ctx.getScaledWindowHeight() - h - 8;
 
-        HarborShaders.shadow(ctx, x + 1, y + 2, w, h, 10, 6f, 0x5017242A);
-        HarborShaders.rrect(ctx, x, y, w, h, 10, 0xD80F1A24);
-        int accent = (SeaRegions.COLORS[cur] & 0x00FFFFFF) | 0xFF000000;
-        HarborShaders.rrect(ctx, x + 8, y + 7, 4, h - 14, 2, accent);
-        ctx.drawText(tr, Text.literal("⚓ ").setStyle(HarborUi.FONT).append(zone), x + 18, y + 5, 0xFFF2E9DA, false);
-        ctx.drawText(tr, HarborUi.t(cap), x + 18, y + 17, 0xFFA8D4EE, false);
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, 0x99000000 | HudOptions.voyage.rgb(0x000000));
+        ctx.drawText(tr, Text.literal("⚓ ").setStyle(HarborUi.FONT).append(zone), x + 12, y + 5, 0xFFFFFFFF, false);
+        ctx.drawText(tr, HarborUi.t(cap), x + 12, y + 17, 0xFFB9C6CE, false);
 
         ctx.getMatrices().pop();
     }

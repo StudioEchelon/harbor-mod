@@ -79,10 +79,21 @@ public final class ScoreboardHud {
             Text.literal("⚓").formatted(Formatting.GOLD, Formatting.BOLD),
             ScoreboardCriterion.RenderType.INTEGER, false, BlankNumberFormat.INSTANCE);
 
+    /** MÊME nom d'objectif, autre habillage : le titre « Tour » remplace l'ancre
+     *  pendant une run (un UPDATE_MODE sur le même nom ne change QUE le titre —
+     *  aucun objectif n'est réalloué, cf. bug de réallocation déjà corrigé). */
+    private static final ScoreboardObjective TOWER_OBJECTIVE = new ScoreboardObjective(
+            HOST, OBJECTIVE_NAME, ScoreboardCriterion.DUMMY,
+            Text.literal("🗼 LA TOUR").formatted(Formatting.GOLD, Formatting.BOLD),
+            ScoreboardCriterion.RenderType.INTEGER, false, BlankNumberFormat.INSTANCE);
+
     /** dernier état calculé par joueur (déduplication : on ne pousse que sur changement). */
     private static final Map<UUID, State> LAST = new HashMap<>();
     /** joueurs ayant déjà reçu l'objectif + son affichage en sidebar (une fois par connexion). */
     private static final Set<UUID> INIT = new HashSet<>();
+    /** joueurs dont la sidebar porte ACTUELLEMENT le titre « Tour » (le paquet
+     *  de titre n'est renvoyé qu'au basculement, jamais à chaque mise à jour). */
+    private static final Set<UUID> TOWER_TITLE = new HashSet<>();
 
     private ScoreboardHud() {}
 
@@ -91,6 +102,7 @@ public final class ScoreboardHud {
             UUID id = handler.player.getUuid();
             LAST.remove(id);
             INIT.remove(id);
+            TOWER_TITLE.remove(id);
             // pas de paquet de nettoyage : la connexion est déjà fermée, et le
             // client jette de toute façon tout son scoreboard local en quittant.
         });
@@ -111,10 +123,18 @@ public final class ScoreboardHud {
     /** envoie l'objectif (1re fois seulement) + toutes les lignes actives, PAR JOUEUR uniquement. */
     private static void push(ServerPlayerEntity pl, State s) {
         UUID id = pl.getUuid();
+        boolean tower = s.towerFloor() > 0;
         if (INIT.add(id)) {
             pl.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(
-                    OBJECTIVE, ScoreboardObjectiveUpdateS2CPacket.ADD_MODE));
+                    tower ? TOWER_OBJECTIVE : OBJECTIVE, ScoreboardObjectiveUpdateS2CPacket.ADD_MODE));
             pl.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(ScoreboardDisplaySlot.SIDEBAR, OBJECTIVE));
+            if (tower) TOWER_TITLE.add(id);
+        } else if (tower != TOWER_TITLE.contains(id)) {
+            // basculement entrée/sortie de Tour : seul le TITRE change (UPDATE
+            // sur le même nom d'objectif), les porteurs de score survivent.
+            if (tower) TOWER_TITLE.add(id); else TOWER_TITLE.remove(id);
+            pl.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(
+                    tower ? TOWER_OBJECTIVE : OBJECTIVE, ScoreboardObjectiveUpdateS2CPacket.UPDATE_MODE));
         }
 
         MutableText[] lines = buildLines(s);
@@ -130,15 +150,28 @@ public final class ScoreboardHud {
 
     // ══ CALCUL DE L'ÉTAT (logique inchangée) ═══════════════════════════════
 
-    /** état LIVE agrégé d'un joueur — identique aux données de l'ancien ScoreboardPayload. */
+    /** état LIVE agrégé d'un joueur — identique aux données de l'ancien
+     *  ScoreboardPayload, plus le mode TOUR ({@code towerFloor > 0} = en run :
+     *  la sidebar bascule sur l'habillage Tour). */
     private record State(long gold, long coinz, int pr, int branch,
                          int voyType, int voyProg, int voyTarget,
                          int repFaction, int repTier,
                          int online, int region,
-                         int job, int jobLevel, int drifts, int streak) {}
+                         int job, int jobLevel, int drifts, int streak,
+                         int towerFloor, int towerLeft, int towerWave,
+                         int towerPhase, long towerGold, int towerBest) {}
 
     private static State build(ServerPlayerEntity pl, int online) {
         UUID id = pl.getUuid();
+
+        // MODE TOUR : pendant une run, la sidebar ne parle QUE de la Tour — on
+        // fige le reste de l'état à zéro pour que la déduplication ne renvoie
+        // pas tout le tableau quand une donnée hors-Tour bouge en arrière-plan.
+        int[] tw = CombatTower.hudState(id);
+        if (tw != null) {
+            return new State(0, 0, 0, -1, -1, 0, 0, -1, 0, online, 0, -1, 0, 0, 0,
+                    tw[0], tw[1], tw[2], tw[3], CombatTower.hudGold(id), CombatTower.bestFloor(id));
+        }
 
         long gold = Gold.balance(id);
         long coinz = CoinZ.balance(id);
@@ -167,7 +200,8 @@ public final class ScoreboardHud {
         }
 
         return new State(gold, coinz, pr, branch, voyType, voyProg, voyTarget, repFaction, repTier,
-                online, region, job, jobLevel, DriftStats.collected(id), Logbook.streak(id));
+                online, region, job, jobLevel, DriftStats.collected(id), Logbook.streak(id),
+                0, 0, 0, 0, 0, 0);
     }
 
     /** branche-métier la mieux avancée (plus grand nombre de nœuds débloqués), -1 = aucune. */
@@ -183,6 +217,7 @@ public final class ScoreboardHud {
     // ══ MISE EN FORME DES LIGNES (texte riche, couleurs vanilla pures) ═════
 
     private static MutableText[] buildLines(State s) {
+        if (s.towerFloor() > 0) return buildTowerLines(s);
         MutableText[] out = new MutableText[MAX_LINES];
         int n = 0;
 
@@ -253,6 +288,35 @@ public final class ScoreboardHud {
                 Text.literal(String.valueOf(s.online())).formatted(Formatting.GREEN));
 
         return n == MAX_LINES ? out : java.util.Arrays.copyOf(out, n);
+    }
+
+    /** HABILLAGE TOUR — la sidebar aux couleurs de la run : étage courant
+     *  (gardien signalé), kills/objectif de la vague, butin EN JEU (pas encore
+     *  crédité !), record perso. Même mécanique de lignes que le mode normal. */
+    private static MutableText[] buildTowerLines(State s) {
+        MutableText[] out = new MutableText[5];
+        boolean bossFloor = s.towerFloor() % 10 == 0;
+
+        out[0] = line("harbor.hud.board.tower.floor",
+                Text.literal(s.towerFloor() + (bossFloor ? " ☠" : ""))
+                        .formatted(bossFloor ? Formatting.RED : Formatting.GOLD));
+
+        if (s.towerPhase() == 2) {
+            out[1] = line("harbor.hud.board.tower.foes",
+                    Text.literal("✔").formatted(Formatting.GREEN));
+        } else {
+            int killed = Math.max(0, s.towerWave() - s.towerLeft());
+            out[1] = line("harbor.hud.board.tower.foes",
+                    Text.literal(killed + "/" + s.towerWave()).formatted(Formatting.RED));
+        }
+
+        out[2] = line("harbor.hud.board.tower.loot",
+                Text.literal(fmtAmount(Gold.SYMBOL, s.towerGold())).formatted(Formatting.YELLOW));
+        out[3] = line("harbor.hud.board.tower.best",
+                Text.literal(String.valueOf(s.towerBest())).formatted(Formatting.AQUA));
+        out[4] = line("harbor.hud.board.online",
+                Text.literal(String.valueOf(s.online())).formatted(Formatting.GREEN));
+        return out;
     }
 
     /** "Label: valeur" — label en gris, séparateur discret, valeur déjà colorée. */

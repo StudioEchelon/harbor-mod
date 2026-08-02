@@ -24,6 +24,8 @@ import net.minecraft.registry.Registries;
 import net.minecraft.state.property.IntProperty;
 import net.minecraft.state.property.Property;
 import net.minecraft.text.MutableText;
+import net.minecraft.text.StringVisitable;
+import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
@@ -109,11 +111,11 @@ public final class WailaHud {
 
     // ── DA ────────────────────────────────────────────────────────────
     private static final int GREEN = 0x5AE68C;     // vert Harbor (barre)
-    /** encre sur la zone verte : le bleu nuit de la bordure de l'asset. */
-    private static final int INK = 0x0C2233;       // titre
-    private static final int SRC = 0x18574A;       // mod d'origine
-    private static final int SUB = 0x15453A;       // lignes secondaires
-    private static final int BAR_BG = 0x1B4B3E;    // rail de la barre
+    /** encre sur panneau noir translucide (style HUD unifié). */
+    private static final int INK = 0xFFFFFF;       // titre
+    private static final int SRC = 0xB9C6CE;       // mod d'origine
+    private static final int SUB = 0xD5DDE2;       // lignes secondaires
+    private static final int BAR_BG = 0x3C444A;    // rail de la barre
 
     /** marge du texte À L'INTÉRIEUR de la zone verte. */
     private static final int PAD = 4;
@@ -128,6 +130,10 @@ public final class WailaHud {
     private static final float FADE_MS = 150f;
     /** on ne redemande pas la même case au serveur plus souvent que ça. */
     private static final long POLL_MS = 500;
+    /** largeur de repli de la description (lunette d'inspection), en px GUI. */
+    private static final int DESC_WRAP = 190;
+    /** la description ne mange jamais plus de 3 des 8 lignes du panneau. */
+    private static final int DESC_MAX_LINES = 3;
 
     /** bas du dernier empilement de bossbars (posé par BossBarHudMixin). */
     public static volatile int bossBarBottom = 0;
@@ -267,15 +273,10 @@ public final class WailaHud {
             m.translate(-ax, -ay, 0);
         }
 
-        // ── PASSE 1a : le cadre, en 9 tranches sur l'asset ───────────
+        // ── PASSE 1a : style HUD unifié — panneau noir translucide arrondi
+        // (l'asset 9-slice « timbre vert » est retiré : plus d'ornements) ──
+        HarborShaders.rrect(ctx, x, y, pw, ph, 6f, (int) (a * 0x99) << 24);
         ctx.draw();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1f, 1f, 1f, a);
-        nineSlice(ctx, x, y, pw, ph);
-        ctx.draw();
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        RenderSystem.disableBlend();
 
         // ── géométrie de la zone de contenu (dans le creux vert) ─────
         int cx = x + IN_L + PAD;
@@ -445,6 +446,10 @@ public final class WailaHud {
             } else if (d == null) {
                 line(Text.translatable("harbor.waila.loading"));
             }
+        } else if (be != null && AccessoriesClientState.inspect()) {
+            // LUNETTE D'INSPECTION : le serveur répond aussi pour les blocs à
+            // état simple, que la portée standard écartait (cf. Waila.answer).
+            poll(pos);
         }
 
         // ── bac de culture : maturité (déjà synchronisé au client)
@@ -484,6 +489,32 @@ public final class WailaHud {
         if (state.getHardness(mc.world, pos) >= 0 && state.isToolRequired()) {
             boolean ok = mc.player.canHarvest(state);
             line(Text.translatable(ok ? "harbor.waila.tool.ok" : "harbor.waila.tool.needed"));
+        }
+
+        // ── LUNETTE D'INSPECTION : « ce que ça fait », en dernier
+        if (AccessoriesClientState.inspect()) descLines(mc, block.asItem());
+    }
+
+    /**
+     * Ligne(s) de description du bloc visé, réservée(s) à la LUNETTE
+     * D'INSPECTION. Le corpus est celui du tooltip ({@link HarborTooltipInfo})
+     * — on ne duplique pas un second jeu de textes qui divergerait.
+     *
+     * <p>Construit UNIQUEMENT depuis {@link #buildBlock}, donc au changement de
+     * cible ou toutes les {@link #REFRESH_FRAMES} frames : aucune allocation
+     * par frame, et le repli en 3 lignes max garde le panneau borné.</p>
+     */
+    private static void descLines(MinecraftClient mc, net.minecraft.item.Item item) {
+        if (item == Items.AIR) return;
+        String key = HarborTooltipInfo.descKey(item);
+        if (key == null) return;
+        String text = Text.translatable(key).getString();
+        if (text.isEmpty() || text.equals(key)) return;   // clé non traduite : on se tait
+        int shown = 0;
+        for (StringVisitable part : mc.textRenderer.getTextHandler()
+                .wrapLines(text, DESC_WRAP, Style.EMPTY)) {
+            if (shown++ >= DESC_MAX_LINES) break;
+            line(Text.literal(part.getString()));
         }
     }
 

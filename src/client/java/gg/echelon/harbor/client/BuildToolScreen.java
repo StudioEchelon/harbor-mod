@@ -20,8 +20,10 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * GUI DE L'OUTIL DE BUILD (WorldEdit staff) — DA sobre, façon {@link RaftScreen}
- * : dossier cyan, panneaux crème, boutons pilules. Trois zones :
+ * GUI DE L'OUTIL DE BUILD (WorldEdit staff) — DA MÉTAL commune aux écrans de
+ * bloc ({@link MachineSkin}), cadre générique : ce n'est pas le panneau
+ * {@code staff.png} (déjà pris par {@link StaffScreen}, la modération des
+ * joueurs) — l'outil de build est un autre sujet. Trois zones :
  * <ol>
  *   <li>OPÉRATIONS : set / walls / outline / fill / copy / paste / undo / redo ;</li>
  *   <li>BLOC COURANT : grille de blocs (aperçu {@code drawItem}) ;</li>
@@ -78,7 +80,11 @@ public class BuildToolScreen extends Screen {
     }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -89,11 +95,15 @@ public class BuildToolScreen extends Screen {
         open = 1 - (1 - open) * (1 - open);
         int x = px(), y = py() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.build.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.build.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
         // pas de titre display ici : deux colonnes de sections, contenu sous l'en-tête
         int top = bodyY + HarborLayout.GAP;
+
+        // séparateur vertical entre les deux colonnes (détail : le cadre est
+        // maintenant assez riche pour porter cette ligne, cf. HarborMachineScreen)
+        HarborShaders.rrect(ctx, x + 228, top, 1, y + H - 16 - top, 0.5f, 0x33FFFFFF);
 
         // ══ colonne gauche : OPÉRATIONS ════════════════════════════════
         int lx = x + HarborLayout.PAD, lw = 200;
@@ -122,15 +132,14 @@ public class BuildToolScreen extends Screen {
             zones.add(new Zone(bx, byy, bw, bh, () -> send(op, "", 0)));
         }
 
-        // sélection courante (dimensions + volume)
+        // sélection courante (dimensions + volume) — fiche creusée dans le métal
         int selY = oy + 4 * (bh + 6) + 6;
         String dims = data.dx() > 0 ? data.dx() + "×" + data.dy() + "×" + data.dz() : "—";
-        HarborShaders.rrect(ctx, lx, selY, lw, 30, 8, HarborLayout.SLOT_BG);
-        HarborShaders.embossInset(ctx, lx, selY, lw, 30, 8);   // fiche creusée
+        MachineSkin.well(ctx, lx, selY, lw, 30, 8);
         ctx.drawText(textRenderer, t(clip(tr("harbor.ui.build.selection", dims, data.volume()), lw - 16)),
                 lx + HarborLayout.GAP, selY + 5, CREAM, false);
         ctx.drawText(textRenderer, t(clip(tr("harbor.ui.build.history", data.undo(), data.redo()), lw - 16)),
-                lx + HarborLayout.GAP, selY + 17, HarborLayout.PALE, false);
+                lx + HarborLayout.GAP, selY + 17, MachineSkin.CREAM_DIM, false);
 
         // mode vol (build)
         int flyY = selY + 38;
@@ -145,7 +154,7 @@ public class BuildToolScreen extends Screen {
         for (int i = 0; i < PALETTE.length; i++) {
             int sx = rx + (i % cols) * (cell + 2);
             int sy = gy + (i / cols) * (cell + 2);
-            HarborUi.slot(ctx, sx, sy, cell);
+            MachineSkin.slot(ctx, sx, sy, cell);
             String id = PALETTE[i];
             if (id.equals(data.block()))
                 HarborShaders.outline(ctx, sx, sy, cell, cell, 4, 1.5f, HarborLayout.TEAL);
@@ -161,7 +170,7 @@ public class BuildToolScreen extends Screen {
         int curY = gy + 2 * (cell + 2) + 4;
         Block cur = Registries.BLOCK.getOrEmpty(Identifier.of(data.block())).orElse(null);
         String curName = cur == null ? data.block() : Registries.BLOCK.getId(cur).getPath();
-        ctx.drawText(textRenderer, t(clip(tr("harbor.ui.build.current", curName), rw)), rx, curY, HarborLayout.PALE, false);
+        ctx.drawText(textRenderer, t(clip(tr("harbor.ui.build.current", curName), rw)), rx, curY, MachineSkin.CREAM_DIM, false);
 
         // ── pinceau
         int brY = curY + 16;
@@ -217,6 +226,7 @@ public class BuildToolScreen extends Screen {
         zones.add(new Zone(px2, paY + 12, pbw, 20, () -> send(BuildTool.OP_SET_PATTERN, "", 0)));
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     @Override

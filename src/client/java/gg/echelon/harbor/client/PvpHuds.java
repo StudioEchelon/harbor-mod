@@ -175,7 +175,8 @@ public final class PvpHuds {
     static float[] pill(DrawContext ctx, TextRenderer tr, HudOptions.Hud o,
                         float x, float y, Text label, int rgb) {
         int w = tr.getWidth(label) + 12, h = 13;
-        HarborShaders.rrect(ctx, x, y, w, h, 6.5f, 0xB4000000 | o.rgb(NAVY));
+        // style HUD unifié : pastille noire translucide arrondie
+        HarborShaders.rrect(ctx, x, y, w, h, 6f, 0x99000000 | o.rgb(0x000000));
         ctx.drawText(tr, label, (int) (x + 6), (int) (y + 3), 0xFF000000 | rgb, false);
         return new float[]{x, y, w, h};
     }

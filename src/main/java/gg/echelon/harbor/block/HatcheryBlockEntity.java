@@ -32,7 +32,8 @@ import net.minecraft.util.math.Box;
  * Tick throttlé : tout est gaté au multiple de 20 ticks, le gros du travail ne
  * se fait qu'à l'échéance du minuteur.
  */
-public class HatcheryBlockEntity extends BlockEntity {
+public class HatcheryBlockEntity extends BlockEntity
+        implements gg.echelon.harbor.screen.UtilityMachine {
 
     /** réserve d'appâts max. */
     public static final int FUEL_CAP = 64;
@@ -64,6 +65,31 @@ public class HatcheryBlockEntity extends BlockEntity {
 
     /** secondes avant la prochaine tentative (affichage clic droit). */
     public int etaSeconds() { return Math.max(0, timer) / 20; }
+
+    // ── écran DA métal (clic droit) ──────────────────────────────────────
+    @Override
+    public gg.echelon.harbor.screen.UtilityKind utilityKind() {
+        return gg.echelon.harbor.screen.UtilityKind.HATCHERY;
+    }
+
+    /** {appâts, cap, ETA s, rayon, cap local}. */
+    private final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> fuel;
+                case 1 -> FUEL_CAP;
+                case 2 -> etaSeconds();
+                case 3 -> RADIUS;
+                case 4 -> LOCAL_CAP;
+                default -> 0;
+            };
+        }
+        @Override public void set(int index, int value) { }
+        @Override public int size() { return gg.echelon.harbor.screen.UtilityKind.PROPS; }
+    };
+
+    @Override public net.minecraft.screen.PropertyDelegate utilityProps() { return props; }
 
     /** ajoute des appâts, renvoie le nombre réellement accepté. */
     public int addFuel(int n) {

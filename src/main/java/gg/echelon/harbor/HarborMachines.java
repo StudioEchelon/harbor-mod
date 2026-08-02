@@ -27,6 +27,9 @@ import net.minecraft.world.World;
 public final class HarborMachines {
 
     public static ExtendedScreenHandlerType<HarborMachineScreenHandler, MachineKind> MACHINE_SCREEN_HANDLER;
+    /** machines à ÉTAT (spawner, écloserie, phares, totem, épouvantail). */
+    public static ExtendedScreenHandlerType<gg.echelon.harbor.screen.HarborUtilityScreenHandler,
+            gg.echelon.harbor.screen.UtilityKind> UTILITY_SCREEN_HANDLER;
 
     private HarborMachines() {}
 
@@ -35,6 +38,10 @@ public final class HarborMachines {
                 Identifier.of(Harbor.MOD_ID, "machine"),
                 new ExtendedScreenHandlerType<>(HarborMachineScreenHandler::new,
                         MachineKind.PACKET_CODEC));
+        UTILITY_SCREEN_HANDLER = Registry.register(Registries.SCREEN_HANDLER,
+                Identifier.of(Harbor.MOD_ID, "utility"),
+                new ExtendedScreenHandlerType<>(gg.echelon.harbor.screen.HarborUtilityScreenHandler::new,
+                        gg.echelon.harbor.screen.UtilityKind.PACKET_CODEC));
     }
 
     /** ouverture serveur commune : clic droit → écran de la machine. */

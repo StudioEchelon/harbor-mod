@@ -96,12 +96,10 @@ public class LighthouseBlock extends BlockWithEntity {
             return ActionResult.CONSUME;
         }
 
-        // main vide (ou autre item) : état courant
-        String status = be.fuel() <= 0
-                ? "§céteint §7(charbon / poudre de blaze)"
-                : be.hasTarget() ? "§6verrouillé sur une cible §7!" : "§fen veille, lanterne allumée";
-        player.sendMessage(Text.literal("§e🕯 Phare §7— combustible : §f" + be.fuel()
-                + "§7/" + LighthouseBlockEntity.FUEL_CAP + " · " + status), true);
+        // écran Harbor (DA métal) : combustible, portée, lanterne, cible
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
+        }
         return ActionResult.SUCCESS;
     }
 }

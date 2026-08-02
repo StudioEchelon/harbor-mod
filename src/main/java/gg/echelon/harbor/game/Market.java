@@ -150,7 +150,7 @@ public final class Market {
         CATALOG.add(new Entry(new ItemStack(Items.GOLDEN_CARROT, 2), 8, 4));
         CATALOG.add(new Entry(new ItemStack(Items.MELON_SLICE, 8), 3, 4));
         // 5 PLORTS (marché aux plorts, palier 1) — les cartes servent de vitrine
-        // des cours ; la VENTE passe par « VENDRE MAIN » (valeur fixe en CoinZ,
+        // des cours ; la VENTE passe par « VENDRE MAIN » (valeur fixe en Or,
         // voir sellHand + HarborRanch.plortSellValue). Prix d'achat > prix de
         // vente : aucun aller-retour rentable. Les plorts rares = Phase 2.
         CATALOG.add(new Entry(new ItemStack(gg.echelon.harbor.HarborRanch.PLORT_JELLY_PEARL, 1), 24, 5));
@@ -261,10 +261,10 @@ public final class Market {
         deny(pl, "La boutique a déménagé — utilise /shop.");
     }
 
-    /** PONT ÉCONOMIQUE : 1 émeraude = 8 CoinZ (le butin de donjon/île/épave
-     *  finance enfin le CoinZ). Rate fixe et raisonnable — les émeraudes ne sont
-     *  pas rachetables en boutique, donc pas d'aller-retour exploitable. */
-    public static final int EMERALD_TO_COINZ = 8;
+    /** PONT ÉCONOMIQUE : 1 émeraude = 8 Or (le butin de donjon/île/épave
+     *  finance enfin l'économie du raft). Rate fixe et raisonnable — les émeraudes
+     *  ne sont pas rachetables en boutique, donc pas d'aller-retour exploitable. */
+    public static final int EMERALD_TO_GOLD = 8;
 
     private static void sellHand(ServerPlayerEntity pl) {
         ItemStack hand = pl.getMainHandStack();
@@ -278,7 +278,7 @@ public final class Market {
             return;
         }
         if (hand.getItem() == Items.EMERALD) {
-            int total = Math.round(EMERALD_TO_COINZ * hand.getCount() * Ranks.sellBonus(pl.getUuid())
+            int total = Math.round(EMERALD_TO_GOLD * hand.getCount() * Ranks.sellBonus(pl.getUuid())
                     * EmeraldEnchants.treasurerBonus(pl));   // Trésorier (enchant Émeraude)
             Gold.add(pl.getUuid(), total);
             hand.setCount(0);
@@ -286,8 +286,8 @@ public final class Market {
             return;
         }
         // PONT PLORTS RARES → ÉMERAUDES (Phase 2) : les plorts abyssaux se
-        // paient en émeraudes (butin de haut niveau), reconvertibles en CoinZ
-        // via le pont émeraude→CoinZ ci-dessus. Testé AVANT le barème Gold.
+        // paient en émeraudes (butin de haut niveau), reconvertibles en Or
+        // via le pont émeraude→Or ci-dessus. Testé AVANT le barème Gold.
         int emVal = gg.echelon.harbor.HarborRanch.plortEmeraldValue(hand.getItem());
         if (emVal > 0) {
             int ems = emVal * hand.getCount();
@@ -296,7 +296,7 @@ public final class Market {
             ok(pl, "Plorts abyssaux vendus : " + ems + " émeraudes.");
             return;
         }
-        // MARCHÉ AUX PLORTS : valeur FIXE en CoinZ (avant le barème catalogue,
+        // MARCHÉ AUX PLORTS : valeur FIXE en Or (avant le barème catalogue,
         // pour ne pas retomber sur les 40 % du cours). C'est le débouché de la
         // boucle d'élevage : produire des plorts → les vendre → ré-investir.
         int plortVal = gg.echelon.harbor.HarborRanch.plortSellValue(hand.getItem());
@@ -336,7 +336,8 @@ public final class Market {
             save();
             return;
         }
-        // HDV payé en CoinZ (comme la boutique web) : débit atomique de l'acheteur.
+        // HDV payé en Or (monnaie de jeu — distincte du CoinZ de la boutique web) :
+        // débit atomique de l'acheteur.
         if (!Gold.trySpend(pl.getUuid(), found.price)) {
             deny(pl, "Pas assez d'Or (" + found.price + " requis).");
             return;

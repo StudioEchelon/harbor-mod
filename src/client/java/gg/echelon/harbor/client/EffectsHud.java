@@ -124,7 +124,8 @@ public final class EffectsHud {
     private static void drawRows(DrawContext ctx, TextRenderer tr, HudOptions.Hud o,
                                  float x, float y, List<Row> rows, int n, int w) {
         float h = n * ROW_H + PAD;
-        HarborShaders.rrect(ctx, x, y, w, h, 7f, 0xB4000000 | o.rgb(NAVY));
+        // style HUD unifié : panneau noir translucide arrondi
+        HarborShaders.rrect(ctx, x, y, w, h, 6f, 0x99000000 | o.rgb(0x000000));
         for (int i = 0; i < n; i++) {
             Row r = rows.get(i);
             float ry = y + PAD / 2f + i * ROW_H;

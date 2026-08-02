@@ -27,6 +27,7 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -217,13 +218,18 @@ public final class Voteparty {
         dirty = true;
 
         String who = playerName == null || playerName.isBlank() ? "Un marin" : playerName;
-        Chat.broadcast(srv, Text.literal("🗳 ").setStyle(Chat.style(0x5AE68C))
+        // ROUTINIER → fil d'infos, jamais le chat : un vote toutes les quelques
+        // minutes noierait la conversation. Jauge courte (10 crans) : le fil est
+        // étroit, la version 20 crans reste pour /voteparty.
+        MutableText line = Text.literal("🗳 ").setStyle(Chat.style(0x5AE68C))
                 .append(Text.literal("‹" + who + "›").setStyle(Chat.style(0x8FD8FF)))
                 .append(Text.literal(" a voté ! ").setStyle(Chat.style(0xE8F5EC)))
-                .append(Text.literal(gauge(votes, TARGET) + " ").setStyle(Chat.style(0x2AA88C)))
-                .append(Text.literal(votes + "/" + TARGET).setStyle(Chat.style(0xFFD060)))
-                .append(Text.literal(remaining() > 0
-                        ? "  §7(" + remaining() + " avant la VOTEPARTY)" : "")));
+                .append(Text.literal(gauge(votes, TARGET, 10) + " ").setStyle(Chat.style(0x2AA88C)))
+                .append(Text.literal(votes + "/" + TARGET).setStyle(Chat.style(0xFFD060)));
+        if (remaining() > 0)
+            line.append(Text.literal("  (" + remaining() + " avant la VOTEPARTY)")
+                    .setStyle(Chat.style(0x7C93A2)));
+        Notify.infoAll(srv, line, Notify.GREEN);
 
         if (votes >= TARGET) {
             votes -= TARGET;          // report du surplus : aucun vote perdu
@@ -242,18 +248,19 @@ public final class Voteparty {
         dirty = true;
 
         // ── annonce ──
-        Chat.broadcast(srv, Text.literal("§8§m                                                        "));
-        Chat.broadcast(srv, Text.literal("  🎉 ").setStyle(Chat.style(0xFFD060))
-                .append(Text.literal("V O T E P A R T Y").setStyle(Chat.style(0xFFD060))));
-        Chat.broadcast(srv, Text.literal("  ").append(
-                Text.literal(TARGET + " votes atteints — le ciel lâche son butin sur tout l'équipage !")
-                        .setStyle(Chat.style(0xE8F5EC))));
-        Chat.broadcast(srv, Text.literal("  ").append(
-                Text.literal("📦 " + PARTY_KEYS + " clés  ·  🎁 butin qui pleut  ·  ✦ DOUBLE BUTIN "
-                        + BONUS_MINUTES + " min").setStyle(Chat.style(0x5AE68C))));
-        Chat.broadcast(srv, Text.literal("§8§m                                                        "));
+        // ÉVÉNEMENT RARE : il reste très visible (titre plein écran + sons +
+        // toast), mais il ne s'écrit plus dans le chat. Les 6 lignes avec
+        // séparateurs sont remplacées par UNE ligne de fil qui reste
+        // consultable, le spectacle passant par le titre.
+        Notify.infoAll(srv, Text.literal("🎉 ").setStyle(Chat.style(0xFFD060))
+                .append(Text.literal("VOTEPARTY ! ").setStyle(Chat.style(0xFFD060)))
+                .append(Text.literal(TARGET + " votes atteints — ").setStyle(Chat.style(0xE8F5EC)))
+                .append(Text.literal("📦 " + PARTY_KEYS + " clés · 🎁 butin qui pleut · ✦ double butin "
+                        + BONUS_MINUTES + " min").setStyle(Chat.style(0x5AE68C))), Notify.GOLD);
 
         for (ServerPlayerEntity pl : srv.getPlayerManager().getPlayerList()) {
+            Notices.toast(pl, "🎉", "toast.harbor.voteparty",
+                    String.valueOf(BONUS_MINUTES), Notices.GOLD);
             pl.networkHandler.sendPacket(new TitleFadeS2CPacket(6, 60, 16));
             pl.networkHandler.sendPacket(new TitleS2CPacket(
                     Text.literal("🎉 VOTEPARTY").setStyle(Chat.style(0xFFD060))));
@@ -338,7 +345,7 @@ public final class Voteparty {
         if (left <= 0) {
             bonusUntil = 0;
             if (bar != null) { bar.clearPlayers(); bar.setVisible(false); }
-            Chat.broadcast(srv, Text.literal("✦ ").setStyle(Chat.style(0xF2B33D))
+            Notify.infoAll(srv, Text.literal("✦ ").setStyle(Chat.style(0xF2B33D))
                     .append(Text.literal("Le double butin de la voteparty est terminé. Merci à tous les votants !")
                             .setStyle(Chat.style(0xA8D4EE))));
             return;
@@ -358,7 +365,7 @@ public final class Voteparty {
     // ═══════════════════════════════════════════════════════════════════
 
     private static void report(ServerPlayerEntity pl) {
-        pl.sendMessage(Text.literal("§8§m                                                  "), false);
+        pl.sendMessage(rule(), false);
         pl.sendMessage(Text.literal("🎉 ").setStyle(Chat.style(0xFFD060))
                 .append(Text.literal("VOTEPARTY").setStyle(Chat.style(0xFFD060))), false);
         MutableText line = Text.literal("   ").append(
@@ -377,14 +384,23 @@ public final class Voteparty {
                     .append(Text.literal((s / 60) + " min " + (s % 60) + " s restantes")
                             .setStyle(Chat.style(0x5AE68C))), false);
         }
-        pl.sendMessage(Text.literal("§8§m                                                  "), false);
+        pl.sendMessage(rule(), false);
+    }
+
+    /** filet de séparation — style explicite, pas de code § dans le texte. */
+    private static MutableText rule() {
+        return Text.literal(" ".repeat(50)).setStyle(
+                Chat.style(0x33454F).withFormatting(Formatting.STRIKETHROUGH));
     }
 
     /** jauge texte ▰▱ sur 20 crans. */
-    private static String gauge(int cur, int max) {
-        int on = max <= 0 ? 0 : Math.min(20, Math.round(cur * 20f / max));
+    private static String gauge(int cur, int max) { return gauge(cur, max, 20); }
+
+    /** jauge texte ▰▱ sur {@code cells} crans. */
+    private static String gauge(int cur, int max, int cells) {
+        int on = max <= 0 ? 0 : Math.min(cells, Math.round(cur * (float) cells / max));
         StringBuilder b = new StringBuilder();
-        for (int i = 0; i < 20; i++) b.append(i < on ? '▰' : '▱');
+        for (int i = 0; i < cells; i++) b.append(i < on ? '▰' : '▱');
         return b.toString();
     }
 

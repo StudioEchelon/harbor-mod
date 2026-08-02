@@ -32,7 +32,7 @@ import gg.echelon.harbor.util.SafeIO;
 
 /**
  * BOURSE — le régulateur monétaire de la PHASE 5, au COMPTOIR. Convertit les
- * trois « monnaies » du jeu — CoinZ, ÉMERAUDES et POINTS DE RECHERCHE (PR) —
+ * trois « monnaies » du jeu — OR, ÉMERAUDES et POINTS DE RECHERCHE (PR) —
  * avec des PLAFONDS QUOTIDIENS anti-inflation sur les opérations qui « créent »
  * de la ressource rare (achat d'émeraudes, achat/vente de PR). Les taux sont
  * DÉTERMINISTES et croisés pour bloquer tout aller-retour rentable.
@@ -52,9 +52,9 @@ public final class Exchange {
     // la porte tout en restant sous le prix boutique (24 ⛃) : la bourse reste
     // la source la moins chère pour un usage légitime.
     private static final long EM_BUY_COST = 18;   // Or pour 1 émeraude (achat)
-    private static final long EM_SELL_GAIN = 8;    // CoinZ pour 1 émeraude (vente) = Market.EMERALD_TO_COINZ
-    private static final long PR_BUY_COST = 40;    // CoinZ pour 1 PR
-    private static final long PR_SELL_GAIN = 15;   // CoinZ pour 1 PR
+    private static final long EM_SELL_GAIN = 8;    // Or pour 1 émeraude (vente) = Market.EMERALD_TO_GOLD
+    private static final long PR_BUY_COST = 40;    // Or pour 1 PR
+    private static final long PR_SELL_GAIN = 15;   // Or pour 1 PR
 
     // ── plafonds quotidiens (par jour réel, remis à zéro au changement de jour) ──
     private static final int EM_BUY_CAP = 64;

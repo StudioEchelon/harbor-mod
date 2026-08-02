@@ -16,11 +16,18 @@ import net.minecraft.util.Identifier;
  * l'écran, mourir ou se déconnecter ne change ni le résultat ni le fait qu'il
  * s'applique.</p>
  *
- * @param outcome index de l'issue dans {@code LuckyDrift.NAMES} (0-39)
+ * <p>Le même paquet sert aux <b>lucky blocks de métier</b> : {@code job} vaut
+ * -1 pour le lucky block doré classique (table {@code LuckyDrift}), 0 à 4 pour
+ * le métier correspondant ({@code Jobs.Job.ordinal()}, table {@code JobLucky}).
+ * Un seul écran, un seul minutage, deux jeux de tables — on ne duplique pas le
+ * moteur d'animation.</p>
+ *
+ * @param outcome index de l'issue dans la table concernée
  * @param spinMs  durée de l'animation côté client, en millisecondes ; le
  *                serveur envoie SA valeur pour que les deux minuteurs collent
+ * @param job     -1 = lucky block classique · 0-4 = métier ({@code Jobs.Job})
  */
-public record LuckySpinPayload(byte outcome, int spinMs) implements CustomPayload {
+public record LuckySpinPayload(byte outcome, int spinMs, byte job) implements CustomPayload {
 
     public static final Id<LuckySpinPayload> ID =
             new Id<>(Identifier.of(Harbor.MOD_ID, "lucky_spin"));
@@ -29,8 +36,9 @@ public record LuckySpinPayload(byte outcome, int spinMs) implements CustomPayloa
             (p, buf) -> {
                 buf.writeByte(p.outcome);
                 buf.writeVarInt(p.spinMs);
+                buf.writeByte(p.job);
             },
-            buf -> new LuckySpinPayload(buf.readByte(), buf.readVarInt()));
+            buf -> new LuckySpinPayload(buf.readByte(), buf.readVarInt(), buf.readByte()));
 
     @Override public Id<? extends CustomPayload> getId() { return ID; }
 }

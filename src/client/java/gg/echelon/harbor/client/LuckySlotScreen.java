@@ -1,5 +1,7 @@
 package gg.echelon.harbor.client;
 
+import gg.echelon.harbor.game.JobLucky;
+import gg.echelon.harbor.game.Jobs;
 import gg.echelon.harbor.game.LuckyDrift;
 import gg.echelon.harbor.network.LuckySpinPayload;
 import net.minecraft.client.gui.DrawContext;
@@ -60,9 +62,26 @@ public class LuckySlotScreen extends Screen {
     private static final int[] TOTAL = {30, 38, 46};
     private static final int STRIP = 24;
 
+    /**
+     * COULEUR D'ACCENT PAR MÉTIER — le liseré de la ligne gagnante et le nom de
+     * l'issue s'y teintent. C'est le seul « thème » : rien d'autre ne change,
+     * l'écran, le cadre et le minutage restent ceux du lucky block doré.
+     */
+    private static final int[] JOB_ACCENT = {
+            0xFF8FD3FF,   // MINEUR      — bleu diamant
+            0xFF8FE38F,   // BÛCHERON    — vert canopée
+            0xFFE28A5A,   // CHASSEUR    — cuir fauve
+            0xFF57C7D9,   // PÊCHEUR     — cyan lagon
+            0xFFFFC94D,   // AGRICULTEUR — blé doré
+    };
+
     private final int outcome;
     private final int spinMs;
     private final boolean good, troll;
+    /** -1 = lucky block doré · 0-4 = métier (table {@link JobLucky}). */
+    private final int job;
+    /** couleur du liseré et du nom : dorée pour le classique, thème du métier sinon. */
+    private final int accent;
 
     /** bandes pré-allouées : AUCUNE allocation pendant le rendu. */
     private final ItemStack[][] strip = new ItemStack[3][STRIP];
@@ -83,29 +102,61 @@ public class LuckySlotScreen extends Screen {
 
     public LuckySlotScreen(LuckySpinPayload p) {
         super(Text.literal("Lucky Block"));
-        int o = p.outcome() & 0xFF;
-        // BORNE : un octet corrompu / une désync de version ne doit pas faire
-        // sauter l'écran sur NAMES[42]
-        this.outcome = (o >= 0 && o < LuckyDrift.COUNT) ? o : LuckyDrift.COUNT - 1;
-        this.spinMs = Math.max(1200, p.spinMs());
-        this.good = LuckyDrift.isGood(outcome);
-        this.troll = LuckyDrift.isTroll(outcome);
 
-        Item win = LuckyDrift.icon(outcome);
+        // BORNE : un octet corrompu / une désync de version ne doit pas faire
+        // sauter l'écran sur JOB_ACCENT[9] ni sur NAMES[42]
+        int j = p.job();
+        this.job = (j >= 0 && j < Jobs.Job.values().length) ? j : -1;
+        int count = job < 0 ? LuckyDrift.COUNT : JobLucky.COUNT;
+        int o = p.outcome() & 0xFF;
+        this.outcome = (o >= 0 && o < count) ? o : count - 1;
+        this.spinMs = Math.max(1200, p.spinMs());
+
+        if (job < 0) {
+            this.good = LuckyDrift.isGood(outcome);
+            this.troll = LuckyDrift.isTroll(outcome);
+            this.accent = GOLD;
+        } else {
+            // tables de métier : 0 jackpot · 1 métier · 2 richesse · 3 clin d'œil.
+            // Rien de « mauvais » ici — le clin d'œil est le seul lot rigolo, et
+            // il livre toujours une consolation : jamais de verdict rouge.
+            int cat = JobLucky.category(outcome);
+            this.good = cat == 0;
+            this.troll = cat == 3;
+            this.accent = JOB_ACCENT[job];
+        }
+
+        Item win = icon(outcome);
         java.util.Random rnd = new java.util.Random(outcome * 31L + 7L);
         for (int r = 0; r < 3; r++) {
             for (int i = 0; i < STRIP; i++) {
                 // symboles de remplissage : d'autres issues, pour que la bande
                 // ait l'air d'un vrai rouleau et pas d'une répétition
-                strip[r][i] = new ItemStack(LuckyDrift.icon(rnd.nextInt(LuckyDrift.COUNT)));
+                strip[r][i] = new ItemStack(icon(rnd.nextInt(count)));
             }
             strip[r][Math.floorMod(TOTAL[r], STRIP)] = new ItemStack(win);   // la case gagnante
         }
 
-        this.nameText = HarborUi.bold(HarborUi.t(LuckyDrift.NAMES[outcome]));
-        this.kindText = HarborUi.t(troll ? "troll" : good ? "JACKPOT" : "ÇA PIQUE");
+        String label = job < 0
+                ? (troll ? "troll" : good ? "JACKPOT" : "ÇA PIQUE")
+                : switch (JobLucky.category(outcome)) {
+                    case 0 -> "JACKPOT";
+                    case 2 -> "richesse";
+                    case 3 -> "clin d'œil";
+                    default -> Jobs.displayName(Jobs.Job.values()[job]).toUpperCase(
+                            java.util.Locale.FRANCE);
+                };
+
+        this.nameText = HarborUi.bold(HarborUi.t(job < 0
+                ? LuckyDrift.NAMES[outcome] : JobLucky.NAMES[job][outcome]));
+        this.kindText = HarborUi.t(label);
         this.hintText = HarborUi.t("La récompense est déjà à toi — tu peux fermer.");
         this.catalogText = HarborUi.t("Catalogue");
+    }
+
+    /** symbole d'une issue — table du métier si on en a un, table dorée sinon. */
+    private Item icon(int o) {
+        return job < 0 ? LuckyDrift.icon(o) : JobLucky.icon(Jobs.Job.values()[job], o);
     }
 
     /** rectangle écran du bouton catalogue — recalculé en place, zéro allocation. */
@@ -153,7 +204,7 @@ public class LuckySlotScreen extends Screen {
             float glow = MathHelper.clamp((t - STOP_MS[r]) / 260f, 0f, 1f);
             int a = (int) (0x55 * (1f - 0.45f * glow));
             HarborShaders.rrect(ctx, rx + 2, ry + cellH, rw - 4, cellH,
-                    Math.max(2, cellH / 6f), (a << 24) | (GOLD & 0xFFFFFF));
+                    Math.max(2, cellH / 6f), (a << 24) | (accent & 0xFFFFFF));
         }
         ctx.draw();
 
@@ -245,7 +296,9 @@ public class LuckySlotScreen extends Screen {
         }
         float e = MathHelper.clamp((t - REVEAL_MS) / 280f, 0f, 1f);
         float pop = 1f + 0.35f * (1f - e) * (1f - e);
-        int color = troll ? 0xFFD9C7A8 : good ? 0xFFFFC94D : 0xFFE2703A;
+        int color = job >= 0
+                ? (troll ? 0xFFD9C7A8 : accent)                       // métier : jamais de rouge
+                : (troll ? 0xFFD9C7A8 : good ? 0xFFFFC94D : 0xFFE2703A);
         int y = dy + (int) ((REEL_Y + REEL_H + 40) * s);
 
         ctx.getMatrices().push();
@@ -256,7 +309,9 @@ public class LuckySlotScreen extends Screen {
 
         int y2 = y + (int) (textRenderer.fontHeight * 2.3f);
         ctx.drawText(textRenderer, kindText, width / 2 - textRenderer.getWidth(kindText) / 2, y2,
-                troll ? 0x99D9C7A8 : good ? 0xCC8FE388 : 0xCCE2703A, false);
+                troll ? 0x99D9C7A8
+                        : job >= 0 ? (0xBB000000 | (accent & 0xFFFFFF))
+                        : good ? 0xCC8FE388 : 0xCCE2703A, false);
         ctx.drawText(textRenderer, hintText, width / 2 - textRenderer.getWidth(hintText) / 2,
                 y2 + textRenderer.fontHeight + 3, 0x66FFD492, false);
     }
@@ -280,6 +335,10 @@ public class LuckySlotScreen extends Screen {
             } else if (good) {
                 sfx(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.5f, 1f);
                 sfx(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.9f, 0.9f);
+            } else if (job >= 0) {
+                // table de métier : aucune issue « mauvaise » — jamais le son de
+                // malédiction du bloc doré, ce serait mentir sur la récompense.
+                sfx(SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), 1.6f, 0.85f);
             } else {
                 sfx(SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE, 1.2f, 0.8f);
             }
@@ -302,7 +361,10 @@ public class LuckySlotScreen extends Screen {
             if (mx >= btnX && mx <= btnX + btnW && my >= btnY && my <= btnY + btnH) {
                 sfx(SoundEvents.UI_BUTTON_CLICK.value(), 1.4f, 0.5f);
                 if (client != null)
-                    client.setScreen(new LuckyCatalogScreen(LuckyCatalogScreen.knownWeights()));
+                    client.setScreen(new LuckyCatalogScreen(
+                            LuckyCatalogScreen.knownWeights(),
+                            LuckyCatalogScreen.knownJobWeights(),
+                            (byte) (job + 1)));       // -1 → onglet 0 (classique)
                 return true;
             }
         }

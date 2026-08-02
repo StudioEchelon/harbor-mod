@@ -13,10 +13,11 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * CLASSEMENTS (Phase 5) — dossier bleu royal plein écran (DA Harbor, patron
- * {@link VoyagesScreen}), en LECTURE SEULE. Les 6 tableaux (PROGRESSION en
- * tête, puis richesse, prestige, echelonium, donjons, réputation) en grille de
- * cartes, top 3 par carte avec médailles or/argent/bronze.
+ * CLASSEMENTS (Phase 5) — cadre métal {@link MachineSkin} (aucun dossier
+ * « classements » dédié dans {@code HarborAsset/} : le cadre générique des
+ * machines/CoinZ, pas le timbre), en LECTURE SEULE. Les 6 tableaux (PROGRESSION
+ * en tête, puis richesse, prestige, echelonium, donjons, réputation) en grille de
+ * cartes, icône + top 3 par carte avec médailles or/argent/bronze.
  *
  * <p>Tableau PROGRESSION : détail du score au survol (tooltip = décomposition
  * par source, envoyée formatée par le serveur), ligne « TOI » surlignée si dans
@@ -34,12 +35,13 @@ public class LeaderboardsScreen extends Screen {
             "harbor.ui.board.coinz", "harbor.ui.board.prestige", "harbor.ui.board.echelonium",
             "harbor.ui.board.dungeons", "harbor.ui.board.reputation"};
     private static final int[] ACCENT = {HarborLayout.GREEN, YELLOW, LILAC, CYAN, RED, TEAL};
+    private static final String[] ICON = {"📈", "💰", "⭐", "🔷", "🏰", "⚑"};
     private static final int[] MEDAL = {0xFFF2D060, 0xFFC8D8DC, 0xFFC77E1F};   // or / argent / bronze
     private static final String[] RANK = {"①", "②", "③"};
 
-    // ── tokens de rendu (charte Harbor) ────────────────────────────────────
-    private static final int TXT = HarborLayout.CREAM;
-    private static final int TXT3 = HarborLayout.SUBTLE;
+    // ── tokens de rendu (charte Harbor métal, cf. MachineSkin/VoteScreen) ──
+    private static final int TXT = MachineSkin.CREAM;
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;
     /** hauteur d'une ligne de classement (pas vertical = ROW_H). */
     private static final int ROW = HarborLayout.ROW_H - 2;
 
@@ -93,7 +95,8 @@ public class LeaderboardsScreen extends Screen {
         rowName = new Text[boards][];
         rowValue = new Text[boards][];
         for (int b = 0; b < boards; b++) {
-            boardTitle[b] = t(clip("§l" + tr(TITLE_KEY[b]), colW - 24));
+            String icon = b < ICON.length ? ICON[b] + " " : "";
+            boardTitle[b] = t(clip("§l" + icon + tr(TITLE_KEY[b]), colW - 24));
             var rows = data.boards().get(b).rows();
             int n = Math.min(rows.size(), 3);
             rowName[b] = new Text[n];
@@ -142,10 +145,13 @@ public class LeaderboardsScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = px(), y = py() + (int) ((1 - open) * 26);
+        // le cadre descend du demi-débord réservé au mot-symbole (cf. VoteScreen)
+        int over = MachineSkin.wordOverhang(W);
+        int x = px();
+        int y = Math.max(over + 2, py() + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.board.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.board.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
@@ -183,6 +189,8 @@ public class LeaderboardsScreen extends Screen {
         super.render(ctx, mouseX, mouseY, delta);
         // tooltip en TOUT dernier : jamais entrelacé avec les passes des cartes.
         if (hoverTip != null) ctx.drawTooltip(textRenderer, hoverTip, mouseX, mouseY);
+        // mot-symbole HARBOR : EN DERNIER (règle projet)
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     private void renderBoard(DrawContext ctx, int x, int y, int w, int h, int idx,
@@ -192,8 +200,9 @@ public class LeaderboardsScreen extends Screen {
         // carte NON cliquable : pas d'état de survol (ne pas suggérer une action)
         HarborLayout.rowBg(ctx, x, y, w, h, false, false);
         HarborShaders.rrect(ctx, x + 7, y + 7, 3, 12, 1.5f, accent);
-        // titre du tableau
+        // titre du tableau + séparateur (en-tête de section, cf. HarborMachineScreen)
         ctx.drawText(textRenderer, boardTitle[idx], x + 16, y + 8, accent, false);
+        HarborShaders.rrect(ctx, x + 8, y + 21, w - 16, 1, 0.5f, (accent & 0xFFFFFF) | 0x40000000);
 
         int n = rowName[idx].length;
         int ry = y + 26;

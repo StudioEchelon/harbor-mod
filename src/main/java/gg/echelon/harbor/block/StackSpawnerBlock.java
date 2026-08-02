@@ -66,10 +66,10 @@ public class StackSpawnerBlock extends BlockWithEntity {
             player.sendMessage(Text.literal("§7Piles entretenues : §f" + be.maintain()), true);
             return ActionResult.CONSUME;
         }
-        // main vide : état courant
-        EntityType<?> cur = Registries.ENTITY_TYPE.get(be.mobId());
-        player.sendMessage(Text.literal("§7Spawner : §f" + cur.getName().getString()
-                + " §7×§f" + be.maintain() + " §7(cap " + be.cap() + ")"), true);
+        // écran Harbor (DA métal) : intervalle, rayon, cap, piles — enfin visibles
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity spl) {
+            spl.openHandledScreen(be);
+        }
         return ActionResult.SUCCESS;
     }
 }

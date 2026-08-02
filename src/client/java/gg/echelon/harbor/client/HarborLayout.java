@@ -110,16 +110,29 @@ public final class HarborLayout {
      *  lisible (harbor:smooth) — piège connu (harbor:title est large). */
     public static void title(DrawContext ctx, TextRenderer tr, int x, int y,
                              String label, int maxW, int color) {
-        Text big = HarborUi.big(label);
-        if (tr.getWidth(big) > maxW)
-            ctx.drawText(tr, HarborUi.t(label), x, y + 4, color, false);
+        title(ctx, tr, x, y, HarborUi.big(label), maxW, color);
+    }
+
+    /** même titre, à partir d'un {@link Text} déjà construit en fonte
+     *  {@code harbor:title} (évite de reconstruire {@code HarborUi.big(label)}
+     *  à chaque frame côté appelant). */
+    public static void title(DrawContext ctx, TextRenderer tr, int x, int y,
+                             Text label, int maxW, int color) {
+        if (tr.getWidth(label) > maxW)
+            ctx.drawText(tr, HarborUi.t(label.getString()), x, y + 4, color, false);
         else
-            ctx.drawText(tr, big, x, y, color, false);
+            ctx.drawText(tr, label, x, y, color, false);
     }
 
     /** en-tête de sous-section : petit libellé or en capitales (repère de bloc). */
     public static void sectionHeader(DrawContext ctx, TextRenderer tr, int x, int y, String label) {
-        ctx.drawText(tr, HarborUi.t("§6" + label.toUpperCase()), x, y, GOLD, false);
+        sectionHeader(ctx, tr, x, y, HarborUi.t("§6" + label.toUpperCase()));
+    }
+
+    /** même en-tête, à partir d'un {@link Text} déjà construit (évite la
+     *  concaténation + {@code HarborUi.t(...)} à chaque frame côté appelant). */
+    public static void sectionHeader(DrawContext ctx, TextRenderer tr, int x, int y, Text label) {
+        ctx.drawText(tr, label, x, y, GOLD, false);
     }
 
     /** pastille d'info (pilule) posée en haut-droite d'un dossier : bord droit à

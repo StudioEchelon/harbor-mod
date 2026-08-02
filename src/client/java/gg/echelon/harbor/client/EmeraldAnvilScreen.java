@@ -271,9 +271,11 @@ public class EmeraldAnvilScreen extends Screen {
 
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int x = width / 2 - W / 2, y = panelY() + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY, EMER, EMER_DARK);
+        // DA MÉTAL commune aux écrans de bloc (cf. MachineSkin) : cadre
+        // machine_back en structure, languettes métal, plaques d'ombre.
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         // solde d'émeraudes, pilule en haut à droite du corps
@@ -329,6 +331,7 @@ public class EmeraldAnvilScreen extends Screen {
             HarborLayout.label(ctx, textRenderer, emptyText == null ? t("") : emptyText,
                     lx, top, lw, viewH, DIMMED);
             super.render(ctx, mouseX, mouseY, delta);
+            MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
             return;
         }
 
@@ -382,6 +385,14 @@ public class EmeraldAnvilScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
+    }
+
+    /** haut du dossier : décalé du demi-débord réservé au mot-symbole Harbor.
+     *  UNIQUE source de vérité — le hit-test des onglets s'y réfère aussi. */
+    private int panelY() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
     }
 
     // ══ ENTRÉES ══════════════════════════════════════════════════════════════
@@ -398,7 +409,7 @@ public class EmeraldAnvilScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         // onglets du dossier
-        int x = width / 2 - W / 2, y = height / 2 - H / 2;
+        int x = width / 2 - W / 2, y = panelY();
         int hovered = folderTabAt(mx, my, x, y);
         if (hovered >= 0 && hovered != tab) {
             tab = hovered;

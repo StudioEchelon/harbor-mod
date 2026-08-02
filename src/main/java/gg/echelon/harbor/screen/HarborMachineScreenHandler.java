@@ -192,7 +192,7 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     public int freeCols() {
         int o = kind.outputs();
         if (o == 0) return 0;
-        if (kind == MachineKind.CRANE) return 9;
+        if (kind == MachineKind.CRANE || o == 9) return 9;   // grue, foreuse : une seule rangée
         return o <= 5 ? o : 8;
     }
 
@@ -204,9 +204,17 @@ public class HarborMachineScreenHandler extends ScreenHandler {
     /** hauteur de la ligne de flux (au moins un slot). */
     public int flowH() { return Math.max(SLOT, flowOutRows() * SLOT); }
 
+    /** jauge de CHARGES posée SOUS le flux (concasseur / scie : carburant versé
+     *  par clic droit sur le bloc, pas de slot). Horizontale, pleine largeur. */
+    public boolean chargeGaugeBelowFlow() {
+        return flowMode() && !hasFuelSlot() && kind.chargeFuel();
+    }
+
     public int bodyH() {
         if (flowMode()) {
-            return Math.max(BODY_MIN_H, flowH() + (hasFuelSlot() ? GAP + SLOT : 0));
+            int extra = hasFuelSlot() ? GAP + SLOT
+                    : chargeGaugeBelowFlow() ? GAP + GAUGE_W + 2 : 0;
+            return Math.max(BODY_MIN_H, flowH() + extra);
         }
         // bandeau haut commun : flèche de progression (+ bouton de zone pour la grue)
         int h = BTN_H + GAP + freeRows() * SLOT;
@@ -318,12 +326,24 @@ public class HarborMachineScreenHandler extends ScreenHandler {
      *  grille de butin pour la grue (qui n'a pas de slot carburant). */
     public int gaugeX() {
         if (hasFuelSlot()) return fuelCellX() + SLOT + GAUGE_GAP;
+        if (chargeGaugeBelowFlow()) return flowX();
         return freeX() - GAUGE_GAP - GAUGE_W;
     }
 
-    public int gaugeY() { return hasFuelSlot() ? fuelCellY() : freeY(); }
+    public int gaugeY() {
+        if (hasFuelSlot()) return fuelCellY();
+        if (chargeGaugeBelowFlow()) return bodyY() + flowH() + GAP;
+        return freeY();
+    }
 
-    public int gaugeH() { return hasFuelSlot() ? SLOT : Math.max(SLOT, freeRows() * SLOT); }
+    /** largeur de la jauge : verticale par défaut, HORIZONTALE sous le flux. */
+    public int gaugeW() { return chargeGaugeBelowFlow() ? flowRowW() : GAUGE_W; }
+
+    public int gaugeH() {
+        if (hasFuelSlot()) return SLOT;
+        if (chargeGaugeBelowFlow()) return GAUGE_W;
+        return Math.max(SLOT, freeRows() * SLOT);
+    }
 
     // ── bandeau grue ─────────────────────────────────────────────────────
     /** coin haut-gauche du bouton « Zone » (coords locales au panneau). */

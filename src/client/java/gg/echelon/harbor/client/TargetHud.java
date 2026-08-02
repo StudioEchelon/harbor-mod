@@ -138,10 +138,11 @@ public final class TargetHud {
 
     private static void draw(DrawContext ctx, TextRenderer tr, HudOptions.Hud o,
                              float x, float y, int w, Text name, Text hp, float f) {
-        HarborShaders.rrect(ctx, x, y, w, PANEL_H, 8f, 0xC0000000 | o.rgb(NAVY));
-        ctx.drawText(tr, name, (int) (x + PAD), (int) (y + 4), 0xFF000000 | CREAM, false);
+        // style HUD unifié : panneau noir translucide arrondi
+        HarborShaders.rrect(ctx, x, y, w, PANEL_H, 6f, 0x99000000 | o.rgb(0x000000));
+        ctx.drawText(tr, name, (int) (x + PAD), (int) (y + 4), 0xFFFFFFFF, false);
         ctx.drawText(tr, hp, (int) (x + w - PAD - tr.getWidth(hp)), (int) (y + 4),
-                0xFF000000 | CREAM, false);
+                0xFFFFFFFF, false);
         bar(ctx, o, x + (w - BAR_W) / 2f, y + 15, f);
     }
 

@@ -319,6 +319,7 @@ public final class BattlePass {
                 deny(pl, "Solde CoinZ insuffisant (" + CoinZ.format(DIAMOND_PRICE) + " ❖ requis).");
                 return;
             }
+            CoinZ.flushNow();   // argent réel : durabilité immédiate
             e.diamond = true;
         }
         save();

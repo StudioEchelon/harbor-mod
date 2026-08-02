@@ -30,7 +30,9 @@ public final class WikiCommands {
             for (String name : new String[]{"wiki", "guide", "aide"}) {
                 dispatcher.register(literal(name)
                         .executes(ctx -> open(ctx.getSource().getPlayer(), 0))
-                        .then(argument("categorie", IntegerArgumentType.integer(0, 4))
+                        // 0..9 : 5 articles historiques + labo, runes, reliques,
+                        // tour, accessoires (ajoutés à la fin dans WikiScreen).
+                        .then(argument("categorie", IntegerArgumentType.integer(0, 9))
                                 .executes(ctx -> open(ctx.getSource().getPlayer(),
                                         IntegerArgumentType.getInteger(ctx, "categorie")))));
             }

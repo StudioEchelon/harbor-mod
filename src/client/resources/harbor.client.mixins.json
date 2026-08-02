@@ -12,6 +12,7 @@
     "ChatScreenMixin",
     "GameMenuScreenMixin",
     "ConnectScreenMixin",
+    "DownloadingTerrainScreenMixin",
     "ScoreboardSidebarMixin",
     "HandledScreenAccessor",
     "InventoryScreenMixin",

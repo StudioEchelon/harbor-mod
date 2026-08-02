@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import gg.echelon.harbor.Harbor;
+import gg.echelon.harbor.game.PremiumShop;
 import gg.echelon.harbor.game.Ranks;
 import gg.echelon.harbor.network.PermsActionPayload;
 import gg.echelon.harbor.network.PermsUiPayload;
@@ -288,7 +289,16 @@ public final class Perms {
                 long ms = parseDuration(b.substring(bar + 1).trim());
                 if (!GROUPS.containsKey(grp)) return "Groupe introuvable.";
                 if (ms <= 0) return "Durée invalide (ex. 30d, 12h, 90m).";
-                u.tempGroups.put(grp, System.currentTimeMillis() + ms);
+                if (isShopGroup(grp)) {
+                    // pavillon boutique (founder/vip/vip_plus, cf. PremiumShop.OFFERS) :
+                    // même logique ADDITIVE que shopGrant — ne remplace jamais un
+                    // temporaire déjà payé par le joueur.
+                    long now = System.currentTimeMillis();
+                    long base = Math.max(now, u.tempGroups.getOrDefault(grp, 0L));
+                    u.tempGroups.put(grp, base + ms);
+                } else {
+                    u.tempGroups.put(grp, System.currentTimeMillis() + ms);
+                }
             }
             case 14 -> { PermUser u = resolveUser(a); if (u == null) return "Joueur inconnu."; u.nodes.put(b, Boolean.TRUE); }
             case 15 -> { PermUser u = resolveUser(a); if (u == null) return "Joueur inconnu."; u.nodes.remove(b); }
@@ -328,6 +338,81 @@ public final class Perms {
             var opt = server.getUserCache().findByName(name);
             if (opt.isPresent()) return user(opt.get().getId(), opt.get().getName());
         }
+        return null;
+    }
+
+    // ── API BOUTIQUE PREMIUM (PremiumShop) ─────────────────────────────
+    /** état d'un joueur vis-à-vis d'un grade : 0 = aucun, 1 = temporaire actif,
+     *  2 = permanent. Lecture seule, aucune création d'entrée. */
+    public static int groupState(UUID id, String group) {
+        PermUser u = USERS.get(id);
+        if (u == null) return 0;
+        String g = group.toLowerCase();
+        // possession littérale OU un groupe permanent qui hérite (direct/transitif)
+        // de `g` (ex. vip_plus hérite de vip) : compte comme déjà possédé, sinon
+        // un joueur VIP+ permanent pourrait racheter VIP sans aucun gain.
+        for (String owned : u.groups) if (owned.equals(g) || inheritsFrom(owned, g)) return 2;
+        Long exp = u.tempGroups.get(g);
+        return exp != null && exp > System.currentTimeMillis() ? 1 : 0;
+    }
+
+    /** {@code child} hérite-t-il (directement ou transitivement) de {@code ancestor} ? */
+    private static boolean inheritsFrom(String child, String ancestor) {
+        java.util.Deque<String> stack = new java.util.ArrayDeque<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        stack.push(child);
+        while (!stack.isEmpty()) {
+            String cur = stack.pop();
+            if (!seen.add(cur)) continue;
+            PermGroup pg = GROUPS.get(cur);
+            if (pg == null) continue;
+            for (String p : pg.parents) {
+                if (p.equals(ancestor)) return true;
+                stack.push(p);
+            }
+        }
+        return false;
+    }
+
+    /** expiration (epoch ms) du grade temporaire, 0 si absent. */
+    public static long tempGroupExpiry(UUID id, String group) {
+        PermUser u = USERS.get(id);
+        if (u == null) return 0;
+        Long exp = u.tempGroups.get(group.toLowerCase());
+        return exp == null ? 0 : exp;
+    }
+
+    /**
+     * ACHAT BOUTIQUE : accorde un grade acheté en CoinZ. {@code durationMs <= 0}
+     * = PERMANENT (op 11, purge aussi un éventuel temporaire du même grade) ;
+     * sinon temporaire qui PROLONGE à partir de {@code max(maintenant, expiry
+     * actuelle)} — contrairement à l'op 13 de {@link #apply} qui ÉCRASE (chemin
+     * séparé exprès : l'existant ne bouge pas). Renvoie null si OK, sinon
+     * l'erreur lisible.
+     */
+    /** {@code group} fait-il partie des pavillons vendus en boutique (founder/vip/
+     *  vip_plus) ? Dérivé de {@link PremiumShop#OFFERS} — pas de noms recodés en dur. */
+    private static boolean isShopGroup(String group) {
+        for (PremiumShop.Offer o : PremiumShop.OFFERS) if (o.group().equalsIgnoreCase(group)) return true;
+        return false;
+    }
+
+    public static synchronized String shopGrant(String player, String group, long durationMs) {
+        PermUser u = resolveUser(player == null ? "" : player.trim());
+        if (u == null) return "Joueur inconnu.";
+        String g = group.toLowerCase();
+        if (!GROUPS.containsKey(g)) return "Groupe introuvable.";
+        if (durationMs <= 0) {
+            u.groups.add(g);
+            u.tempGroups.remove(g);   // le permanent absorbe le temporaire
+        } else {
+            if (u.groups.contains(g)) return "Grade déjà permanent.";
+            long now = System.currentTimeMillis();
+            long base = Math.max(now, u.tempGroups.getOrDefault(g, 0L));
+            u.tempGroups.put(g, base + durationMs);
+        }
+        dirty = true;
+        save();
         return null;
     }
 
@@ -548,32 +633,51 @@ public final class Perms {
             Path f = file();
             if (!Files.exists(f)) { seedDefaults(); save(); return; }
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (root.has("groups")) for (var el : root.getAsJsonArray("groups")) {
-                JsonObject o = el.getAsJsonObject();
-                PermGroup g = new PermGroup(o.get("name").getAsString());
-                g.prefix = o.has("prefix") ? o.get("prefix").getAsString() : "";
-                g.weight = o.has("weight") ? o.get("weight").getAsInt() : 0;
-                g.isDefault = o.has("default") && o.get("default").getAsBoolean();
-                if (o.has("parents")) for (var p : o.getAsJsonArray("parents")) g.parents.add(p.getAsString());
-                if (o.has("nodes")) for (var e : o.getAsJsonObject("nodes").entrySet())
-                    g.nodes.put(e.getKey(), e.getValue().getAsBoolean());
-                GROUPS.put(g.name, g);
+            // un grade OU un joueur illisible ne doit pas faire perdre TOUS les
+            // autres — sans ça, une seule ligne corrompue réinitialise en mémoire
+            // les permissions de tout le monde au prochain démarrage.
+            if (root.has("groups")) {
+                int idx = 0;
+                for (var el : root.getAsJsonArray("groups")) {
+                    idx++;
+                    try {
+                        JsonObject o = el.getAsJsonObject();
+                        PermGroup g = new PermGroup(o.get("name").getAsString());
+                        g.prefix = o.has("prefix") ? o.get("prefix").getAsString() : "";
+                        g.weight = o.has("weight") ? o.get("weight").getAsInt() : 0;
+                        g.isDefault = o.has("default") && o.get("default").getAsBoolean();
+                        if (o.has("parents")) for (var p : o.getAsJsonArray("parents")) g.parents.add(p.getAsString());
+                        if (o.has("nodes")) for (var e : o.getAsJsonObject("nodes").entrySet())
+                            g.nodes.put(e.getKey(), e.getValue().getAsBoolean());
+                        GROUPS.put(g.name, g);
+                    } catch (Exception bad) {
+                        Harbor.LOGGER.warn("Harbor — permissions : grade #{} illisible ignoré : {}", idx, bad.toString());
+                    }
+                }
             }
             if (GROUPS.isEmpty()) seedDefaults();
             if (root.has("users")) for (var el : root.getAsJsonArray("users")) {
-                JsonObject o = el.getAsJsonObject();
-                PermUser u = new PermUser(UUID.fromString(o.get("uuid").getAsString()),
-                        o.has("name") ? o.get("name").getAsString() : "?");
-                if (o.has("groups")) for (var g : o.getAsJsonArray("groups")) u.groups.add(g.getAsString());
-                if (o.has("nodes")) for (var e : o.getAsJsonObject("nodes").entrySet())
-                    u.nodes.put(e.getKey(), e.getValue().getAsBoolean());
-                if (o.has("tempGroups")) for (var e : o.getAsJsonObject("tempGroups").entrySet())
-                    u.tempGroups.put(e.getKey(), e.getValue().getAsLong());
-                if (o.has("tempNodes")) for (var e : o.getAsJsonObject("tempNodes").entrySet())
-                    u.tempNodes.put(e.getKey(), e.getValue().getAsLong());
-                u.pruneExpired(System.currentTimeMillis());
-                USERS.put(u.id, u);
+                try {
+                    JsonObject o = el.getAsJsonObject();
+                    PermUser u = new PermUser(UUID.fromString(o.get("uuid").getAsString()),
+                            o.has("name") ? o.get("name").getAsString() : "?");
+                    if (o.has("groups")) for (var g : o.getAsJsonArray("groups")) u.groups.add(g.getAsString());
+                    if (o.has("nodes")) for (var e : o.getAsJsonObject("nodes").entrySet())
+                        u.nodes.put(e.getKey(), e.getValue().getAsBoolean());
+                    if (o.has("tempGroups")) for (var e : o.getAsJsonObject("tempGroups").entrySet())
+                        u.tempGroups.put(e.getKey(), e.getValue().getAsLong());
+                    if (o.has("tempNodes")) for (var e : o.getAsJsonObject("tempNodes").entrySet())
+                        u.tempNodes.put(e.getKey(), e.getValue().getAsLong());
+                    u.pruneExpired(System.currentTimeMillis());
+                    USERS.put(u.id, u);
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — permissions : joueur illisible ignoré : {}", bad.toString());
+                }
             }
+            // grades boutique : créés aussi sur un monde EXISTANT (seedDefaults ne
+            // tourne qu'au premier lancement). APRÈS le parsing des users : save()
+            // plus tôt écraserait le fichier avec une liste de joueurs vide.
+            if (ensureShopGroups()) save();
             Harbor.LOGGER.info("Harbor — permissions chargées : {} grades, {} joueurs.", GROUPS.size(), USERS.size());
         } catch (Exception e) {
             Harbor.LOGGER.error("Chargement permissions impossible", e);
@@ -632,7 +736,58 @@ public final class Perms {
         fondateur.inherit("admin").grant(PermNodes.ALL).grant(PermNodes.PERMS_MANAGE);
         GROUPS.put("fondateur", fondateur);
 
+        ensureShopGroups();
+
         Harbor.LOGGER.info("Harbor — {} grades par défaut créés.", GROUPS.size());
+    }
+
+    /**
+     * PAVILLONS BOUTIQUE (achetés en CoinZ via {@code PremiumShop}) : founder / vip / vip_plus.
+     * Perks de CONFORT uniquement — kit dédié, commandes de confort, kits sans
+     * cooldown pour le VIP+. AUCUN nœud de modération/admin. Créés s'ils
+     * manquent (seed ET mondes existants) ; renvoie true si quelque chose a été créé.
+     *
+     * <p>Inclut aussi {@code tiktok} : grade PROMOTIONNEL temporaire (octroyé par
+     * {@link gg.echelon.harbor.game.Votes} via un site {@code grantGroup} dans
+     * {@code config/harbor-votes.json}, pas achetable). Poids VOLONTAIREMENT sous
+     * founder : purement cosmétique, aucun perk, pour ne jamais dévaluer les
+     * grades payants.</p>
+     */
+    private static boolean ensureShopGroups() {
+        boolean changed = false;
+        if (!GROUPS.containsKey("tiktok")) {
+            PermGroup tiktok = new PermGroup("tiktok", "§8[§f♪ TikTok§8]§r ", 100, false);
+            GROUPS.put("tiktok", tiktok);
+            changed = true;
+        }
+        if (!GROUPS.containsKey("founder")) {
+            // FOUNDER : soutien mensuel accessible (PremiumShop, 500 CoinZ / 30j).
+            // Poids ENTRE le défaut (0) et vip (500). Avantages LÉGERS et non
+            // pay2win : préfixe chat discret + kit purement symbolique (Kits).
+            // AUCUN avantage de combat, aucun nœud staff. Distinct du grade
+            // staff « fondateur » (poids 3000) — id volontairement différent.
+            PermGroup founder = new PermGroup("founder", "§8[§7Founder§8]§r ", 250, false);
+            founder.grant("harbor.kit.founder");    // kit symbolique dédié (Kits)
+            GROUPS.put("founder", founder);
+            changed = true;
+        }
+        if (!GROUPS.containsKey("vip")) {
+            PermGroup vip = new PermGroup("vip", "§8[§dVIP§8]§r ", 500, false);
+            vip.grant("harbor.kit.vip")             // kit premium dédié (Kits)
+               .grant(PermNodes.COMFORT_BYPASS);    // /back /near /top /hat sans grade
+            GROUPS.put("vip", vip);
+            changed = true;
+        }
+        if (!GROUPS.containsKey("vip_plus")) {
+            PermGroup vp = new PermGroup("vip_plus", "§8[§dVIP§5+§8]§r ", 600, false);
+            vp.inherit("vip")
+              .grant("harbor.kit.vip_plus")         // kit premium supérieur
+              .grant(PermNodes.KIT_BYPASS);         // kits sans cooldown
+            GROUPS.put("vip_plus", vp);
+            changed = true;
+        }
+        if (changed) Harbor.LOGGER.info("Harbor — pavillons founder/vip/vip_plus/tiktok créés.");
+        return changed;
     }
 
     private static String slug(String s) {

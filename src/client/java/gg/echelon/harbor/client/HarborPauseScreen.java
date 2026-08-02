@@ -47,13 +47,14 @@ public class HarborPauseScreen extends Screen {
     private record Entry(String label, int color, Runnable action) {}
     private java.util.List<Entry> entries;
 
-    // ── couleurs PROPRES à cet écran (le reste = TEAL/GREEN du kit) ──
-    private static final int TXT = CREAM;               // texte principal
-    private static final int TXT_DIM = 0x99F2E9DA;      // texte secondaire
-    private static final int TXT_FAINT = 0x66F2E9DA;    // texte tertiaire
-    private static final int ACC_GOLD = 0xFFF2B33D;     // en-tête « ta traversée »
-    private static final int ACC_CYAN = 0xFF7FD9FF;     // en-tête « en vocal »
-    private static final int ACC_GREEN = 0xFF9BE8A7;    // en-tête « à bord »
+    // ── couleurs PROPRES à cet écran (fond PNG clair → tout le texte en NOIR,
+    // demande direction : les libellés clairs se noyaient dans le panneau) ──
+    private static final int TXT = 0xFF17130E;          // texte principal (noir)
+    private static final int TXT_DIM = 0x9917130E;      // texte secondaire
+    private static final int TXT_FAINT = 0x6617130E;    // texte tertiaire
+    private static final int ACC_GOLD = 0xFF17130E;     // en-tête « ta traversée »
+    private static final int ACC_CYAN = 0xFF17130E;     // en-tête « en vocal »
+    private static final int ACC_GREEN = 0xFF17130E;    // en-tête « à bord »
     private static final int FOOT = 0x8C1E3A52;         // pied de panneau (navy doux sur fond clair)
 
     public HarborPauseScreen() { super(Text.translatable("harbor.ui.pause.tagline")); }
@@ -66,14 +67,24 @@ public class HarborPauseScreen extends Screen {
             captured = true;
             sfx(gg.echelon.harbor.HarborSounds.UI_FOLDER_OPEN, 1.0f);
         }
-        entries = java.util.List.of(
-                new Entry(tr("harbor.ui.pause.resume"), TEAL, this::close),
-                new Entry(tr("harbor.ui.pause.codex"), LILAC, () -> client.setScreen(new WikiScreen(true))),
-                new Entry(tr("harbor.ui.pause.dungeons"), ORANGE, () -> command("donjons")),
-                new Entry(tr("harbor.ui.pause.voice"), ACC_CYAN, () -> client.setScreen(new VoiceRoomsScreen())),
-                new Entry(tr("harbor.ui.pause.rank"), YELLOW, () -> command("rang")),
-                new Entry(tr("harbor.ui.pause.options"), 0xFF6E8A96, () -> client.setScreen(new HarborOptionsScreen(this, client.options))),
-                new Entry(tr("harbor.ui.pause.quit"), RED, this::quit));
+        // liste dynamique : les entrées « Replay » et « Mods » n'existent que
+        // si le mod correspondant est chargé (cf. ModsBridge — nos écrans
+        // remplacent ceux où ReplayMod et Mod Menu posent leurs boutons, c'est
+        // donc à nous de rouvrir la porte).
+        java.util.List<Entry> list = new java.util.ArrayList<>();
+        list.add(new Entry(tr("harbor.ui.pause.resume"), TEAL, this::close));
+        list.add(new Entry(tr("harbor.ui.pause.codex"), LILAC, () -> client.setScreen(new WikiScreen(true))));
+        list.add(new Entry(tr("harbor.ui.pause.dungeons"), ORANGE, () -> command("donjons")));
+        list.add(new Entry(tr("harbor.ui.pause.voice"), ACC_CYAN, () -> client.setScreen(new VoiceRoomsScreen())));
+        list.add(new Entry(tr("harbor.ui.pause.rank"), YELLOW, () -> command("rang")));
+        list.add(new Entry(tr("harbor.ui.pause.huds"), TEAL, () -> client.setScreen(new HudEditScreen(this))));
+        list.add(new Entry(tr("harbor.ui.pause.options"), 0xFF6E8A96,
+                () -> client.setScreen(new HarborOptionsScreen(this, client.options))));
+        if (ModsBridge.available()) {
+            list.add(new Entry(tr("harbor.ui.pause.mods"), 0xFF6E8A96, () -> ModsBridge.open(this)));
+        }
+        list.add(new Entry(tr("harbor.ui.pause.quit"), RED, this::quit));
+        entries = java.util.List.copyOf(list);
     }
 
     private void sfx(net.minecraft.sound.SoundEvent e, float pitch) {
@@ -136,7 +147,7 @@ public class HarborPauseScreen extends Screen {
         ctx.getMatrices().translate(bx + bw / 2f, y + bh / 2f, 0);
         ctx.getMatrices().scale(sc, sc, 1f);
         ctx.drawText(textRenderer, t, -textRenderer.getWidth(t) / 2, -textRenderer.fontHeight / 2,
-                0xFFF3F8FF, false);
+                0xFF17130E, false);
         ctx.getMatrices().pop();
     }
 

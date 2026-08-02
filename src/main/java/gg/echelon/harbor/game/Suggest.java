@@ -66,4 +66,9 @@ public final class Suggest {
     public static final SuggestionProvider<ServerCommandSource> GROUPS =
             (ctx, builder) -> CommandSource.suggestMatching(
                     gg.echelon.harbor.game.perms.Perms.getGroupNames(), builder);
+
+    /** Ids des sites de vote configurés (config/harbor-votes.json). */
+    public static final SuggestionProvider<ServerCommandSource> VOTE_SITES =
+            (ctx, builder) -> CommandSource.suggestMatching(
+                    VoteSites.all().stream().map(VoteSites.Site::id).toList(), builder);
 }

@@ -82,6 +82,9 @@ public final class HudOptions {
     public static final Hud jobXp       = new Hud("jobXp", BC);
     public static final Hud sidebar     = new Hud("sidebar", MR);
     public static final Hud combo       = new Hud("combo", MC);
+    /** FIRESTREAK : barre de série de CONNEXIONS ({@link FirestreakHud}).
+     *  Rien à voir avec la série de votes. */
+    public static final Hud firestreak  = new Hud("firestreak", TL);
 
     // ── overlays PvP (classiques Lunar/Badlion, DA Harbor) ──
     // Tous MASQUÉS par défaut sauf `effects` : on n'impose rien à l'écran d'un
@@ -92,7 +95,8 @@ public final class HudOptions {
     public static final Hud ping       = new Hud("ping", TL, false);
     public static final Hud coords     = new Hud("coords", TL, false);
     public static final Hud speed      = new Hud("speed", TL, false);
-    public static final Hud armor      = new Hud("armor", BR, false);
+    /** résumé armure + mains — VISIBLE par défaut (demande direction). */
+    public static final Hud armor      = new Hud("armor", BR, true);
     /** SEUL overlay PvP visible par défaut (remplace l'affichage vanilla). */
     public static final Hud effects    = new Hud("effects", TR, true);
     public static final Hud keystrokes = new Hud("keystrokes", ML, false);
@@ -106,6 +110,7 @@ public final class HudOptions {
     static final Hud[] ALL = {
             toast, achievement, quest, clanEvent, worldEvent, oceanEvent,
             voyage, tpRequest, thanks, joinFeed, infoFeed, jobToast, jobXp, sidebar, combo,
+            firestreak,
             fps, cps, ping, coords, speed, armor, effects, keystrokes, target, waypoint
     };
 

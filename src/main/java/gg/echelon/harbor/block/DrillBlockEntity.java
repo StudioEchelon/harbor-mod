@@ -56,6 +56,10 @@ public class DrillBlockEntity extends AutoMachineBlockEntity {
     public int depth() { return depth; }
     public boolean finished() { return finished; }
 
+    @Override public gg.echelon.harbor.screen.MachineKind kind() {
+        return gg.echelon.harbor.screen.MachineKind.DRILL;
+    }
+
     @Override protected int cycleTicks() {
         return DIG_MIN_TICKS + (world == null ? 0
                 : world.random.nextInt(DIG_MAX_TICKS - DIG_MIN_TICKS + 1));

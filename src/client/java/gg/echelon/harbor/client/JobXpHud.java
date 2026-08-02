@@ -77,12 +77,11 @@ public final class JobXpHud {
         int x = (sw - BAR_W) / 2, y = sh - 64;
         int accent = JobsUi.color(jb);
 
-        // cuve + remplissage + fin liseré
-        HarborShaders.rrect(ctx, x, y, BAR_W, BAR_H, 2.5f, mulA(0xC0101418, a));
+        // cuve + remplissage (style unifié : pas de liseré)
+        HarborShaders.rrect(ctx, x, y, BAR_W, BAR_H, 2.5f, mulA(0x99000000, a));
         if (fill > 0f)
             HarborShaders.rrect(ctx, x + 1, y + 1, (BAR_W - 2) * MathHelper.clamp(fill, 0f, 1f),
                     BAR_H - 2, 1.5f, mulA(accent, a));
-        HarborShaders.outline(ctx, x, y, BAR_W, BAR_H, 2.5f, 1f, mulA(accent, a * 0.5f));
 
         // « +12 ⛏ MINEUR » à 75 %, centré au-dessus, + « Niv N » à droite
         var tr = mc.textRenderer;

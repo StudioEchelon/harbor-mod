@@ -208,7 +208,15 @@ public final class CoinZ {
             Path f = file();
             if (!Files.exists(f)) return;
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
-            for (var e : root.entrySet()) BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+            for (var e : root.entrySet()) {
+                // une entrée illisible ne doit pas faire perdre le solde de TOUT LE MONDE —
+                // CoinZ est de l'argent réel dépensé.
+                try {
+                    BALANCES.put(UUID.fromString(e.getKey()), e.getValue().getAsLong());
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — CoinZ : entrée illisible ignorée ({}) : {}", e.getKey(), bad.toString());
+                }
+            }
             Harbor.LOGGER.info("Harbor — CoinZ : {} solde(s) chargé(s).", BALANCES.size());
         } catch (Exception e) {
             Harbor.LOGGER.error("Chargement CoinZ impossible", e);

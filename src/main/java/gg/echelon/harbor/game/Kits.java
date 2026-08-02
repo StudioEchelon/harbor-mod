@@ -141,6 +141,53 @@ public final class Kits {
         outils.items.add(new ItemStack(Items.IRON_SHOVEL));
         outils.items.add(new ItemStack(Items.SHEARS));
         DEFS.put(outils.name, outils);
+
+        seedPremiumKits();
+    }
+
+    /**
+     * KITS PREMIUM (grades boutique vip / vip_plus — cf. PremiumShop). Créés
+     * s'ils MANQUENT, y compris sur un monde existant (le seed normal ne tourne
+     * qu'au premier lancement). Contenu volontairement correct sans être pété —
+     * le staff ajuste ensuite via l'éditeur ({@code /kit edit vip}). Renvoie
+     * true si quelque chose a été créé.
+     */
+    private static boolean seedPremiumKits() {
+        boolean changed = false;
+        if (!DEFS.containsKey("founder") && DEFS.size() < MAX_KITS) {
+            // FOUNDER : kit SYMBOLIQUE (soutien mensuel, pas un avantage) —
+            // du pain, un peu d'xp et des fusées pour parader. Zéro combat.
+            KitDef founder = new KitDef("founder", "Le clin d'œil du Founder", 24 * 3600, "harbor.kit.founder");
+            founder.items.add(new ItemStack(Items.BREAD, 8));
+            founder.items.add(new ItemStack(Items.EXPERIENCE_BOTTLE, 4));
+            founder.items.add(new ItemStack(Items.FIREWORK_ROCKET, 3));
+            DEFS.put(founder.name, founder);
+            changed = true;
+        }
+        if (!DEFS.containsKey("vip") && DEFS.size() < MAX_KITS) {
+            KitDef vip = new KitDef("vip", "Le coup de pouce du VIP", 24 * 3600, "harbor.kit.vip");
+            vip.items.add(new ItemStack(Items.IRON_SWORD));
+            vip.items.add(new ItemStack(Items.IRON_PICKAXE));
+            vip.items.add(new ItemStack(Items.COOKED_BEEF, 16));
+            vip.items.add(new ItemStack(Items.GOLDEN_APPLE, 2));
+            vip.items.add(new ItemStack(Items.EXPERIENCE_BOTTLE, 8));
+            vip.items.add(new ItemStack(Items.IRON_INGOT, 16));
+            DEFS.put(vip.name, vip);
+            changed = true;
+        }
+        if (!DEFS.containsKey("vip_plus") && DEFS.size() < MAX_KITS) {
+            KitDef vp = new KitDef("vip_plus", "Le grand large du VIP+", 24 * 3600, "harbor.kit.vip_plus");
+            vp.items.add(new ItemStack(Items.DIAMOND_SWORD));
+            vp.items.add(new ItemStack(Items.DIAMOND_PICKAXE));
+            vp.items.add(new ItemStack(Items.COOKED_BEEF, 32));
+            vp.items.add(new ItemStack(Items.GOLDEN_APPLE, 4));
+            vp.items.add(new ItemStack(Items.EXPERIENCE_BOTTLE, 16));
+            vp.items.add(new ItemStack(Items.DIAMOND, 8));
+            vp.items.add(new ItemStack(Items.ENDER_PEARL, 4));
+            DEFS.put(vp.name, vp);
+            changed = true;
+        }
+        return changed;
     }
 
     public static void init() {
@@ -159,13 +206,14 @@ public final class Kits {
         PayloadTypeRegistry.playC2S().register(KitSavePayload.ID, KitSavePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(KitManagePayload.ID, KitManagePayload.CODEC);
 
-        ServerPlayNetworking.registerGlobalReceiver(KitClaimPayload.ID, (payload, ctx) -> {
-            ServerPlayerEntity pl = ctx.player();
-            // le serveur re-vérifie tout (kit existant + cooldown) — jamais confiance au client
-            boolean bypass = Perms.has(pl, PermNodes.KIT_BYPASS);
-            claim(pl, payload.name(), bypass);
-            sendData(pl);   // rafraîchit les anneaux de cooldown de la caisse
-        });
+        ServerPlayNetworking.registerGlobalReceiver(KitClaimPayload.ID, (payload, ctx) ->
+                ctx.player().server.execute(() -> {
+                    ServerPlayerEntity pl = ctx.player();
+                    // le serveur re-vérifie tout (kit existant + cooldown) — jamais confiance au client
+                    boolean bypass = Perms.has(pl, PermNodes.KIT_BYPASS);
+                    claim(pl, payload.name(), bypass);
+                    sendData(pl);   // rafraîchit les anneaux de cooldown de la caisse
+                }));
 
         // gestion : ouvrir l'éditeur / supprimer (staff)
         ServerPlayNetworking.registerGlobalReceiver(KitManagePayload.ID, (payload, ctx) ->
@@ -538,6 +586,8 @@ public final class Kits {
                 if (!d.name.isEmpty()) DEFS.put(d.name.toLowerCase(), d);
             }
             if (DEFS.isEmpty()) { seedDefaults(); saveDefs(); }
+            // kits premium vip/vip_plus : ajoutés aussi sur un monde existant
+            else if (seedPremiumKits()) saveDefs();
             Harbor.LOGGER.info("Harbor — {} kits chargés.", DEFS.size());
         } catch (Exception ex) {
             Harbor.LOGGER.error("Chargement définitions de kits impossible", ex);

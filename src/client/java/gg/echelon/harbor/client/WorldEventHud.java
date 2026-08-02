@@ -39,9 +39,6 @@ public final class WorldEventHud {
     };
     /** flèches de cap : 8 secteurs (N, NE, E, SE, S, SO, O, NO). */
     private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
-    /** jade profond — coque du HUD, DA timbre (couleur propre à cet écran). */
-    private static final int TEAL_DEEP = 0xFF123D30;
-
     private WorldEventHud() {}
 
     public static void init() {
@@ -105,26 +102,23 @@ public final class WorldEventHud {
         int x = (ctx.getScaledWindowWidth() - w) / 2;
         int y = 44;   // SOUS la bannière des événements-océan (y=8, h=30)
 
-        // DA timbre : coque en material TOON (pas STAMP — c'est un badge, pas un
-        // panneau ; « deux materials, jamais mélangés sur un même élément »).
-        HarborShaders.shadow(ctx, x + 1, y + 3, w, h, 10, 7f, 0x5A000000);
-        HarborShaders.toon(ctx, x, y, w, h, 10, TEAL_DEEP, true);
+        // style HUD unifié : panneau noir translucide arrondi, aucun ornement
+        HarborShaders.rrect(ctx, x, y, w, h, 6, 0x99000000);
 
-        // pastille accent : pulse pendant l'apparition (state 0) pour attirer l'œil
+        // accent conservé sur la barre seulement (pulse pendant l'apparition)
         int dot = accent;
         if (s.state() == 0) {
             float pulse = 0.55f + 0.45f * (float) Math.sin(now * 0.012);
             dot = (accent & 0x00FFFFFF) | ((int) (pulse * 255) << 24);
         }
-        HarborShaders.rrect(ctx, x + 10, y + 7, 4, h - 14, 2, dot);
 
-        ctx.drawText(tr, name, x + 21, y + 6, 0xFFF2E9DA, false);
+        ctx.drawText(tr, name, x + 11, y + 6, 0xFFFFFFFF, false);
         ctx.drawText(tr, info, x + w - 11 - infoW, y + 6, 0xFFB9C6CE, false);
 
         // barre de progression (temps restant)
         int total = Math.max(1, s.state() == 0 ? s.secondsLeft() : s.secondsLeft() + (int) ((now - s.receivedMs()) / 1000));
         float frac = MathHelper.clamp(secs / total, 0f, 1f);
-        int bx = x + 21, bw = w - 32;
+        int bx = x + 11, bw = w - 22;
         HarborShaders.rrect(ctx, bx, y + h - 9, bw, 4, 2, 0x30FFFFFF);
         if (frac > 0f) HarborShaders.rrect(ctx, bx, y + h - 9, bw * frac, 4, 2, dot);
 

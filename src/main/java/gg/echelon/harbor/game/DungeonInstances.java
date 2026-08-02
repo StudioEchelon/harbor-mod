@@ -52,7 +52,7 @@ public final class DungeonInstances {
     private static final int SPACING = 96;
 
     /** distance minimale tolérée entre deux centres d'arène vivants. */
-    private static final int MIN_SEP = 80;
+    private static final int MIN_SEP = 96;
 
     private static final class Slot {
         UUID owner;

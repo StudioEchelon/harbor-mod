@@ -106,18 +106,20 @@ public class HubScreen extends Screen {
                 new Shortcut(new ItemStack(Items.OAK_BOAT),         "harbor.ui.hub.raft",    "raft",       CYAN),
                 new Shortcut(new ItemStack(Items.SKELETON_SKULL),   "harbor.ui.hub.donjons", "donjons",    CYAN),
                 new Shortcut(new ItemStack(Items.RED_BED),          "harbor.ui.hub.home",    "homes",      CYAN),
-                new Shortcut(new ItemStack(Items.FILLED_MAP),       "harbor.ui.hub.voyages", "voyages",    ORANGE),
-                new Shortcut(new ItemStack(Items.MAP),              "harbor.ui.hub.carte",   "carte",      CYAN),
+                // Voyages/Carte retirés de la navigation (pas prêts pour un lancement :
+                // grappin/cartes au trésor gardent leurs accroches internes, seul l'accès
+                // écran est coupé — voir Voyages.java, commandes désactivées de même).
                 new Shortcut(new ItemStack(Items.KNOWLEDGE_BOOK),   "harbor.ui.hub.wiki",    "wiki",       YELLOW),
                 new Shortcut(new ItemStack(Items.WHITE_BANNER),     "harbor.ui.hub.clan",    "clan",       TEAL),
                 new Shortcut(new ItemStack(Items.WRITABLE_BOOK),    "harbor.ui.hub.journal", "journal",    TEAL),
+                new Shortcut(new ItemStack(Items.BREWING_STAND),    "harbor.ui.hub.labo",    "labo",       LILAC),
                 new Shortcut(new ItemStack(Items.DIAMOND),          "harbor.ui.hub.coinz",   "coinz",      TEAL),
                 new Shortcut(new ItemStack(Items.EMERALD),          "harbor.ui.hub.shop",    "marchand",   ORANGE),
                 new Shortcut(new ItemStack(Items.CHEST),            "harbor.ui.hub.kits",    "kits",       ORANGE),
                 new Shortcut(new ItemStack(Items.NETHER_STAR),      "harbor.ui.hub.bp",      "battlepass", ORANGE),
                 new Shortcut(new ItemStack(Items.PAPER),            "harbor.ui.hub.vote",    "vote",       ORANGE),
         };
-        groupStart = new int[]{0, 8, 11, flat.length};
+        groupStart = new int[]{0, 6, 10, flat.length};
         groupTitle = new Text[]{
                 HarborUi.bold(t(tr("harbor.ui.hub.group.nav").toUpperCase())),
                 HarborUi.bold(t(tr("harbor.ui.hub.group.social").toUpperCase())),

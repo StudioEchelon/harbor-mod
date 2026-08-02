@@ -230,7 +230,8 @@ public final class LuckyDrift {
     /** envoie au joueur la table des poids et lui ouvre le CATALOGUE. */
     public static void openCatalog(ServerPlayerEntity sp) {
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(sp,
-                new gg.echelon.harbor.network.LuckyCatalogPayload(weightsCopy()));
+                new gg.echelon.harbor.network.LuckyCatalogPayload(
+                        weightsCopy(), JobLucky.weightsCopy(), (byte) 0));
     }
 
     // ═══════════════ BLOCS TEMPORAIRES (cage / toile / neige) ═════════════
@@ -402,7 +403,8 @@ public final class LuckyDrift {
 
         if (pl instanceof ServerPlayerEntity sp) {
             net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(sp,
-                    new gg.echelon.harbor.network.LuckySpinPayload((byte) outcome, SPIN_MS));
+                    new gg.echelon.harbor.network.LuckySpinPayload(
+                            (byte) outcome, SPIN_MS, (byte) -1));
             // le levier se baisse : cliquetis d'amorce, le reste vient de l'écran
             world.playSound(null, BlockPos.ofFloored(pos),
                     SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), SoundCategory.PLAYERS, 0.8f, 1.4f);

@@ -33,7 +33,8 @@ import java.util.List;
  *       {@link ScarecrowBlock#repairValue}.</li>
  * </ul>
  */
-public class ScarecrowBlockEntity extends BlockEntity {
+public class ScarecrowBlockEntity extends BlockEntity
+        implements gg.echelon.harbor.screen.UtilityMachine {
 
     /** rayon d'effarouchement (blocs). */
     public static final int RADIUS = 10;
@@ -56,6 +57,30 @@ public class ScarecrowBlockEntity extends BlockEntity {
         if (healed > 0) { durability += healed; markDirty(); }
         return healed;
     }
+
+    // ── écran DA métal (clic droit) ──────────────────────────────────────
+    @Override
+    public gg.echelon.harbor.screen.UtilityKind utilityKind() {
+        return gg.echelon.harbor.screen.UtilityKind.SCARECROW;
+    }
+
+    /** {durabilité, durabilité max, rayon, corbeaux repoussés}. */
+    private final net.minecraft.screen.PropertyDelegate props =
+            new net.minecraft.screen.PropertyDelegate() {
+        @Override public int get(int index) {
+            return switch (index) {
+                case 0 -> durability;
+                case 1 -> MAX_DURABILITY;
+                case 2 -> RADIUS;
+                case 3 -> scaredTotal;
+                default -> 0;
+            };
+        }
+        @Override public void set(int index, int value) { }
+        @Override public int size() { return gg.echelon.harbor.screen.UtilityKind.PROPS; }
+    };
+
+    @Override public net.minecraft.screen.PropertyDelegate utilityProps() { return props; }
 
     void tickServer() {
         ServerWorld world = (ServerWorld) getWorld();

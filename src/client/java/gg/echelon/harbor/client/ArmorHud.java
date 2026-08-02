@@ -21,7 +21,7 @@ import net.minecraft.text.Text;
 public final class ArmorHud {
 
     private static final int NAVY = 0x0D181E, CREAM = 0xF2E9DA, RED = 0xE0705C, GOLD = 0xF2B33D;
-    private static final int CELL = 20, GAP = 2, SLOTS = 5;
+    private static final int CELL = 20, GAP = 2, SLOTS = 6;
     static final int W = CELL * SLOTS + GAP * (SLOTS - 1);   // 108
     static final int H = 28;
 
@@ -59,6 +59,7 @@ public final class ArmorHud {
         put(2, inv.getArmorStack(1));
         put(3, inv.getArmorStack(0));
         put(4, mc.player.getMainHandStack());
+        put(5, mc.player.getOffHandStack());
     }
 
     private static void put(int i, ItemStack s) {
@@ -96,7 +97,8 @@ public final class ArmorHud {
         for (Slot s : slots) if (!s.stack.isEmpty()) { any = true; break; }
         if (!any) return;
 
-        HarborShaders.rrect(ctx, x - 3, y - 3, W + 6, H + 6, 7f, 0xA0000000 | o.rgb(NAVY));
+        // style HUD unifié : panneau noir translucide arrondi
+        HarborShaders.rrect(ctx, x - 3, y - 3, W + 6, H + 6, 6f, 0x99000000 | o.rgb(0x000000));
         for (int i = 0; i < slots.length; i++) {
             Slot s = slots[i];
             if (s.stack.isEmpty()) continue;
@@ -116,9 +118,9 @@ public final class ArmorHud {
         ItemStack[] items = {
                 new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
                 new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS),
-                new ItemStack(Items.DIAMOND_SWORD),
+                new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.SHIELD),
         };
-        int[] pcts = {92, 64, 41, 7, 100};
+        int[] pcts = {92, 64, 41, 7, 100, 83};
         for (int i = 0; i < SLOTS; i++) { fake[i] = new Slot(); fake[i].set(items[i], pcts[i]); }
 
         HudAnchors.push(ctx, o);

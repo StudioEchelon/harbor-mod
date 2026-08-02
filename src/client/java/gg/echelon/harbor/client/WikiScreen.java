@@ -79,6 +79,14 @@ public class WikiScreen extends Screen {
             new Category(ORANGE, "explore"),
             new Category(LILAC,  "progress"),
             new Category(YELLOW, "commands"),
+            // Systèmes qui n'avaient AUCUNE documentation en jeu jusqu'ici.
+            // AJOUTÉS À LA FIN : les index 0..4 voyagent dans WikiOpenPayload
+            // et sont cités par l'onboarding — les décaler casserait les liens.
+            new Category(LILAC,  "lab"),
+            new Category(TEAL,   "runes"),
+            new Category(ORANGE, "relics"),
+            new Category(CYAN,   "tower"),
+            new Category(GREEN,  "accessories"),
     };
 
     // ── encres PROPRES au navigateur de crafts (fond menthe clair) ────────

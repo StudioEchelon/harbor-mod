@@ -130,16 +130,12 @@ public class CraneBlock extends BlockWithEntity {
             return ActionResult.SUCCESS;
         }
 
-        // inventaire : coffre vanilla 9 slots (extraction hopper par le bas)
-        // + une ligne d'état en barre d'action, pour qu'un simple clic droit
-        // main vide ne renvoie JAMAIS un coffre vide sans explication.
+        // ÉCRAN DE MACHINE (DA métal) — la grue est une MachineKind.CRANE : elle
+        // ouvre HarborMachineScreen (grille de butin, jauge de carburant, bouton
+        // Zone), plus le coffre vanilla 9×1 qui la faisait passer pour un bloc
+        // de rangement quelconque.
         report(be, world, pos, player, true);
-        if (player instanceof ServerPlayerEntity spl) {
-            spl.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-                    (syncId, inv, p) -> new GenericContainerScreenHandler(
-                            ScreenHandlerType.GENERIC_9X1, syncId, inv, be, 1),
-                    Text.translatable("block.harbor.crane")));
-        }
+        if (player instanceof ServerPlayerEntity spl) spl.openHandledScreen(be);
         return ActionResult.SUCCESS;
     }
 

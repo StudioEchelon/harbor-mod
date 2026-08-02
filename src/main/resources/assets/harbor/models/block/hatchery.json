@@ -1,8 +1,131 @@
 {
- "parent": "minecraft:block/cube_bottom_top",
+ "parent": "minecraft:block/block",
  "textures": {
-  "top": "minecraft:block/prismarine_bricks",
-  "side": "minecraft:block/prismarine",
-  "bottom": "minecraft:block/dark_prismarine"
- }
+  "particle": "minecraft:block/prismarine",
+  "base": "minecraft:block/dark_prismarine",
+  "wall": "minecraft:block/prismarine",
+  "trim": "minecraft:block/prismarine_bricks",
+  "glow": "minecraft:block/sea_lantern"
+ },
+ "elements": [
+  {
+   "__comment": "socle plein",
+   "from": [0, 0, 0], "to": [16, 3, 16],
+   "faces": {
+    "down":  {"texture": "#base", "cullface": "down"},
+    "up":    {"texture": "#base"},
+    "north": {"texture": "#base", "cullface": "north"},
+    "south": {"texture": "#base", "cullface": "south"},
+    "west":  {"texture": "#base", "cullface": "west"},
+    "east":  {"texture": "#base", "cullface": "east"}
+   }
+  },
+  {
+   "__comment": "paroi nord du bassin",
+   "from": [0, 3, 0], "to": [16, 10, 2],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#wall", "cullface": "north"},
+    "south": {"texture": "#wall"},
+    "west":  {"texture": "#wall"},
+    "east":  {"texture": "#wall"}
+   }
+  },
+  {
+   "__comment": "paroi sud",
+   "from": [0, 3, 14], "to": [16, 10, 16],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#wall"},
+    "south": {"texture": "#wall", "cullface": "south"},
+    "west":  {"texture": "#wall"},
+    "east":  {"texture": "#wall"}
+   }
+  },
+  {
+   "__comment": "paroi ouest",
+   "from": [0, 3, 2], "to": [2, 10, 14],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#wall"},
+    "south": {"texture": "#wall"},
+    "west":  {"texture": "#wall", "cullface": "west"},
+    "east":  {"texture": "#wall"}
+   }
+  },
+  {
+   "__comment": "paroi est",
+   "from": [14, 3, 2], "to": [16, 10, 14],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#wall"},
+    "south": {"texture": "#wall"},
+    "west":  {"texture": "#wall"},
+    "east":  {"texture": "#wall", "cullface": "east"}
+   }
+  },
+  {
+   "__comment": "pilier de coin NO",
+   "from": [0, 3, 0], "to": [3, 12, 3],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#trim"}, "south": {"texture": "#trim"},
+    "west":  {"texture": "#trim"}, "east":  {"texture": "#trim"}
+   }
+  },
+  {
+   "__comment": "pilier de coin NE",
+   "from": [13, 3, 0], "to": [16, 12, 3],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#trim"}, "south": {"texture": "#trim"},
+    "west":  {"texture": "#trim"}, "east":  {"texture": "#trim"}
+   }
+  },
+  {
+   "__comment": "pilier de coin SO",
+   "from": [0, 3, 13], "to": [3, 12, 16],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#trim"}, "south": {"texture": "#trim"},
+    "west":  {"texture": "#trim"}, "east":  {"texture": "#trim"}
+   }
+  },
+  {
+   "__comment": "pilier de coin SE",
+   "from": [13, 3, 13], "to": [16, 12, 16],
+   "faces": {
+    "up":    {"texture": "#trim"},
+    "north": {"texture": "#trim"}, "south": {"texture": "#trim"},
+    "west":  {"texture": "#trim"}, "east":  {"texture": "#trim"}
+   }
+  },
+  {
+   "__comment": "grappe d'œufs luisants 1",
+   "from": [5, 3, 6], "to": [8, 6, 9],
+   "faces": {
+    "up":    {"texture": "#glow"},
+    "north": {"texture": "#glow"}, "south": {"texture": "#glow"},
+    "west":  {"texture": "#glow"}, "east":  {"texture": "#glow"}
+   }
+  },
+  {
+   "__comment": "grappe d'œufs luisants 2 (la plus haute)",
+   "from": [8, 3, 8], "to": [11, 7, 11],
+   "faces": {
+    "up":    {"texture": "#glow"},
+    "north": {"texture": "#glow"}, "south": {"texture": "#glow"},
+    "west":  {"texture": "#glow"}, "east":  {"texture": "#glow"}
+   }
+  },
+  {
+   "__comment": "grappe d'œufs luisants 3",
+   "from": [6, 3, 9], "to": [9, 5, 12],
+   "faces": {
+    "up":    {"texture": "#glow"},
+    "north": {"texture": "#glow"}, "south": {"texture": "#glow"},
+    "west":  {"texture": "#glow"}, "east":  {"texture": "#glow"}
+   }
+  }
+ ]
 }

@@ -12,9 +12,6 @@ import net.minecraft.block.entity.BlockEntityTicker;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.ScreenHandlerType;
-import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
@@ -103,12 +100,8 @@ public class DrillBlock extends BlockWithEntity {
             return ActionResult.SUCCESS;
         }
 
-        if (player instanceof ServerPlayerEntity spl) {
-            spl.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-                    (syncId, inv, p) -> new GenericContainerScreenHandler(
-                            ScreenHandlerType.GENERIC_9X1, syncId, inv, be, 1),
-                    Text.translatable("block.harbor.drill")));
-        }
+        // écran Harbor (DA métal) : état, jauge de charges, 9 slots de butin
+        if (player instanceof ServerPlayerEntity spl) spl.openHandledScreen(be);
         return ActionResult.SUCCESS;
     }
 

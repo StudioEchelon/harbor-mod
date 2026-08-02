@@ -575,7 +575,8 @@ public class HarborClient implements ClientModInitializer {
         // aucun spoiler possible même en plein tirage.
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LuckyCatalogPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
-                        ctx.client().setScreen(new LuckyCatalogScreen(payload.weights()))));
+                        ctx.client().setScreen(new LuckyCatalogScreen(
+                                payload.weights(), payload.jobWeights(), payload.tab()))));
 
         // boutique du serveur (/shop) : catalogue complet → ouvre l'écran ;
         // résultat de transaction → solde faisant autorité + retour sonore
@@ -645,10 +646,24 @@ public class HarborClient implements ClientModInitializer {
         ClientPerf.hud("cargo-hud", 
                 (ctx, tick) -> renderCargoHud(ctx));
 
+        // /firestreak → série de CONNEXIONS : alimente le HUD, et ouvre l'écran
+        // seulement si le serveur l'a demandé (open=true).
+        FirestreakHud.init();
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.FirestreakDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    FirestreakHud.accept(payload);
+                    if (ctx.client().currentScreen instanceof FirestreakScreen fs) fs.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new FirestreakScreen(payload));
+                }));
+
         // /vote → écran des sites de vote
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoteDataPayload.ID,
-                (payload, ctx) -> ctx.client().execute(() ->
-                        ctx.client().setScreen(new VoteScreen(payload.votes()))));
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    // rafraîchit l'écran s'il est déjà ouvert (le serveur repousse
+                    // l'état après chaque vote validé), sinon l'ouvre.
+                    if (ctx.client().currentScreen instanceof VoteScreen vs) vs.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new VoteScreen(payload));
+                }));
 
         // /quetes, /daily → objectifs du jour (open=false : simple refresh)
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.QuestsDataPayload.ID,
@@ -696,6 +711,12 @@ public class HarborClient implements ClientModInitializer {
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.update(payload);
                     else ctx.client().setScreen(new CoinzScreen(payload));
+                }));
+
+        // onglet BOUTIQUE premium du portefeuille (état vip/vip_plus + retours d'achat)
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.PremiumShopUiPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.updateShop(payload);
                 }));
 
         // /warps → carte marine
@@ -817,9 +838,8 @@ public class HarborClient implements ClientModInitializer {
                 // (pas de glyphe emoji ici : la police Harbor n'est pas garantie
                 //  de le porter — un carré de remplacement serait pire que rien)
                 float sx = sw2 / 2f + 91 - 8 - 10 * 8 - 9;
-                HarborShaders.rrect(ctx, sx, y + 0.5f, 6f, 6f, 3f, 0xFF22331A);
+                HarborShaders.rrect(ctx, sx, y + 0.5f, 6f, 6f, 3f, 0x99000000);
                 HarborShaders.rrect(ctx, sx + 1f, y + 5.5f - 4f * sal, 4f, 4f * sal, 1.5f, 0xFF7FA24A);
-                HarborShaders.outline(ctx, sx, y + 0.5f, 6f, 6f, 3f, 1f, 0xFF9ABF5C);
             }
         });
 
@@ -1034,6 +1054,9 @@ public class HarborClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.DungeonDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new DungeonsScreen(payload))));
+        // /tour : le serveur pousse l'état de la Tour de combat → écran dédié
+        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.TowerDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new TowerScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.EcheloniumDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new EcheloniumScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MarketDataPayload.ID,

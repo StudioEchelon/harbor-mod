@@ -117,12 +117,11 @@ public final class InfoFeedHud {
         float x = 6 - (1f - a) * 8;                    // léger glissement depuis la gauche
         float y = sh / 2f - 46 + i * (LINE_H + GAP);
 
-        HarborShaders.rrect(ctx, x, y, w, LINE_H, 5.5f,
-                ((int) (0xB4 * a) << 24) | HudOptions.infoFeed.rgb(NAVY));
-        HarborShaders.rrect(ctx, x + 2, y + 3, BAR_W, LINE_H - 6, 1f,
-                ((int) (0xFF * a) << 24) | accent);
+        // style HUD unifié : pastille noire translucide arrondie, aucune barrette accent
+        HarborShaders.rrect(ctx, x, y, w, LINE_H, 6f,
+                ((int) (0x99 * a) << 24) | HudOptions.infoFeed.rgb(0x000000));
         ctx.drawText(tr, line, (int) (x + PAD_X + BAR_W), (int) (y + 3),
-                ((int) (0xFF * a) << 24) | INK, false);
+                ((int) (0xFF * a) << 24) | 0xFFFFFF, false);
     }
 
     /** aperçu pour l'éditeur de HUD : 3 lignes factices, retourne la boîte écran. */

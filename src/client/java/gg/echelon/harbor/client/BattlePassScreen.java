@@ -134,7 +134,7 @@ public class BattlePassScreen extends Screen {
         xpText = t(done ? tr("harbor.ui.battlepass.done")
                 : fmt(d.xpInto()) + " / " + fmt(d.xpNeed()) + " XP");
         goldBal = t("⛃ " + fmt(d.gold()));
-        coinzBal = t("❖ " + fmt(d.coinz()));
+        coinzBal = t(fmt(d.coinz()));   // le ❖ est remplacé par le blit de CoinIcon
         btnGoldText = HarborUi.bold(t(d.ownedGold()
                 ? "✔ " + tr(ROW_KEYS[1])
                 : tr("harbor.ui.battlepass.buy_gold_btn", fmt(d.goldPrice()))));
@@ -265,9 +265,15 @@ public class BattlePassScreen extends Screen {
         if (rw > 40) {
             Text tt = timeText(data.secondsLeft());
             ctx.drawText(textRenderer, tt, ix + iw - pad - textRenderer.getWidth(tt), hy, CREAM_SOFT, false);
-            int gw = textRenderer.getWidth(goldBal), cw = textRenderer.getWidth(coinzBal);
+            int gw = textRenderer.getWidth(goldBal);
+            // le solde CoinZ = pièce blittée + chiffre ; la pièce est une texture
+            // au milieu de la passe texte → encadrée par ctx.draw().
+            int cw = textRenderer.getWidth(coinzBal) + CoinIcon.ADVANCE;
             ctx.drawText(textRenderer, goldBal, ix + iw - pad - cw - 10 - gw, hy + 13, ROW_GOLD, true);
-            ctx.drawText(textRenderer, coinzBal, ix + iw - pad - cw, hy + 13, ROW_DIAMOND, true);
+            ctx.draw();
+            CoinIcon.inline(ctx, ix + iw - pad - cw, hy + 13, 9);
+            ctx.draw();
+            ctx.drawText(textRenderer, coinzBal, ix + iw - pad - cw + CoinIcon.ADVANCE, hy + 13, ROW_DIAMOND, true);
         }
     }
 

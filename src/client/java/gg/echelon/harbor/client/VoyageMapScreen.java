@@ -19,16 +19,20 @@ import static gg.echelon.harbor.client.HarborUi.*;
  * (zéro sync, {@link RegionScan}). Les zones plus profondes sont GATÉES : elles
  * apparaissent grisées tant que leur carte n'est pas débloquée (contrats +
  * CoinZ). Le bouton du bas débloque la zone suivante de la chaîne de progression.
+ *
+ * <p>Cadre métal {@link MachineSkin} (pas d'asset {@code HarborAsset} dédié à
+ * la carte des voyages — {@code compassUi/compass.png} est déjà pris par
+ * {@link HubScreen}, l'écran boussole).</p>
  */
 public class VoyageMapScreen extends Screen {
 
     private static final int W = 480, H = 360;
     private static final int UNLOCK_CONTRACTS = 3;   // miroir de Voyages.UNLOCK_CONTRACTS
 
-    // ── tokens de rendu (charte Harbor) ────────────────────────────────────
-    private static final int TXT = HarborLayout.CREAM;
-    private static final int TXT2 = HarborLayout.PALE;
-    private static final int TXT3 = HarborLayout.SUBTLE;
+    // ── tokens de rendu (encre métal MachineSkin) ───────────────────────────
+    private static final int TXT = MachineSkin.CREAM;
+    private static final int TXT2 = MachineSkin.CREAM_DIM;
+    private static final int TXT3 = MachineSkin.CREAM_FAINT;
     /** teinte d'un waypoint de région VERROUILLÉE (ardoise éteinte). */
     private static final int LOCKED = 0xFF4A5568;
     /** largeur max d'une étiquette de waypoint (anti-débordement). */
@@ -66,17 +70,24 @@ public class VoyageMapScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.map.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.map.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
 
         int pad = HarborLayout.PAD;
         int contentW = W - 2 * pad;
 
+        // badge « N/COUNT zones » — donnée réelle (masque de déblocage serveur)
+        int unlockedCount = Integer.bitCount(data.unlocked() & ((1 << SeaRegions.COUNT) - 1));
+        int zoneBadgeW = HarborLayout.badge(ctx, textRenderer,
+                unlockedCount + "/" + SeaRegions.COUNT + " zones",
+                x + W - pad, HarborLayout.titleY(bodyY), 18, HarborLayout.GOLD);
         HarborLayout.title(ctx, textRenderer, x + pad, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.map.headline"), contentW, CREAM);
+                tr("harbor.ui.map.headline"), contentW - zoneBadgeW - HarborLayout.GAP, MachineSkin.CREAM);
 
         var pl = MinecraftClient.getInstance().player;
         int curRegion = pl != null ? SeaRegions.regionId(pl.getX(), pl.getZ()) : 0;
@@ -130,13 +141,16 @@ public class VoyageMapScreen extends Screen {
             }
         }
         // ancre au centre = le joueur
-        HarborShaders.rrect(ctx, cxp - 5, cyp - 5, 10, 10, 3, CREAM);
+        HarborShaders.rrect(ctx, cxp - 5, cyp - 5, 10, 10, 3, MachineSkin.CREAM);
         ctx.drawText(textRenderer, t("⚓"), cxp - 3, cyp - 4, INK, false);
 
         // pied : déblocage de la zone suivante
         renderUnlock(ctx, x + pad, footerY, contentW, mouseX, mouseY);
 
         super.render(ctx, mouseX, mouseY, delta);
+
+        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
+        MachineSkin.wordmark(ctx, x, y, W);
     }
 
     private void renderUnlock(DrawContext ctx, int bx, int by, int bw, int mouseX, int mouseY) {

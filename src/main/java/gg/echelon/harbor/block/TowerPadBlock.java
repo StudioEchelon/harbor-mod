@@ -16,9 +16,10 @@ import net.minecraft.world.World;
  *
  * <p>Deux exemplaires sont enregistrés à partir de cette même classe :
  * <ul>
- *   <li><b>Porte de la Tour</b> ({@code exit = false}) : posée dans un hub, elle
- *       sert d'ENTRÉE (clic droit → on entre à l'étage 1) ; posée par le système
- *       à la fin d'un étage, c'est l'ESCALIER vers l'étage suivant.</li>
+ *   <li><b>Porte de la Tour</b> ({@code exit = false}) : posée par le système à
+ *       la fin d'un étage, c'est l'ESCALIER vers l'étage suivant. Hors run elle
+ *       est purement décorative — l'ENTRÉE passe par {@code /tour} (écran) ;
+ *       le bloc reste enregistré pour ne pas casser les mondes existants.</li>
  *   <li><b>Sortie de la Tour</b> ({@code exit = true}) : encaisse le butin
  *       accumulé et renvoie le joueur d'où il vient.</li>
  * </ul>

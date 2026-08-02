@@ -131,6 +131,11 @@ public final class Accessories {
         LUNETTES("lunettes_plongee", "Lunettes de Plongée", Slot.AMULETTE, false,
                 "Vision parfaitement claire sous l'eau (aucun effet à sec)"),
 
+        /** Confort pur : le panneau d'identification en dit plus. Zéro stat de
+         *  combat, zéro rendement — donc craftable sans déséquilibrer. */
+        LUNETTE_INSPECTION("lunette_inspection", "Lunette d'Inspection", Slot.AMULETTE, false,
+                "Le panneau d'identification décrit le bloc visé et porte plus loin"),
+
         // ── GANTS (craft) ─────────────────────────────────────────────────
         GANTS_BRUTAUX("gants_brutaux", "Gants Brutaux", Slot.GANTS, false,
                 "+15% de vitesse d'attaque"),

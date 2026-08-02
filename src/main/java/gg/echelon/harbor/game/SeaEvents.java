@@ -433,7 +433,7 @@ public final class SeaEvents {
      */
     public static final int SHARK_CAP = 3;
 
-    private static int sharksNear(ServerPlayerEntity pl) {
+    public static int sharksNear(ServerPlayerEntity pl) {
         var box = pl.getBoundingBox().expand(64);
         ServerWorld w = pl.getServerWorld();
         return w.getEntitiesByClass(gg.echelon.harbor.entity.SharkEntity.class, box, e -> true).size()

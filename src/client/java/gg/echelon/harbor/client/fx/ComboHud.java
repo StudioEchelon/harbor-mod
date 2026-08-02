@@ -60,9 +60,9 @@ public final class ComboHud {
         float x = cx - w / 2f;
 
         float fade = MathHelper.clamp(remain * 3f, 0f, 1f);   // fondu sur la fin de fenêtre
-        // fond sombre arrondi (teinte réglable dans l'éditeur de HUD)
-        HarborShaders.rrect(ctx, x, y, w, h, 6f, ((int) (fade * 210) << 24)
-                | gg.echelon.harbor.client.HudOptions.combo.rgb(0x14181C), 2.2f, 0f);
+        // style HUD unifié : fond noir translucide arrondi (teinte réglable)
+        HarborShaders.rrect(ctx, x, y, w, h, 6f, ((int) (fade * 0x99) << 24)
+                | gg.echelon.harbor.client.HudOptions.combo.rgb(0x000000));
         // barre de fenêtre (temps restant) — ambre → rouge quand ça se vide
         int barColor = remain > 0.4f ? 0xFFC24A : 0xFF6A4A;
         HarborShaders.rrect(ctx, x + 3, y + h - 4, Math.max(1f, (w - 6) * remain), 2.5f,
@@ -71,7 +71,7 @@ public final class ComboHud {
         // texte « xN COMBO »
         Text label = Text.translatable("hud.harbor.combo", combo);
         int tw = mc.textRenderer.getWidth(label);
-        int textArgb = ((int) (fade * 255) << 24) | 0xF3E9D2;
+        int textArgb = ((int) (fade * 255) << 24) | 0xFFFFFF;
         ctx.drawText(mc.textRenderer, label, (int) (cx - tw / 2f), (int) (y + 3), textArgb, true);
         return new float[]{x, y, w, h};
     }

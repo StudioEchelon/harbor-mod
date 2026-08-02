@@ -77,10 +77,15 @@ public class CannonScreen extends Screen {
         long now = Util.getMeasuringTimeMs();
         float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
         open = 1 - (1 - open) * (1 - open);
-        int x = width / 2 - W / 2, y = height / 2 - H / 2 + (int) ((1 - open) * 26);
+        // débord réservé au mot-symbole Harbor posé à cheval sur le bord haut
+        int over = MachineSkin.wordOverhang(W);
+        int x = width / 2 - W / 2;
+        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
 
-        HarborUi.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.cannon.tab")}, 0, mouseX, mouseY, CYAN, CYAN_DARK);
+        // DA MÉTAL commune aux écrans de bloc : cadre machine_back en structure,
+        // languettes en touche métal, plaques d'ombre (cf. MachineSkin).
+        MachineSkin.folder(ctx, textRenderer, x, y, W, H,
+                new String[]{tr("harbor.ui.cannon.tab")}, 0, mouseX, mouseY);
         int bodyY = HarborUi.bodyY(y);
         int top = bodyY + HarborLayout.GAP;
 
@@ -159,6 +164,7 @@ public class CannonScreen extends Screen {
                 HarborLayout.PALE, false);
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     private int ammoAt(int i) {

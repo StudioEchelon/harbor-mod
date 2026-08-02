@@ -17,20 +17,22 @@ import java.util.List;
 import static gg.echelon.harbor.client.HarborUi.*;
 
 /**
- * ÉCRAN /cosmetics — dossier DA Harbor, SOBRE (vocabulaire RaftScreen : folder,
- * panel, embossInset, button, badge). Onglets par catégorie (Joueur / Armure /
- * Radeau / Item), grille de cartes (aperçu couleur + nom + prix/état), solde
- * CoinZ en entête. Boutons Acheter / Équiper / Retirer → CosmeticActionPayload.
+ * ÉCRAN /cosmetics — DA MÉTAL commune aux écrans de bloc ({@link MachineSkin}).
+ * Aucun asset dédié « cosmétiques » dans la direction ({@code shop.png} sert
+ * déjà {@link ShopScreen}) : cadre générique plutôt qu'un doublon visuel.
+ * Onglets par catégorie (Joueur / Armure / Item), grille de cartes (aperçu
+ * couleur + nom + prix/état), solde CoinZ en entête. Boutons Acheter / Équiper
+ * / Retirer → CosmeticActionPayload.
  */
 public class CosmeticsScreen extends Screen {
 
     private static final int W = 452, H = 292;
 
-    // couleurs propres à cet écran (cartes « papier » sur dossier cyan)
+    // couleurs propres à cet écran (cartes « papier » posées sur le cadre métal)
     private static final int PILL_GOLD = 0x33F2B33D;     // fond de la pilule de solde
     private static final int CARD_PAPER = 0xE6F2E9DA;    // fond de carte crème
     private static final int EQUIPPED_BG = 0xCC1E8A6E;   // pastille « équipé »
-    private static final int EMPTY_TEXT = 0xFFDCE6FF;    // message « aucun cosmétique »
+    private static final int EMPTY_TEXT = MachineSkin.CREAM_FAINT;   // message « aucun cosmétique »
 
     private CosmeticsDataPayload data;
     private int tab = 0;   // 0 PLAYER · 1 ARMOR · 2 ITEM
@@ -49,7 +51,11 @@ public class CosmeticsScreen extends Screen {
     public void update(CosmeticsDataPayload d) { this.data = d; }
 
     private int px() { return width / 2 - W / 2; }
-    private int py() { return height / 2 - H / 2; }
+    /** le dossier descend du demi-débord réservé au mot-symbole Harbor. */
+    private int py() {
+        int over = MachineSkin.wordOverhang(W);
+        return Math.max(over + 2, height / 2 - H / 2 + over / 2);
+    }
 
     @Override
     protected void init() {
@@ -89,7 +95,7 @@ public class CosmeticsScreen extends Screen {
                 tr("harbor.ui.cosmetics.tab.armor"),
                 tr("harbor.ui.cosmetics.tab.item"),
         };
-        int hoveredTab = HarborUi.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY, CYAN, CYAN_DARK);
+        int hoveredTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H, tabs, tab, mouseX, mouseY);
         this._tabHover = hoveredTab;
         int bodyY = HarborUi.bodyY(y);
 
@@ -111,6 +117,15 @@ public class CosmeticsScreen extends Screen {
         int gridW = W - HarborLayout.PAD * 2;
         int cardW = HarborLayout.colW(gridW, gapX, 2), cardH = 56;
 
+        // ── pastille « n/N » débloqués de la catégorie, à gauche du solde ──
+        int owned = 0;
+        for (Cosmetics.Cosmetic c : shown) if (unlocked(c.id())) owned++;
+        String cnt = "★ " + owned + "/" + shown.size();
+        int cw2 = textRenderer.getWidth(t(cnt)) + 16;
+        int cx2 = x + W - bw - HarborLayout.PAD - HarborLayout.GAP - cw2;
+        HarborShaders.rrect(ctx, cx2, pillY, cw2, pillH, pillH / 2f, 0x33FFFFFF);
+        HarborLayout.label(ctx, textRenderer, t(cnt), cx2, pillY, cw2, pillH, MachineSkin.CREAM_DIM);
+
         if (shown.isEmpty()) {
             ctx.drawCenteredTextWithShadow(textRenderer, tk("harbor.ui.cosmetics.empty"),
                     x + W / 2, y + H / 2 - 4, EMPTY_TEXT);
@@ -125,6 +140,7 @@ public class CosmeticsScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        MachineSkin.wordmark(ctx, x, y, W);   // EN DERNIER (règle projet)
     }
 
     /** carte : aperçu couleur + nom + état/prix + bouton d'action. */

@@ -469,11 +469,17 @@ public class DriftEntity extends Entity {
         int top = world.getTopY(Heightmap.Type.MOTION_BLOCKING, (int) x, (int) z);
         var below = new net.minecraft.util.math.BlockPos((int) x, top - 3, (int) z);
         if (!world.getFluidState(below).isIn(net.minecraft.registry.tag.FluidTags.WATER)) return;
+        PlayerEntity near = world.getClosestPlayer(this, 64);
+        // même plafond que les autres sites de spawn de requin (SeaEvents.SHARK_CAP) :
+        // pas de banc au-delà de 3 dans le rayon de despawn.
+        if (near instanceof net.minecraft.server.network.ServerPlayerEntity sp
+                && gg.echelon.harbor.game.SeaEvents.sharksNear(sp) >= gg.echelon.harbor.game.SeaEvents.SHARK_CAP) {
+            return;
+        }
         var shark = gg.echelon.harbor.Harbor.SHARK.create(world);
         if (shark == null) return;
         shark.refreshPositionAndAngles(x, top - 2.2, z, world.random.nextFloat() * 360f, 0);
         world.spawnEntity(shark);
-        PlayerEntity near = world.getClosestPlayer(this, 64);
         if (near != null) {
             near.sendMessage(net.minecraft.text.Text.literal(warning), true);
             world.playSound(null, near.getBlockPos(), SoundEvents.AMBIENT_UNDERWATER_LOOP_ADDITIONS_RARE,

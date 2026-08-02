@@ -30,7 +30,32 @@ public class RaftHookItem extends Item {
     /** dernier lancer (nanos) — posé côté client au release pour l'animation de main. */
     public static volatile long lastPullNanos = -1;
 
-    public RaftHookItem(Settings settings) { super(settings); }
+    // ── TIERS (progression matérielle du crochet, pilier « boucle du raft ») ──
+    // Trois curseurs + une chance de butin, tout le reste est partagé :
+    //   speedMult  → vélocité du lancer = PORTÉE ;
+    //   pullMult   → traction plus rapide (durée de halage divisée) ;
+    //   radiusMult → rayon de halage (ramasse plusieurs tonneaux d'un coup) ;
+    //   luckPct    → % de butin bonus à la récupération (échelonium).
+    private final float speedMult, pullMult, radiusMult;
+    private final int luckPct;
+    private final int cooldown;
+
+    /** effets speciaux des tiers thematiques (7-20) : "fire", "phase",
+     *  "anchor", "siren", "wrecker", "kraken", "tide", "storm". */
+    private final java.util.Set<String> flags;
+
+    public RaftHookItem(Settings settings) { this(settings, 1f, 1f, 1f, 0, 12); }
+
+    public RaftHookItem(Settings settings, float speedMult, float pullMult,
+                        float radiusMult, int luckPct, int cooldown, String... flags) {
+        super(settings);
+        this.speedMult = speedMult;
+        this.pullMult = pullMult;
+        this.radiusMult = radiusMult;
+        this.luckPct = luckPct;
+        this.cooldown = cooldown;
+        this.flags = java.util.Set.of(flags);
+    }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
@@ -72,14 +97,19 @@ public class RaftHookItem extends Item {
         }
 
         HookProjectileEntity hook = new HookProjectileEntity(Harbor.HOOK_PROJECTILE, player, world);
+        hook.tune(pullMult, radiusMult, luckPct, flags);
         Vec3d look = player.getRotationVec(1f);
         hook.setPosition(player.getEyePos().add(look.multiply(0.3)));
-        float speed = 0.9f + 1.3f * charge;
+        float speed = (0.9f + 1.3f * charge) * speedMult;   // le tier = la portée
+        // D'ORAGE : portee x1.6 pendant l'orage — le ciel travaille pour toi
+        if (flags.contains("storm") && world.isThundering()) speed *= 1.6f;
         hook.setVelocity(look.x, look.y, look.z, speed, 0.5f);
         world.spawnEntity(hook);
 
         world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_THROW,
                 SoundCategory.PLAYERS, 0.9f, 0.8f + 0.4f * charge);
-        player.getItemCooldownManager().set(this, 12);
+        // DE LA MAREE : recharge quasi instantanee sous la pluie (les vagues)
+        int cd = flags.contains("tide") && world.isRaining() ? 2 : cooldown;
+        player.getItemCooldownManager().set(this, cd);
     }
 }

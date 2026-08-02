@@ -11,6 +11,34 @@ import java.util.List;
 
 public class HarborClient implements ClientModInitializer {
 
+    /**
+     * Enregistre un récepteur réseau SANS pouvoir faire tomber le client.
+     *
+     * <p>Piège rencontré à l'ouverture du 02/08 : désactiver un système côté
+     * serveur (par ex. {@code Clans.init()}) supprime aussi la déclaration de
+     * ses types de charge utile, qui vivent dans le même {@code init()}. Le
+     * client, lui, continuait d'enregistrer le récepteur correspondant et
+     * Fabric levait « no payload type has been registered with name … » —
+     * exception non rattrapée dans l'entrypoint client, donc <b>le jeu ne
+     * démarrait plus du tout</b>. Un système désactivé pour la soirée
+     * empêchait tous les joueurs de lancer Harbor.</p>
+     *
+     * <p>Ici, l'échec est local : la fonctionnalité concernée est simplement
+     * absente, le reste du client démarre. Activer / désactiver un système
+     * redevient une opération sûre.</p>
+     */
+    private static <T extends net.minecraft.network.packet.CustomPayload> void receiver(
+            net.minecraft.network.packet.CustomPayload.Id<T> id,
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.PlayPayloadHandler<T> handler) {
+        try {
+            ClientPlayNetworking.registerGlobalReceiver(id, handler);
+        } catch (IllegalArgumentException e) {
+            gg.echelon.harbor.Harbor.LOGGER.warn(
+                    "Harbor — récepteur « {} » ignoré (système serveur désactivé) : {}",
+                    id.id(), e.getMessage());
+        }
+    }
+
     /** niveau de soif 0-20 sync serveur (HUD gouttes). */
     public static volatile float clientThirst = 20f;
     /** sel dans le sang (0-20) : teinte les gouttes en vert saumâtre. */
@@ -280,10 +308,14 @@ public class HarborClient implements ClientModInitializer {
         // fiches d'action visuelles : pipeline vanilla (getTooltipData mixin →
         // notre TooltipData → composant de rendu). Le tooltip custom Harbor
         // appelle ActionTooltipComponent.render directement.
-        net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback.EVENT.register(data ->
-                data instanceof gg.echelon.harbor.client.tooltip.TooltipActions.FicheData fd
-                        ? new gg.echelon.harbor.client.tooltip.ActionTooltipComponent(fd.fiche())
-                        : null);
+        // FICHES D'ACTION RETIRÉES (décision patron) : les infobulles
+        // reviennent au contenu VANILLA. Seul le liseré menthe reste (cf.
+        // TooltipBackgroundMixin). Le composant existe toujours, il n'est
+        // simplement plus branché.
+        // net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback.EVENT.register(data ->
+        // data instanceof gg.echelon.harbor.client.tooltip.TooltipActions.FicheData fd
+        // ? new gg.echelon.harbor.client.tooltip.ActionTooltipComponent(fd.fiche())
+        // : null);
 
         // titre + icône de la fenêtre = identité Harbor (posé au premier tick,
         // dès que la fenêtre GLFW existe ; le titre est ensuite tenu par
@@ -294,28 +326,36 @@ public class HarborClient implements ClientModInitializer {
         // Interface de clan : /clan pousse l'état complet. Si l'écran est déjà
         // ouvert on le rafraîchit sur place (le serveur renvoie toutes les 2 s
         // tant qu'il est affiché) ; sinon on l'ouvre.
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
-                gg.echelon.harbor.network.ClanUiPayload.ID, (payload, context) ->
-                        context.client().execute(() -> {
-                            if (context.client().currentScreen instanceof ClanScreen cs) cs.update(payload);
-                            else context.client().setScreen(new ClanScreen(payload));
-                        }));
+        //
+        // DÉSACTIVÉ ouverture 02/08, EN MÊME TEMPS que `Clans.init()`
+        // (Harbor.java) — et c'est OBLIGATOIRE : les types de charge utile sont
+        // déclarés dans `Clans.init()`. Enregistrer le récepteur sans eux lève
+        // « no payload type has been registered with name harbor:clan_ui » et
+        // le client NE DÉMARRE PLUS DU TOUT. Les deux blocs se réactivent
+        // ensemble, jamais l'un sans l'autre.
+        //
+        // receiver(
+        //         gg.echelon.harbor.network.ClanUiPayload.ID, (payload, context) ->
+        //                 context.client().execute(() -> {
+        //                     if (context.client().currentScreen instanceof ClanScreen cs) cs.update(payload);
+        //                     else context.client().setScreen(new ClanScreen(payload));
+        //                 }));
         // écran /perms : rafraîchi sur place si déjà ouvert, sinon ouvert.
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+        receiver(
                 gg.echelon.harbor.network.PermsUiPayload.ID, (payload, context) ->
                         context.client().execute(() -> {
                             if (context.client().currentScreen instanceof PermsScreen ps) ps.update(payload);
                             else if (payload.open()) context.client().setScreen(new PermsScreen(payload));
                         }));
         // panneau /staff : rafraîchi sur place si déjà ouvert, sinon ouvert.
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+        receiver(
                 gg.echelon.harbor.network.StaffUiPayload.ID, (payload, context) ->
                         context.client().execute(() -> {
                             if (context.client().currentScreen instanceof StaffScreen ss) ss.update(payload);
                             else if (payload.open()) context.client().setScreen(new StaffScreen(payload));
                         }));
         // écran /battlepass : rafraîchi sur place si déjà ouvert, sinon ouvert.
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+        receiver(
                 gg.echelon.harbor.network.BattlePassUiPayload.ID, (payload, context) ->
                         context.client().execute(() -> {
                             if (context.client().currentScreen instanceof BattlePassScreen bps) bps.update(payload);
@@ -392,9 +432,22 @@ public class HarborClient implements ClientModInitializer {
         gg.echelon.harbor.client.fx.GraveWaypointFx.init();   // faisceau + marqueur écran des tombes
         gg.echelon.harbor.client.fx.BuildCuiFx.init();   // CUI de l'outil de build (boîte de sélection 3D)
         gg.echelon.harbor.client.fx.MasonWandFx.init();  // aperçu de pose de la baguette du charpentier
+        // ReplayMod : pas d'enregistrement auto. DIFFÉRÉ au premier tick —
+        // appelé depuis onInitializeClient, ReplayMod créait une texture GL
+        // avant que le contexte OpenGL n'existe (crash natif au démarrage,
+        // Image.toTexture → glGenTextures).
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(new net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick() {
+                    private boolean done;
+                    @Override public void onEndTick(net.minecraft.client.MinecraftClient c) {
+                        if (done) return;
+                        done = true;
+                        ModsBridge.applyRecordingDefaults();
+                    }
+                });
         gg.echelon.harbor.client.fx.CannonAimFx.init();  // poste de tir : visée libre + parabole + GUI canon
         // GUI de l'outil de build : rafraîchie sur place si ouverte, sinon ouverte (drapeau open)
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(
+        receiver(
                 gg.echelon.harbor.network.BuildUiPayload.ID, (payload, context) ->
                         context.client().execute(() -> {
                             if (context.client().currentScreen instanceof BuildToolScreen bs) bs.update(payload);
@@ -404,14 +457,14 @@ public class HarborClient implements ClientModInitializer {
         gg.echelon.harbor.client.fx.ThanksHud.init();  // remerciement de soutien (achat boutique / vote)
         gg.echelon.harbor.client.HarborSubmarineClient.init();
         gg.echelon.harbor.client.fx.SonarFx.init();   // sonar sous-marin (ondes + radar)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.WeatherPayload.ID,
+        receiver(gg.echelon.harbor.network.WeatherPayload.ID,
                 (payload, ctx) -> gg.echelon.harbor.client.WeatherFx.handle(payload));
         ClientPerf.hud("weather-hud", 
                 (ctx2, tick) -> gg.echelon.harbor.client.WeatherFx.renderHud(ctx2));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client2) -> gg.echelon.harbor.client.WeatherFx.reset());
         // NUITS VARIABLES : état décidé serveur (voile/vignette : NightOverlayMixin)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.NightPayload.ID,
+        receiver(gg.echelon.harbor.network.NightPayload.ID,
                 (payload, ctx) -> gg.echelon.harbor.client.NightFx.handle(payload));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client2) -> gg.echelon.harbor.client.NightFx.reset());
@@ -427,17 +480,18 @@ public class HarborClient implements ClientModInitializer {
                     gg.echelon.harbor.client.fx.OceanRenderer.reset();
                     gg.echelon.harbor.client.fx.LightningFx.reset();
                 });
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.RaftCrewPayload.ID,
+        receiver(gg.echelon.harbor.network.RaftCrewPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof RaftScreen rs) rs.update(payload);
                     else ctx.client().setScreen(new RaftScreen(payload));
                 }));
         // structure du radeau → miniature 3D vivante de l'écran /raft
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.RaftPreviewPayload.ID,
+        receiver(gg.echelon.harbor.network.RaftPreviewPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof RaftScreen rs) rs.updatePreview(payload);
+                    else if (ctx.client().currentScreen instanceof RaftUpgradeScreen ru) ru.updatePreview(payload);
                 }));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoiceRoomsPayload.ID,
+        receiver(gg.echelon.harbor.network.VoiceRoomsPayload.ID,
                 (payload, ctx) -> {
                     int before = VoiceRoomsScreen.DATA.myRoom();
                     VoiceRoomsScreen.DATA = payload;
@@ -457,7 +511,7 @@ public class HarborClient implements ClientModInitializer {
             Voice.setTalking(client.world != null && pttKey.isPressed());
             if (client.world != null && client.world.getTime() % 40 == 0) Voice.tickCleanup();
         });
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoiceDownPayload.ID,
+        receiver(gg.echelon.harbor.network.VoiceDownPayload.ID,
                 (payload, ctx) -> Voice.receive(payload));
 
         // overlay vocal : pilules tête de skin + barres de niveau
@@ -473,35 +527,35 @@ public class HarborClient implements ClientModInitializer {
                 if (client.currentScreen == null) client.setScreen(new EmoteWheelScreen());
             }
         });
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.EmoteShowPayload.ID,
+        receiver(gg.echelon.harbor.network.EmoteShowPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.OverheadFx.emote(payload.player(), payload.id())));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ChatBubblePayload.ID,
+        receiver(gg.echelon.harbor.network.ChatBubblePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.OverheadFx.chat(payload.player(), payload.message())));
 
         // ── cosmétiques : état perso (ouvre l'écran) + diffusion des équipés ──
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CosmeticsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.CosmeticsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof CosmeticsScreen cs) cs.update(payload);
                     else ctx.client().setScreen(new CosmeticsScreen(payload));
                 }));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CosmeticEquipPayload.ID,
+        receiver(gg.echelon.harbor.network.CosmeticEquipPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.ClientCosmetics.update(payload)));
 
         // chat coloré : droit de colorer (rang/OP) poussé par le serveur
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ChatPermPayload.ID,
+        receiver(gg.echelon.harbor.network.ChatPermPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.ChatColors.allowed = payload.colors()));
 
         // 📍 canal proche : contour lumineux autour de celui qui te parle
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ChatSpeakerPayload.ID,
+        receiver(gg.echelon.harbor.network.ChatSpeakerPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.SpeakerFx.speak(payload.player())));
 
         // /rang → menu progression
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.RankDataPayload.ID,
+        receiver(gg.echelon.harbor.network.RankDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new RanksScreen(payload.ticks()))));
 
@@ -516,38 +570,62 @@ public class HarborClient implements ClientModInitializer {
                 }
             }
         });
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LogbookDataPayload.ID,
+        receiver(gg.echelon.harbor.network.LogbookDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof LogbookScreen ls) ls.update(payload);
                     else ctx.client().setScreen(new LogbookScreen(payload));
                 }));
 
-        // ── succès : /succes ou /achievements ────────────────────────
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.AchievementsDataPayload.ID,
+        // ── portefeuille : /money ─────────────────────────────────────
+        receiver(gg.echelon.harbor.network.WalletPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
-                    if (ctx.client().currentScreen instanceof AchievementScreen as) as.update(payload);
-                    else ctx.client().setScreen(new AchievementScreen(payload));
+                    if (ctx.client().currentScreen instanceof WalletScreen ws) ws.update(payload);
+                    else ctx.client().setScreen(new WalletScreen(payload));
+                }));
+
+        // ── profil : teinte + skin, diffusé pour TOUS les joueurs ────
+        receiver(gg.echelon.harbor.network.ProfilePayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    ClientProfiles.set(payload);
+                    // seul le paquet de /profil ouvre l'écran ; les diffusions
+                    // passives (autres joueurs) ne font qu'alimenter le cache
+                    if (payload.open() && ctx.client().player != null
+                            && payload.player().equals(ctx.client().player.getUuid())) {
+                        ctx.client().setScreen(new ProfileScreen());
+                    }
+                }));
+
+        // ── succès : /succes ou /achievements ────────────────────────
+        receiver(gg.echelon.harbor.network.AchievementsDataPayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    // le cache alimente aussi l'onglet SUCCÈS de l'arbre de quêtes
+                    ClientAchievements.set(payload);
+                    // l'écran est déjà ouvert : on ne fait qu'alimenter le cache,
+                    // sinon /succes rouvrirait l'écran et perdrait la sélection
+                    if (ctx.client().currentScreen instanceof QuestTreeScreen) { /* cache seul */ }
+                    // /succes ouvre l'arbre DIRECTEMENT sur l'onglet SUCCÈS
+                    else ctx.client().setScreen(new QuestTreeScreen(null, 1));
                 }));
 
         // ── bestiaire des créatures : /bestiaire mobs ou /creatures ──
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MobDexDataPayload.ID,
+        receiver(gg.echelon.harbor.network.MobDexDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof MobDexScreen ms) ms.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new MobDexScreen(payload));
                 }));
 
         // boussole hub → écran de raccourcis (grille de destinations)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.HubOpenPayload.ID,
+        receiver(gg.echelon.harbor.network.HubOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new HubScreen(payload.unlocked()))));
 
         // loto (/loto) : état complet → ouvre/rafraîchit l'écran ; numéro tiré → anim
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LotoStatePayload.ID,
+        receiver(gg.echelon.harbor.network.LotoStatePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof LotoScreen ls) ls.update(payload);
                     else ctx.client().setScreen(new LotoScreen(payload));
                 }));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LotoDrawPayload.ID,
+        receiver(gg.echelon.harbor.network.LotoDrawPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof LotoScreen ls) ls.onDraw(payload);
                 }));
@@ -555,7 +633,7 @@ public class HarborClient implements ClientModInitializer {
         // lucky block : le serveur a DÉJÀ tiré l'issue, l'écran ne fait que la
         // révéler (machine à sous). Refuser d'ouvrir si un écran est en cours
         // évite d'éjecter le joueur d'un coffre ; l'effet s'applique quand même.
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LuckySpinPayload.ID,
+        receiver(gg.echelon.harbor.network.LuckySpinPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen == null)
                         ctx.client().setScreen(new LuckySlotScreen(payload));
@@ -564,7 +642,7 @@ public class HarborClient implements ClientModInitializer {
         // lucky block NITRO : jumeau à CINQ rouleaux, paquet séparé du doré.
         // Même invariant : l'issue est déjà tirée serveur, l'écran ne fait que
         // la révéler, et l'effet s'applique même si on n'ouvre pas l'écran.
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.NitroSpinPayload.ID,
+        receiver(gg.echelon.harbor.network.NitroSpinPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen == null)
                         ctx.client().setScreen(new NitroSlotScreen(payload));
@@ -573,25 +651,25 @@ public class HarborClient implements ClientModInitializer {
         // lucky block : CATALOGUE des issues (clic droit sur le bloc posé). Le
         // paquet ne transporte QUE les poids — jamais l'issue en cours, donc
         // aucun spoiler possible même en plein tirage.
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LuckyCatalogPayload.ID,
+        receiver(gg.echelon.harbor.network.LuckyCatalogPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new LuckyCatalogScreen(
                                 payload.weights(), payload.jobWeights(), payload.tab()))));
 
         // boutique du serveur (/shop) : catalogue complet → ouvre l'écran ;
         // résultat de transaction → solde faisant autorité + retour sonore
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ShopDataPayload.ID,
+        receiver(gg.echelon.harbor.network.ShopDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof ShopScreen ss) ss.apply(payload);
                     else ctx.client().setScreen(new ShopScreen(payload));
                 }));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ShopResultPayload.ID,
+        receiver(gg.echelon.harbor.network.ShopResultPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof ShopScreen ss) ss.onResult(payload);
                 }));
 
         // wiki / guide in-game (/wiki, /guide, /aide, ou carte « Guide » du hub)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.WikiOpenPayload.ID,
+        receiver(gg.echelon.harbor.network.WikiOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof WikiScreen ws) ws.open(payload.category());
                     else ctx.client().setScreen(new WikiScreen(payload.category()));
@@ -599,7 +677,7 @@ public class HarborClient implements ClientModInitializer {
 
         // registre des voyages / carte de zone (Phase 2) : ouvre/rafraîchit selon
         // le flag d'écran, et met à jour le cap du HUD sur la 1re région active
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoyagesDataPayload.ID,
+        receiver(gg.echelon.harbor.network.VoyagesDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     VoyageHud.setTargetRegion(payload.active().isEmpty()
                             ? -1 : payload.active().get(0).region());
@@ -613,35 +691,35 @@ public class HarborClient implements ClientModInitializer {
                 }));
 
         // /coque → écran des paliers de coque (Phase 3) : ouvre/rafraîchit
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.HullDataPayload.ID,
+        receiver(gg.echelon.harbor.network.HullDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof HullScreen hs) hs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new HullScreen(payload));
                 }));
 
         // /comptoir + /reputation → écran comptoir (cargo + factions), Phase 3
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ComptoirDataPayload.ID,
+        receiver(gg.echelon.harbor.network.ComptoirDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof ComptoirScreen cs) cs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new ComptoirScreen(payload));
                 }));
 
         // /bourse → écran d'échange CoinZ↔émeraude↔PR (Phase 5)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.BourseDataPayload.ID,
+        receiver(gg.echelon.harbor.network.BourseDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof BourseScreen bs) bs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new BourseScreen(payload));
                 }));
 
         // /classements → écran des classements agrégés (lecture seule, Phase 5)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LeaderboardsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.LeaderboardsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof LeaderboardsScreen ls) ls.update(payload);
                     else ctx.client().setScreen(new LeaderboardsScreen(payload));
                 }));
 
         // HUD cargo lourd (Phase 3) : indicateur SDF discret, sync serveur
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CargoHudPayload.ID,
+        receiver(gg.echelon.harbor.network.CargoHudPayload.ID,
                 (payload, ctx) -> { cargoCount = payload.count(); cargoCap = payload.cap(); });
         ClientPerf.hud("cargo-hud", 
                 (ctx, tick) -> renderCargoHud(ctx));
@@ -649,7 +727,7 @@ public class HarborClient implements ClientModInitializer {
         // /firestreak → série de CONNEXIONS : alimente le HUD, et ouvre l'écran
         // seulement si le serveur l'a demandé (open=true).
         FirestreakHud.init();
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.FirestreakDataPayload.ID,
+        receiver(gg.echelon.harbor.network.FirestreakDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     FirestreakHud.accept(payload);
                     if (ctx.client().currentScreen instanceof FirestreakScreen fs) fs.update(payload);
@@ -657,7 +735,7 @@ public class HarborClient implements ClientModInitializer {
                 }));
 
         // /vote → écran des sites de vote
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.VoteDataPayload.ID,
+        receiver(gg.echelon.harbor.network.VoteDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     // rafraîchit l'écran s'il est déjà ouvert (le serveur repousse
                     // l'état après chaque vote validé), sinon l'ouvre.
@@ -666,21 +744,28 @@ public class HarborClient implements ClientModInitializer {
                 }));
 
         // /quetes, /daily → objectifs du jour (open=false : simple refresh)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.QuestsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.QuestsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof QuestsScreen qs) qs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new QuestsScreen(payload));
                 }));
 
+        // /quetes → ARBRE de la ligne de quêtes (pilier 2)
+        receiver(gg.echelon.harbor.network.QuestLinePayload.ID,
+                (payload, ctx) -> ctx.client().execute(() -> {
+                    if (ctx.client().currentScreen instanceof QuestTreeScreen qt) qt.update(payload);
+                    else if (payload.open()) ctx.client().setScreen(new QuestTreeScreen(payload));
+                }));
+
         // /kits → caisses de ravitaillement
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.KitsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.KitsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof KitsScreen ks) ks.update(payload);
                     else ctx.client().setScreen(new KitsScreen(payload));
                 }));
 
         // /metiers → les 5 métiers (niveaux, jauges, paliers)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.JobsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.JobsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     JobTooltipStyle.apply(payload);   // niveaux → ligne de déblocage des tooltips
                     if (ctx.client().currentScreen instanceof JobsScreen js) js.update(payload);
@@ -690,16 +775,21 @@ public class HarborClient implements ClientModInitializer {
         // /labo, bloc laboratoire → améliorations à niveaux (façon CoC).
         // open()=false : simple refresh — on ne force JAMAIS l'ouverture (une
         // fin de recherche pousse un payload même écran fermé).
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LabDataPayload.ID,
+        receiver(gg.echelon.harbor.network.LabDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     LabClientState.apply(payload);   // portée de grappin effective (WaypointFx)
                     if (ctx.client().currentScreen instanceof LaboScreen ls) ls.update(payload);
-                    else if (payload.open()) ctx.client().setScreen(new LaboScreen(payload));
+                    // l'écran d'améliorations du radeau lit les mêmes pistes
+                    else if (ctx.client().currentScreen instanceof RaftUpgradeScreen ru) ru.update(payload);
+                    // /labo ouvre désormais l'écran d'améliorations : mêmes
+                    // pistes, une seule DA à maintenir (LaboScreen reste en
+                    // place mais n'est plus la porte d'entrée).
+                    else if (payload.open()) ctx.client().setScreen(new RaftUpgradeScreen(payload));
                 }));
 
         // /accessoires, /curios → 5 emplacements Baubles/Curios. open()=false :
         // simple refresh (aussi poussé à la connexion pour les lunettes de plongée).
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.AccessoriesDataPayload.ID,
+        receiver(gg.echelon.harbor.network.AccessoriesDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     AccessoriesClientState.apply(payload);
                     if (ctx.client().currentScreen instanceof AccessoriesScreen as) as.update(payload);
@@ -707,25 +797,27 @@ public class HarborClient implements ClientModInitializer {
                 }));
 
         // /coinz → portefeuille (solde, classement, envoi)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CoinzUiPayload.ID,
+        receiver(gg.echelon.harbor.network.CoinzUiPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.update(payload);
                     else ctx.client().setScreen(new CoinzScreen(payload));
                 }));
 
         // onglet BOUTIQUE premium du portefeuille (état vip/vip_plus + retours d'achat)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.PremiumShopUiPayload.ID,
-                (payload, ctx) -> ctx.client().execute(() -> {
-                    if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.updateShop(payload);
-                }));
+        // DÉSACTIVÉ avec `PremiumShop.init()` (Harbor.java) : type déclaré là-bas,
+        // l'enregistrer sans lui empêche le client de démarrer.
+        // receiver(gg.echelon.harbor.network.PremiumShopUiPayload.ID,
+        //         (payload, ctx) -> ctx.client().execute(() -> {
+        //             if (ctx.client().currentScreen instanceof CoinzScreen cs) cs.updateShop(payload);
+        //         }));
 
         // /warps → carte marine
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.WarpsDataPayload.ID,
+        receiver(gg.echelon.harbor.network.WarpsDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new WarpsScreen(payload))));
 
         // /homes → journal de bord
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.HomesDataPayload.ID,
+        receiver(gg.echelon.harbor.network.HomesDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         ctx.client().setScreen(new HomesScreen(payload))));
 
@@ -769,7 +861,7 @@ public class HarborClient implements ClientModInitializer {
         });
 
         // ── soif : HUD gouttes SDF (rrect) au-dessus de la faim ───────
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ThirstPayload.ID,
+        receiver(gg.echelon.harbor.network.ThirstPayload.ID,
                 (payload, ctx) -> {
                     if (payload.thirst() < clientThirst - 0.01f) thirstLossAt = System.currentTimeMillis();
                     clientThirst = payload.thirst();
@@ -912,23 +1004,26 @@ public class HarborClient implements ClientModInitializer {
                 });
 
         // console offshore
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.OffshoreDataPayload.ID,
+        receiver(gg.echelon.harbor.network.OffshoreDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof OffshoreScreen os) os.update(payload);
                     else ctx.client().setScreen(new OffshoreScreen(payload));
                 }));
 
         // HUD flottant offshore : sync léger vers les joueurs proches
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.OffshoreHudPayload.ID,
+        receiver(gg.echelon.harbor.network.OffshoreHudPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.OffshoreHud.put(payload.pos(), payload.level(),
                                 payload.barrels(), payload.capacity(), payload.ratePerMin(), payload.full())));
 
         // clan : contour lumineux sur les coéquipiers (à travers les murs)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ClanMatesPayload.ID,
-                (payload, ctx) -> ctx.client().execute(() ->
-                        gg.echelon.harbor.client.fx.OverheadFx.CLAN_MATES =
-                                new java.util.HashSet<>(payload.mates())));
+        // DÉSACTIVÉ avec `Clans.init()` — même raison que ClanUiPayload plus
+        // haut : le type est déclaré côté serveur dans `Clans.init()`, et
+        // l'enregistrer sans lui empêche le client de démarrer.
+        // receiver(gg.echelon.harbor.network.ClanMatesPayload.ID,
+        //         (payload, ctx) -> ctx.client().execute(() ->
+        //                 gg.echelon.harbor.client.fx.OverheadFx.CLAN_MATES =
+        //                         new java.util.HashSet<>(payload.mates())));
         ClientPerf.tick("clan-mates", client -> {
             if (client.world == null || client.world.getTime() % 20 != 0) return;
             var mates = gg.echelon.harbor.client.fx.OverheadFx.CLAN_MATES;
@@ -957,7 +1052,7 @@ public class HarborClient implements ClientModInitializer {
         });
 
         // portails de donjon : sync serveur → état client, rendu monde
-        ClientPlayNetworking.registerGlobalReceiver(PortalSyncPayload.ID, (payload, ctx) ->
+        receiver(PortalSyncPayload.ID, (payload, ctx) ->
                 ctx.client().execute(() -> {
                     List<ClientPortals.P> list = new ArrayList<>(payload.portals().size());
                     for (PortalSyncPayload.Entry e : payload.portals()) {
@@ -1052,14 +1147,16 @@ public class HarborClient implements ClientModInitializer {
                 player.getMainHandStack().getItem() instanceof gg.echelon.harbor.item.PirateGunItem
                         ? net.minecraft.util.ActionResult.FAIL : net.minecraft.util.ActionResult.PASS);
 
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.DungeonDataPayload.ID,
+        receiver(gg.echelon.harbor.network.DungeonDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new DungeonsScreen(payload))));
         // /tour : le serveur pousse l'état de la Tour de combat → écran dédié
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.TowerDataPayload.ID,
-                (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new TowerScreen(payload))));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.EcheloniumDataPayload.ID,
+        // DÉSACTIVÉ avec `CombatTower.init()` (Harbor.java) : type déclaré là-bas,
+        // l'enregistrer sans lui empêche le client de démarrer.
+        // receiver(gg.echelon.harbor.network.TowerDataPayload.ID,
+        //         (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new TowerScreen(payload))));
+        receiver(gg.echelon.harbor.network.EcheloniumDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> ctx.client().setScreen(new EcheloniumScreen(payload))));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MarketDataPayload.ID,
+        receiver(gg.echelon.harbor.network.MarketDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     // l'écran DÉJÀ ouvert gagne : un achat/une publication ne doit
                     // jamais faire basculer le joueur d'une vue à l'autre.
@@ -1069,18 +1166,18 @@ public class HarborClient implements ClientModInitializer {
                     else ctx.client().setScreen(new MarketScreen(payload));
                 }));
         // PHASE 5 : arbre de recherche + bestiaire (ouvre/rafraîchit selon le flag)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.ResearchDataPayload.ID,
+        receiver(gg.echelon.harbor.network.ResearchDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof ResearchScreen rs) rs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new ResearchScreen(payload));
                 }));
         // enclume en émeraude : ouvre ou rafraîchit (l'écran relit l'inventaire local)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.EmeraldAnvilDataPayload.ID,
+        receiver(gg.echelon.harbor.network.EmeraldAnvilDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof EmeraldAnvilScreen es) es.refresh();
                     else if (payload.open()) ctx.client().setScreen(new EmeraldAnvilScreen());
                 }));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.BestiaryDataPayload.ID,
+        receiver(gg.echelon.harbor.network.BestiaryDataPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     if (ctx.client().currentScreen instanceof BestiaryScreen bs) bs.update(payload);
                     else if (payload.open()) ctx.client().setScreen(new BestiaryScreen(payload));
@@ -1143,7 +1240,7 @@ public class HarborClient implements ClientModInitializer {
 
         // ── COMBAT DE MÊLÉE : feel d'impact reçu du serveur ───────────────
         // hitstop + shake (MeleeFeel) + chiffres flottants (MeleeDamageFx)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.MeleeHitPayload.ID,
+        receiver(gg.echelon.harbor.network.MeleeHitPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() -> {
                     MeleeFeel.onHit(payload.crit(), payload.heavy(), payload.combo());
                     gg.echelon.harbor.client.fx.MeleeDamageFx.add(
@@ -1155,25 +1252,25 @@ public class HarborClient implements ClientModInitializer {
                 (ctx, tick) -> gg.echelon.harbor.client.fx.ComboHud.render(ctx));
         // badge ×N au-dessus des mobs stickés (spawner custom)
         ClientPerf.world("stack-hud", gg.echelon.harbor.client.fx.StackHud::render);
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.StackSizePayload.ID,
+        receiver(gg.echelon.harbor.network.StackSizePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.StackHud.handle(payload)));
         ClientPerf.world("offshore-hud", gg.echelon.harbor.client.fx.OffshoreHud::render);
         ClientPerf.world("waterspout", gg.echelon.harbor.client.fx.WaterspoutFx::render);
         ClientPerf.world("sky-fx", gg.echelon.harbor.client.fx.SkyFx::render);
         ClientPerf.world("lightning-fx", gg.echelon.harbor.client.fx.LightningFx::render);
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.LightningPayload.ID,
+        receiver(gg.echelon.harbor.network.LightningPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.LightningFx.handle(payload)));
         // crates : anim roulette en world-space (panneau billboard au-dessus du bloc)
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.CrateOpenPayload.ID,
+        receiver(gg.echelon.harbor.network.CrateOpenPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.CrateFx.handle(payload)));
         ClientPerf.world("crate-fx", gg.echelon.harbor.client.fx.CrateFx::render);
         ClientPerf.world("overhead-fx", gg.echelon.harbor.client.fx.OverheadFx::render);
         ClientPerf.world("speaker-fx", gg.echelon.harbor.client.fx.SpeakerFx::render);
         ClientPerf.world("fire-fx", gg.echelon.harbor.client.fx.FireFx::render);
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.FireZonePayload.ID,
+        receiver(gg.echelon.harbor.network.FireZonePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.FireFx.add(payload.x(), payload.y(), payload.z(), payload.durationTicks())));
         ClientPerf.translucent("OCEAN", gg.echelon.harbor.client.fx.OceanRenderer::render);
@@ -1188,10 +1285,10 @@ public class HarborClient implements ClientModInitializer {
         // lampe de plongée : détection tenu/immergé + faisceau (fog+lightmap via mixins)
         gg.echelon.harbor.client.fx.DivingLampFx.init();
         ClientPerf.translucent("diving-lamp", gg.echelon.harbor.client.fx.DivingLampFx::render);
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.BossWavePayload.ID,
+        receiver(gg.echelon.harbor.network.BossWavePayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.WaveFx.add(payload.x(), payload.y(), payload.z(), payload.difficulty())));
-        ClientPlayNetworking.registerGlobalReceiver(gg.echelon.harbor.network.SeaEventPayload.ID,
+        receiver(gg.echelon.harbor.network.SeaEventPayload.ID,
                 (payload, ctx) -> ctx.client().execute(() ->
                         gg.echelon.harbor.client.fx.OceanRenderer.addEvent(payload.type(),
                                 payload.x(), payload.z(), payload.dirX(), payload.dirZ(), payload.durationTicks())));
@@ -1313,6 +1410,13 @@ public class HarborClient implements ClientModInitializer {
         // nouveaux modèles 3D (Meshy) — canon tenu en main, grappin, chapeau
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.CANNON_ITEM, "cannon", "cannon_item", 0.9f);
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK, "raft_hook", "raft_hook_palette", 0.7f);
+        registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK_STONE, "harpoon", "harpoon_palette_stone", 0.7f);
+        registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK_IRON, "harpoon", "harpoon_palette_iron", 0.7f);
+        registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK_GOLD, "harpoon", "harpoon_palette_gold", 0.7f);
+        registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK_DIAMOND, "harpoon", "harpoon_palette_diamond", 0.7f);
+        registerHeldMesh(gg.echelon.harbor.HarborBlocks.RAFT_HOOK_ECHELONIUM, "harpoon", "harpoon_palette_echelonium", 0.7f);
+        gg.echelon.harbor.HarborBlocks.THEME_HOOKS.forEach((tid, item) ->
+                registerHeldMesh(item, "harpoon", "harpoon_palette_" + tid, 0.7f));
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.PIRATE_HAT, "pirate_hat", "pirate_hat", 0.8f);
         // gourde d'eau douce : petit objet tenu, mesh propre
         registerHeldMesh(gg.echelon.harbor.HarborBlocks.CANTEEN, "canteen", "canteen", 0.7f);

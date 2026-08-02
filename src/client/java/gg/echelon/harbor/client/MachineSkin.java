@@ -56,7 +56,10 @@ public final class MachineSkin {
      * Un écran doit descendre son cadre d'autant pour que le graffiti ne sorte
      * pas de la fenêtre (même calcul que {@code HarborMachineScreenHandler}).
      */
-    public static int wordOverhang(int frameW) { return wordH(frameW) / 2; }
+    /** 0 depuis le retrait du mot-symbole : plus rien ne déborde par le haut,
+     *  donc les écrans qui réservaient cette place se recentrent et paraissent
+     *  moins massifs — sans toucher à leur mise en page interne. */
+    public static int wordOverhang(int frameW) { return 0; }
 
     /** largeur du mot-symbole : 60 % du cadre (maquette du patron). */
     public static int wordW(int frameW) { return Math.round(frameW * 0.60f); }
@@ -82,12 +85,13 @@ public final class MachineSkin {
      * sur sa plaque d'ombre. C'est LE conteneur commun à tous les écrans de
      * bloc : « ça en structure, avec le logo en haut ».
      */
+    /**
+     * CADRE CODÉ — plus aucun PNG de fond. C'est LE point unique : une
+     * trentaine d'écrans passent par ici, donc changer ces quelques lignes
+     * change toute l'interface du mod d'un coup.
+     */
     public static void frame(DrawContext ctx, int fx, int fy, int fw, int fh) {
-        shadowPlate(ctx, fx - 6, fy - 2, fw + 12, fh + 14);
-        HarborMachineScreen.nineSlice(ctx, HarborMachineScreen.TEX_BACK, fx, fy, fw, fh,
-                HarborMachineScreen.BACK_U, HarborMachineScreen.BACK_V,
-                HarborMachineScreen.BACK_RW, HarborMachineScreen.BACK_RH,
-                HarborMachineScreen.BACK_SLICE, HarborMachineScreen.BACK_CORNER);
+        HarborLayout.panel(ctx, fx, fy, fw, fh);
     }
 
     /** sous-panneau creusé dans la palette du cadre. */
@@ -191,17 +195,14 @@ public final class MachineSkin {
      * d'onglets). Réduit proportionnellement si la fenêtre ne peut pas accorder
      * tout le débord, plutôt que de sortir de l'écran.
      */
+    /**
+     * MOT-SYMBOLE « MACHINE » — RETIRÉ (décision patron, 02/08).
+     * <p>Il chevauchait le titre de chaque écran et alourdissait sans rien
+     * apprendre au joueur, qui sait quel bloc il vient d'ouvrir. Méthode
+     * conservée en no-op : une trentaine d'écrans l'appellent, les supprimer
+     * un par un serait du bruit pour zéro gain.</p>
+     */
     public static void wordmark(DrawContext ctx, int frameX, int frameY, int frameW) {
-        int over = wordOverhang(frameW);
-        if (over <= 0) return;
-        float k = Math.min(1f, Math.max(0f, frameY - 2) / (float) over);
-        if (k <= 0.05f) return;
-        int ww = Math.round(wordW(frameW) * k);
-        int wh = Math.round(wordH(frameW) * k);
-        ctx.drawTexture(HarborMachineScreen.TEX_WORD,
-                frameX + (frameW - ww) / 2, frameY - wh / 2, ww, wh,
-                HarborMachineScreen.WORD_U, HarborMachineScreen.WORD_V,
-                HarborMachineScreen.WORD_RW, HarborMachineScreen.WORD_RH,
-                HarborMachineScreen.TEX_W, HarborMachineScreen.TEX_H);
+        // volontairement vide
     }
 }

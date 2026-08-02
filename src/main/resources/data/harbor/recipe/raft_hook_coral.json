@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "MMM",
+  "MHM",
+  " S "
+ ],
+ "key": {
+  "M": {
+   "item": "minecraft:prismarine_shard"
+  },
+  "H": {
+   "item": "harbor:raft_hook_stone"
+  },
+  "S": {
+   "item": "minecraft:string"
+  }
+ },
+ "result": {
+  "id": "harbor:raft_hook_coral"
+ }
+}

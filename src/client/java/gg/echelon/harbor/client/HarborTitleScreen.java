@@ -73,18 +73,17 @@ public class HarborTitleScreen extends Screen {
     private Text playSub, footStudio, footVersion, coords, arrow;
     /** libellé de la languette du cadre — un seul onglet, jamais reconstruit. */
     private final String[] tabLabel = new String[1];
-    /** pastille « matelots en ligne » — reconstruite seulement quand la valeur change. */
-    private Text onlineCount;
-
     // ══ ambiance ════════════════════════════════════════════════════════════
-    private record Spray(float x, float speed, float size, float phase) {}
-    private final Spray[] sprays = new Spray[16];
+    // Le champ d'« embruns » (16 carrés aléatoires qui montaient en boucle) a
+    // été retiré : une pluie de particules génériques par-dessus une key-art
+    // travaillée l'écrase au lieu de la servir. La houle de pied suffit.
     private final long openedNanos = System.nanoTime();
 
-    /** compteur d'habillage (avant connexion on n'a pas le vrai chiffre du
-     *  serveur), qui dérive doucement — même logique que la v1. */
-    private int online = 34 + new Random().nextInt(14);
-    private long lastPop;
+    // Un COMPTEUR DE JOUEURS INVENTÉ vivait ici : « 34 + random(14) », qui
+    // dérivait de ±1 toutes les 4,6 s pour simuler de l'activité. Aucun
+    // chiffre réel n'est disponible avant la connexion — afficher un nombre
+    // fabriqué comme s'il était mesuré est un mensonge au joueur, pas un
+    // habillage. Supprimé. À rebrancher le jour où on ping vraiment le serveur.
 
     // ══ mesures de la frame (champs, pas d'objet : zéro allocation) ═════════
     private int frameX, frameY, frameW, frameH, pad;
@@ -95,10 +94,6 @@ public class HarborTitleScreen extends Screen {
 
     public HarborTitleScreen() {
         super(Text.literal("Harbor"));
-        Random rnd = new Random();
-        for (int i = 0; i < sprays.length; i++)
-            sprays[i] = new Spray(rnd.nextFloat(), 9 + rnd.nextFloat() * 16,
-                    2 + rnd.nextFloat() * 3, rnd.nextFloat() * 6.28f);
     }
 
     @Override public boolean shouldPause() { return false; }
@@ -123,10 +118,14 @@ public class HarborTitleScreen extends Screen {
         labels[QUIT] = Text.translatable("harbor.ui.title.quit").setStyle(HarborUi.BOLD);
 
         // touches réelles : ⏎/espace = prendre la mer, S · O · Q pour le reste
+        // Seule l'action principale garde une icône. Les pastilles « S / O / Q »
+        // répétaient la première lettre d'un libellé déjà écrit à côté : trois
+        // médaillons décoratifs qui mettaient les secondaires au même niveau
+        // visuel que « PRENDRE LA MER ». La hiérarchie compte plus que le remplissage.
         pills[PLAY] = Text.literal("⛵").setStyle(HarborUi.BOLD);
-        pills[SOLO] = Text.literal("S").setStyle(HarborUi.BOLD);
-        pills[OPTS] = Text.literal("O").setStyle(HarborUi.BOLD);
-        pills[QUIT] = Text.literal("Q").setStyle(HarborUi.BOLD);
+        pills[SOLO] = Text.literal("");
+        pills[OPTS] = Text.literal("");
+        pills[QUIT] = Text.literal("");
 
         playSub = Text.translatable("harbor.ui.title.play_sub").setStyle(HarborUi.FONT);
         footStudio = Text.literal("HARBOR — STUDIO ECHELON").setStyle(HarborUi.FONT);
@@ -136,53 +135,55 @@ public class HarborTitleScreen extends Screen {
         coords = Text.translatable("harbor.ui.connect.coords").setStyle(HarborUi.FONT);
         arrow = Text.literal("➤").setStyle(HarborUi.BOLD);
 
-        tabLabel[0] = HarborUi.tr("harbor.ui.title.online_label");
-        onlineCount = Text.literal(String.valueOf(online)).setStyle(HarborUi.BOLD);
+        // l'onglet annonçait « SERVEUR EN LIGNE » — encore une affirmation non
+        // mesurée : avant la connexion, on ignore l'état du serveur.
+        tabLabel[0] = HarborUi.tr("harbor.ui.title.tab");
     }
 
     // ══ mesures ═════════════════════════════════════════════════════════════
 
     /** Recalcule le cadre + le blason. Ints uniquement : appelé à chaque frame. */
     private void layout() {
-        frameW = MathHelper.clamp((int) (width * 0.44f), 300, 460);
-        frameW = Math.min(frameW, width - 64);
-        frameX = width / 2 - frameW / 2;
-        pad = Math.max(16, frameW / 22);
+        // COMPOSITION : colonne ANCRÉE À GAUCHE, pas un bloc centré.
+        // Avant, tout était empilé au milieu dans un cadre à onglet : blason
+        // centré, quatre plaques centrées, pied centré. Un axe unique, aucune
+        // respiration, et la key-art entièrement masquée derrière le cadre.
+        // Ici la colonne tient le tiers gauche, l'illustration garde les deux
+        // tiers droits, et l'œil a un vrai point d'entrée.
+        frameW = MathHelper.clamp((int) (width * 0.30f), 230, 370);
+        frameW = Math.min(frameW, width - 80);
+        frameX = Math.max(26, (int) (width * 0.085f));
+        pad = 0;
 
-        priH = MathHelper.clamp(height / 9, 42, 60);
-        secH = MathHelper.clamp(height / 20, 26, 34);
-        quitH = MathHelper.clamp(height / 26, 16, 22);
+        priH = MathHelper.clamp(height / 11, 40, 54);
+        secH = MathHelper.clamp(height / 22, 24, 30);
+        quitH = 16;
 
-        int footTop = height - 22;
-        quitY = footTop - 20 - quitH;
-        secY = quitY - 8 - secH;
-        priY = secY - 10 - priH;
+        int blockH = priH + 12 + secH + 8 + secH + 18 + quitH;
+        priY = Math.max(height / 2 - 20, height - 78 - blockH);
+        secY = priY + priH + 12;
+        quitY = secY + secH + 8 + secH + 18;
 
-        int bodyTop = priY - pad;
-        int bodyBottom = quitY + quitH + pad;
-        frameY = Math.max(10, bodyTop - HarborUi.TAB_H);
-        frameH = (bodyBottom - bodyTop) + HarborUi.TAB_H;
+        set(zones[PLAY], frameX, priY, frameW, priH);
+        set(zones[SOLO], frameX, secY, frameW, secH);
+        set(zones[OPTS], frameX, secY + secH + 8, frameW, secH);
+        set(zones[QUIT], frameX, quitY, frameW, quitH);
 
-        int innerX = frameX + pad, innerW = frameW - pad * 2;
-        int half = (innerW - 10) / 2;
-        set(zones[PLAY], innerX, priY, innerW, priH);
-        set(zones[SOLO], innerX, secY, half, secH);
-        set(zones[OPTS], innerX + half + 10, secY, innerW - half - 10, secH);
-        set(zones[QUIT], innerX, quitY, innerW, quitH);
-
-        // ── blason : letterbox au ratio natif, jamais étiré, centré au-dessus du cadre ──
-        int logoTop = MathHelper.clamp((int) (height * 0.05f), 12, 40);
-        int availH = Math.max(50, frameY - 18 - logoTop);
-        int maxW = Math.min((int) (width * 0.62f), width - 40);
+        // ── blason : aligné sur la colonne, jamais étiré (ratio natif) ──
+        int availH = Math.max(50, priY - 34);
+        int maxW = Math.min(frameW + 70, (int) (width * 0.34f));
         int ch = maxW * CREST_H / CREST_W;
         if (ch > availH) { ch = availH; maxW = ch * CREST_W / CREST_H; }
-        crestW = Math.max(140, maxW);
+        crestW = Math.max(120, maxW);
         crestH = crestW * CREST_H / CREST_W;
-        crestX = width / 2 - crestW / 2;
-        crestY = Math.max(4, logoTop + Math.max(0, (availH - crestH) / 2));
+        crestX = frameX - 6;
+        crestY = Math.max(8, priY - 26 - crestH);
 
-        coordsY = Math.max(frameY + frameH + 6, footTop - 22);
+        // le « cadre » ne sert plus qu'à mesurer le voile de lisibilité
+        frameY = crestY - 14;
+        frameH = (quitY + quitH) - frameY + 16;
 
+        coordsY = height - 30;
         verH = 14;
         verW = 14 + textRenderer.getWidth(footVersion) + 10;
         verX = width - 14 - verW;
@@ -252,12 +253,7 @@ public class HarborTitleScreen extends Screen {
         HarborShaders.rrect(ctx, 0, 0, width, height, 0, 0x3A0F5244);
         HarborShaders.screen(ctx, 0, 0, width, height, 0x42061F19, 5.2f, 0.30f);
 
-        // ── 2. embruns plein écran + houle de pied (3 encres, comme la connexion) ──
-        for (Spray s : sprays) {
-            double sy = height - ((t * s.speed() + s.phase() * 40) % (height + 30));
-            double sx = s.x() * width + Math.sin(t + s.phase()) * 12;
-            ctx.fill((int) sx, (int) sy, (int) sx + (int) s.size(), (int) sy + (int) s.size(), 0x44CFF0FF);
-        }
+        // ── 2. houle de pied (3 encres, comme la connexion) ──
         ctx.fillGradient(0, height - 150, width, height, 0x00000000, 0x8C061A22);
         wave(ctx, 0, height - 40, 8f, t * 15, 0x660A3C55);
         wave(ctx, 0, height - 28, 7f, -t * 11, 0x8C0E7C82);
@@ -278,64 +274,66 @@ public class HarborTitleScreen extends Screen {
             ctx.getMatrices().push();
             ctx.getMatrices().translate(0, slideY, 0);
 
-            HarborShaders.shadow(ctx, frameX + 4, frameY + HarborUi.TAB_H + 8, frameW,
-                    frameH - HarborUi.TAB_H, 14, 10f, mulA(0x9917242A, frameIn));
-            MachineSkin.folder(ctx, textRenderer, frameX, frameY, frameW, frameH,
-                    tabLabel, 0, mouseX, mouseY);
+            // ── VOILE DE LISIBILITÉ, pas un cadre ──
+            // Le cadre à onglet (MachineSkin.folder) était un meuble : bordure,
+            // languette, matière, ombre portée — quatre couches pour tenir
+            // quatre boutons, et la key-art masquée derrière. Remplacé par un
+            // simple voile doux : le texte reste lisible, l'illustration reste
+            // visible, et l'écran n'a plus l'air d'un formulaire posé dessus.
+            float dx = frameX - 26, dw = frameW + 52;
+            HarborShaders.shadow(ctx, dx, frameY + 6, dw, frameH, 22, 12f, mulA(0x99040F14, frameIn));
+            HarborShaders.rrect(ctx, dx, frameY, dw, frameH, 22,
+                    mulA(0xE8071B24, frameIn), 0, 0, 0.06f);
+            HarborShaders.outline(ctx, dx, frameY, dw, frameH, 22, 1.3f, mulA(0x4C5AE68C, frameIn));
+            // RAIL : filet menthe plein sur le bord gauche du dock. C'est lui
+            // qui donne un bord franc à la colonne — sans arête, le panneau
+            // flottait et l'écran paraissait vide plutôt que sobre.
+            HarborShaders.rrect(ctx, dx + 3, frameY + 16, 3, frameH - 32, 1.5f,
+                    mulA(0xFF5AE68C, frameIn));
+            // filet de séparation sous le blason
+            HarborShaders.rrect(ctx, frameX, priY - 14, frameW * 0.42f, 1.5f, 0.75f,
+                    mulA(0x805AE68C, frameIn));
 
-            // ── PASSE FORMES/TEXTURES : plaques loto + pastilles de touche ──
             int hov = t > 0.8 ? hitAt(mouseX, mouseY) : -1;
             for (int i = 0; i < 4; i++)
                 anim[i] = ease(MathHelper.clamp((float) ((t - 0.42 - i * 0.075) / 0.32), 0f, 1f));
 
-            for (int i = 0; i < 3; i++) {          // PLAY, SOLO, OPTS : plaque loto
+            // ── ACTION PRINCIPALE : plaque menthe biseautée, entièrement codée ──
+            if (anim[PLAY] > 0) {
+                int[] z = zones[PLAY];
+                int bx = z[0] + (int) ((1 - anim[PLAY]) * -16);
+                boolean h = hov == PLAY;
+                HarborShaders.shadow(ctx, bx, z[1] + 6, z[2], z[3], 13, 7f, mulA(0x8C040F14, anim[PLAY]));
+                HarborShaders.rrect(ctx, bx, z[1] + 4, z[2], z[3], 13, mulA(0xFF0E4A3A, anim[PLAY]));
+                HarborShaders.rrect(ctx, bx, z[1] + (h ? 2 : 0), z[2], z[3], 13,
+                        mulA(h ? 0xFF7DF0B4 : 0xFF5AE68C, anim[PLAY]));
+                int ps = Math.min(30, z[3] - 16);
+                HarborShaders.key(ctx, bx + 13, z[1] + (h ? 2 : 0) + (z[3] - ps) / 2f, ps, ps,
+                        ps / 4f, mulA(0xFF0B3A2C, anim[PLAY]), true);
+            }
+            // ── SECONDAIRES : pas de plaque, un filet vertical qui s'allume ──
+            for (int i = SOLO; i <= OPTS; i++) {
                 if (anim[i] <= 0) continue;
                 int[] z = zones[i];
                 int bx = z[0] + (int) ((1 - anim[i]) * -16);
-                int by = z[1] + (hov == i ? 1 : 0);
-                int padX = Math.max(4, z[2] / 20);
-                ctx.setShaderColor(1f, 1f, 1f, anim[i]);
-                ctx.drawTexture(TEX_SHADOW, bx - padX, by - 2, z[2] + padX * 2, z[3] + 6,
-                        0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
-                ctx.drawTexture(TEX_BTN, bx, by, z[2], z[3], 0, 0, BTN_TEX_W, BTN_TEX_H, BTN_TEX_W, BTN_TEX_H);
-                ctx.setShaderColor(1f, 1f, 1f, 1f);
-                if (hov == i)
-                    HarborShaders.rrect(ctx, bx + 2, by + 2, z[2] - 4, z[3] - 4, z[3] / 3f, mulA(0x2EFFFFFF, anim[i]));
-                int ps = i == PLAY ? Math.min(32, z[3] - 16) : Math.min(20, z[3] - 8);
-                HarborShaders.key(ctx, bx + 12, by + (z[3] - ps) / 2f, ps, ps, ps / 4f, mulA(INK, anim[i]), true);
-            }
-            // QUITTER : en retrait, aucune plaque — juste la pastille de touche
-            if (anim[QUIT] > 0) {
-                int[] z = zones[QUIT];
-                int bx = z[0] + (int) ((1 - anim[QUIT]) * -16);
-                int ps = Math.min(18, z[3] - 2);
-                HarborShaders.key(ctx, bx, z[1] + (z[3] - ps) / 2f, ps, ps, ps / 4f,
-                        mulA(hov == QUIT ? HarborUi.RED : 0xFF07231D, anim[QUIT]), false);
-            }
-            // pastille « matelots en ligne », épinglée au coin haut-droit du cadre
-            if (frameIn > 0.15f) {
-                if (now() - lastPop > 4600) {
-                    lastPop = now();
-                    online = Math.max(20, online + (Math.random() < 0.5 ? -1 : 1));
-                    onlineCount = Text.literal(String.valueOf(online)).setStyle(HarborUi.BOLD);
+                boolean h = hov == i;
+                if (h) {
+                    HarborShaders.rrect(ctx, bx, z[1], z[2], z[3], 8,
+                            mulA(0x2E5AE68C, anim[i]));
                 }
-                int chipW = 22 + textRenderer.getWidth(onlineCount), chipH = 16;
-                int chipX = frameX + frameW - chipW - 10, chipY = frameY - 7;
-                float pulse = (float) (0.5 + 0.5 * Math.sin(t * 2.9));
-                HarborShaders.key(ctx, chipX, chipY, chipW, chipH, chipH / 2f, mulA(0xFF07231D, frameIn), true);
-                HarborShaders.rrect(ctx, chipX + 8, chipY + chipH / 2f - 6, 12, 12, 6, mulA(0xFF3ED598, pulse * 0.35f * frameIn));
-                HarborShaders.rrect(ctx, chipX + 10, chipY + chipH / 2f - 4, 8, 8, 4, mulA(0xFF3ED598, frameIn));
+                HarborShaders.rrect(ctx, bx, z[1] + 4, 2.5f, z[3] - 8, 1.25f,
+                        mulA(h ? 0xFF5AE68C : 0x553E7A68, anim[i]));
             }
-
-            ctx.draw();   // ═══ passe FORMES/TEXTURES scellée ═══
+            // QUITTER : en retrait total — ni plaque ni filet, juste le mot.
+            ctx.draw();   // ═══ passe FORMES scellée ═══
 
             // ── PASSE TEXTES ──
             if (anim[PLAY] > 0) {
                 int[] z = zones[PLAY];
                 int bx = z[0] + (int) ((1 - anim[PLAY]) * -16);
-                int by = z[1] + (hov == PLAY ? 1 : 0);
-                int ps = Math.min(32, z[3] - 16);
-                int px2 = bx + 12, py2 = by + (z[3] - ps) / 2;
+                int by = z[1] + (hov == PLAY ? 2 : 0);
+                int ps = Math.min(30, z[3] - 16);
+                int px2 = bx + 13, py2 = by + (z[3] - ps) / 2;
                 ctx.drawText(textRenderer, pills[PLAY],
                         px2 + (ps - textRenderer.getWidth(pills[PLAY])) / 2, py2 + (ps - 8) / 2,
                         mulA(FOAM, anim[PLAY]), false);
@@ -353,7 +351,13 @@ public class HarborTitleScreen extends Screen {
                     ctx.drawText(textRenderer, playSub, lx + 1, (int) (by + z[3] * 0.24f + sc * 9 + 5),
                             mulA(NAVY, anim[PLAY] * 0.75f), false);
 
-                float nudge = (float) (0.5 + 0.5 * Math.sin(t * (hov == PLAY ? 9 : 3.9))) * 7f;
+                // La flèche oscillait EN PERMANENCE (3,9 Hz au repos). Un menu
+                // qui bouge tout seul sans qu'on le touche est le tic le plus
+                // reconnaissable des maquettes générées : le mouvement doit
+                // répondre au joueur, pas meubler. Elle ne bouge plus qu'au survol.
+                float nudge = hov == PLAY
+                        ? (float) (0.5 + 0.5 * Math.sin(t * 9)) * 7f
+                        : 0f;
                 ctx.getMatrices().push();
                 ctx.getMatrices().translate(bx + z[2] - 38 + nudge, by + z[3] / 2f - 8, 0);
                 ctx.getMatrices().scale(1.8f, 1.8f, 1f);
@@ -364,37 +368,25 @@ public class HarborTitleScreen extends Screen {
                 if (anim[i] <= 0) continue;
                 int[] z = zones[i];
                 int bx = z[0] + (int) ((1 - anim[i]) * -16);
-                int by = z[1] + (hov == i ? 1 : 0);
-                int ps = Math.min(20, z[3] - 8);
-                int px2 = bx + 12, py2 = by + (z[3] - ps) / 2;
-                ctx.drawText(textRenderer, pills[i],
-                        px2 + (ps - textRenderer.getWidth(pills[i])) / 2, py2 + (ps - 8) / 2,
-                        mulA(FOAM, anim[i]), false);
-                int lx = px2 + ps + 9;
+                int by = z[1];
+                int lx = bx + 14;
                 float sc = Math.min(1.15f,
                         (bx + z[2] - 10 - lx) / (float) Math.max(1, textRenderer.getWidth(labels[i])));
                 ctx.getMatrices().push();
                 ctx.getMatrices().translate(lx, by + (z[3] - sc * 9) / 2f, 0);
                 ctx.getMatrices().scale(sc, sc, 1f);
-                ctx.drawText(textRenderer, labels[i], 0, 0, mulA(PLATE_TXT, anim[i]), false);
+                // plus de plaque sous ces libellés : encre claire, pas l'encre
+                // sombre qui servait à écrire SUR la plaque loto.
+                ctx.drawText(textRenderer, labels[i], 0, 0,
+                        mulA(hov == i ? FOAM : 0xD8D8F0EC, anim[i]), false);
                 ctx.getMatrices().pop();
             }
             if (anim[QUIT] > 0) {
                 int[] z = zones[QUIT];
                 int bx = z[0] + (int) ((1 - anim[QUIT]) * -16);
-                int ps = Math.min(18, z[3] - 2);
-                ctx.drawText(textRenderer, pills[QUIT],
-                        bx + (ps - textRenderer.getWidth(pills[QUIT])) / 2, z[1] + (z[3] - 8) / 2,
-                        mulA(FOAM, anim[QUIT]), false);
-                ctx.drawText(textRenderer, labels[QUIT], bx + ps + 10, z[1] + (z[3] - 8) / 2,
+                ctx.drawText(textRenderer, labels[QUIT], bx + 4, z[1] + (z[3] - 8) / 2,
                         mulA(hov == QUIT ? FOAM : 0xA0D8F0EC, anim[QUIT]), false);
             }
-            if (frameIn > 0.15f) {
-                int chipW = 22 + textRenderer.getWidth(onlineCount), chipH = 16;
-                int chipX = frameX + frameW - chipW - 10, chipY = frameY - 7;
-                ctx.drawText(textRenderer, onlineCount, chipX + 18, chipY + 4, mulA(FOAM, frameIn), false);
-            }
-
             ctx.getMatrices().pop();   // fin du glissement d'entrée du cadre
         }
 
@@ -414,12 +406,14 @@ public class HarborTitleScreen extends Screen {
         // ── 6. BLASON : blitté EN DERNIER (règle projet), roulis + tangage doux ──
         ctx.draw();
         if (crestIn > 0) {
-            float roll = (float) Math.sin(t * 0.9) * 1.1f;
-            float bob = (float) Math.sin(t * 1.3) * 2.4f;
+            // Le blason ROULAIT en continu (±1,1°). Une identité de marque qui
+            // pivote toute seule se lit comme un asset posé sur un gabarit, pas
+            // comme un logo. On garde uniquement un tangage très léger, qui
+            // rappelle la mer sans désaxer la marque.
+            float bob = (float) Math.sin(t * 1.1) * 1.4f;
             ctx.getMatrices().push();
-            ctx.getMatrices().translate(crestX + crestW / 2f + parX * -6,
+            ctx.getMatrices().translate(crestX + crestW / 2f,
                     crestY + crestH / 2f + bob + (1 - crestIn) * 16, 0);
-            ctx.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(roll));
             ctx.setShaderColor(1f, 1f, 1f, crestIn);
             ctx.drawTexture(CREST, -crestW / 2, -crestH / 2, crestW, crestH,
                     0, 0, CREST_W, CREST_H, CREST_W, CREST_H);

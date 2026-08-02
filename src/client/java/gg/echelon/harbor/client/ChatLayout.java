@@ -22,6 +22,14 @@ public final class ChatLayout {
     /** décalage (px GUI) par rapport à la position vanilla (2, bas-40). */
     public static float offX = 0, offY = 0;
 
+    /**
+     * Redimensionnement à la souris. Désactivé par défaut : les poignées
+     * (bords + coin + pilule) étaient dessinées en permanence au-dessus du
+     * chat, ce qui encombrait l'écran pour un réglage qu'on touche une fois.
+     * Activé depuis le panneau ⚙ de la barre de chat.
+     */
+    public static boolean mouseResize = false;
+
     private static boolean loaded = false;
     private static double pendingWidth = -1, pendingHeight = -1;
 
@@ -41,6 +49,7 @@ public final class ChatLayout {
             String json = Files.readString(f);
             offX = (float) num(json, "x", 0);
             offY = (float) num(json, "y", 0);
+            mouseResize = num(json, "mouseResize", 0) != 0;
             pendingWidth = num(json, "width", -1);
             pendingHeight = num(json, "height", -1);
         } catch (IOException ignored) {}
@@ -61,6 +70,7 @@ public final class ChatLayout {
         String json = "{\n"
                 + "  \"x\": " + fmt(offX) + ",\n"
                 + "  \"y\": " + fmt(offY) + ",\n"
+                + "  \"mouseResize\": " + (mouseResize ? 1 : 0) + ",\n"
                 + "  \"width\": " + fmt(mc.options.getChatWidth().getValue().floatValue()) + ",\n"
                 + "  \"height\": " + fmt(mc.options.getChatHeightFocused().getValue().floatValue()) + "\n"
                 + "}\n";

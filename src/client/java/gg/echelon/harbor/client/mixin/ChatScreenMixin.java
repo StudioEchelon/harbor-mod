@@ -46,6 +46,82 @@ public abstract class ChatScreenMixin extends Screen {
     private final java.util.List<ChatBarButton> harbor$emojiButtons = new java.util.ArrayList<>();
     @org.spongepowered.asm.mixin.Unique
     private boolean harbor$emojiOpen = false;
+    // ── PANNEAU DE RÉGLAGES (bouton ⚙) ───────────────────────────────────────
+    // Regroupe la taille du texte ET l'activation du redimensionnement souris.
+    // Avant : A−/A+ nus dans la barre + poignées de drag dessinées en
+    // permanence. Les deux réglages se touchent une fois — ils vivent
+    // maintenant derrière le ⚙, et les poignées ne s'affichent que si le
+    // joueur a explicitement activé le mode souris.
+    @org.spongepowered.asm.mixin.Unique
+    private final java.util.List<net.minecraft.client.gui.widget.ClickableWidget> harbor$settings =
+            new java.util.ArrayList<>();
+    @org.spongepowered.asm.mixin.Unique
+    private boolean harbor$sizeOpen = false;
+    @org.spongepowered.asm.mixin.Unique
+    private float[] harbor$settingsBox = new float[4];
+
+    @org.spongepowered.asm.mixin.Unique
+    private void harbor$toggleSize() {
+        harbor$sizeOpen = !harbor$sizeOpen;
+        for (var b : harbor$settings) b.visible = harbor$sizeOpen;
+        if (harbor$sizeOpen) {
+            harbor$setPalette(false);
+            gg.echelon.harbor.client.EmojiPicker.close();
+            harbor$emojiOpen = false;
+        } else if (chatField != null) {
+            setFocused(chatField);
+            chatField.setFocused(true);
+        }
+    }
+
+    /** construit le panneau ⚙, ancré au-dessus de la barre. */
+    @org.spongepowered.asm.mixin.Unique
+    private void harbor$initSettings(int barX, int barY) {
+        harbor$settings.clear();
+        harbor$sizeOpen = false;
+        final int pw = 188, ph = 74;
+        int px = net.minecraft.util.math.MathHelper.clamp(barX - 6, 2, Math.max(2, this.width - pw - 2));
+        int py = barY - 8 - ph;
+        harbor$settingsBox = new float[]{px, py, pw, ph};
+
+        // rangée 1 : taille du texte
+        harbor$add(new ChatBarButton(px + pw - 52, py + 20, 20, 14, HarborUi.t("A−"), HarborUi.DIM,
+                () -> ClientChat.scale(-0.1), () -> false));
+        harbor$add(new ChatBarButton(px + pw - 28, py + 20, 20, 14, HarborUi.t("A+"), HarborUi.DIM,
+                () -> ClientChat.scale(+0.1), () -> false));
+
+        // rangée 2 : interrupteur du redimensionnement souris
+        harbor$add(new ChatBarButton(px + pw - 52, py + 38, 44, 14,
+                HarborUi.t("⇔"), 0x5AE68C,
+                () -> {
+                    gg.echelon.harbor.client.ChatLayout.mouseResize =
+                            !gg.echelon.harbor.client.ChatLayout.mouseResize;
+                    gg.echelon.harbor.client.ChatLayout.save();
+                },
+                () -> gg.echelon.harbor.client.ChatLayout.mouseResize));
+
+        // rangée 3 : remise à zéro position + taille
+        harbor$add(new ChatBarButton(px + 6, py + 56, pw - 12, 14,
+                Text.translatable("harbor.chat.settings.reset").setStyle(HarborUi.FONT),
+                HarborUi.DIM,
+                () -> {
+                    gg.echelon.harbor.client.ChatLayout.offX = 0;
+                    gg.echelon.harbor.client.ChatLayout.offY = 0;
+                    this.client.options.getChatWidth().setValue(1.0);
+                    this.client.options.getChatHeightFocused().setValue(1.0);
+                    this.client.options.getChatScale().setValue(1.0);
+                    this.client.options.write();
+                    gg.echelon.harbor.client.ChatLayout.save();
+                },
+                () -> false));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void harbor$add(ChatBarButton b) {
+        b.visible = false;
+        harbor$settings.add(b);
+        addDrawableChild(b);
+    }
 
     @Inject(method = "init", at = @At("TAIL"))
     private void harbor$chatBar(CallbackInfo ci) {
@@ -59,37 +135,29 @@ public abstract class ChatScreenMixin extends Screen {
                     .withUnread(() -> ClientChat.unread(ch)));
             x += w + 3;
         }
+        // RÉGLAGES : un seul bouton ⚙ qui ouvre le panneau (taille du texte +
+        // redimensionnement souris + réinitialisation).
         x += 5;
-        addDrawableChild(new ChatBarButton(x, y, 20, h, HarborUi.t("A−"), HarborUi.DIM,
-                () -> ClientChat.scale(-0.1), () -> false));
-        x += 23;
-        addDrawableChild(new ChatBarButton(x, y, 20, h, HarborUi.t("A+"), HarborUi.DIM,
-                () -> ClientChat.scale(+0.1), () -> false));
-        // emojis : bouton ☺ → grille au-dessus de la barre
-        x += 28;
+        addDrawableChild(new ChatBarButton(x, y, 18, h, HarborUi.t("⚙"), HarborUi.DIM,
+                this::harbor$toggleSize, () -> harbor$sizeOpen));
+        harbor$initSettings(x, y);
+        // emojis : bouton ☺ → sélecteur ancré à droite de l'écran
+        x += 22;
         addDrawableChild(new ChatBarButton(x, y, 18, h, HarborUi.t("☺"), 0xFFD060,
                 this::harbor$toggleEmojis, () -> harbor$emojiOpen));
+        // La mini-grille de 24 boutons a laisse place au SELECTEUR COMPLET
+        // (EmojiPicker) : 241 emoji classes par familles, defilement, insertion
+        // au curseur. Il se dessine par-dessus le chat sans lui voler le focus.
         harbor$emojiButtons.clear();
         harbor$emojiOpen = false;
-        int cols = 8, ew = 16, eh = 14;
-        int ex0 = 2, ey0 = y - 4 - ((ClientChat.EMOJIS.length + cols - 1) / cols) * (eh + 2);
-        for (int i = 0; i < ClientChat.EMOJIS.length; i++) {
-            final String emoji = ClientChat.EMOJIS[i];
-            ChatBarButton b = new ChatBarButton(
-                    ex0 + (i % cols) * (ew + 2), ey0 + (i / cols) * (eh + 2), ew, eh,
-                    HarborUi.t(emoji), 0x54C8E6,
-                    () -> { if (chatField != null) chatField.write(emoji); }, () -> false);
-            b.visible = false;
-            harbor$emojiButtons.add(b);
-            addDrawableChild(b);
-        }
+        gg.echelon.harbor.client.EmojiPicker.close();
         harbor$initPalette(y, h, x + 22);
     }
 
     @org.spongepowered.asm.mixin.Unique
     private void harbor$toggleEmojis() {
-        harbor$emojiOpen = !harbor$emojiOpen;
-        for (ChatBarButton b : harbor$emojiButtons) b.visible = harbor$emojiOpen;
+        gg.echelon.harbor.client.EmojiPicker.toggle();
+        harbor$emojiOpen = gg.echelon.harbor.client.EmojiPicker.isOpen();
         if (harbor$emojiOpen) harbor$setPalette(false);
     }
 
@@ -333,6 +401,43 @@ public abstract class ChatScreenMixin extends Screen {
         }
     }
 
+    /** fond + libellés du panneau ⚙, dessinés sous ses boutons. */
+    @Inject(method = "render", at = @At("TAIL"))
+    private void harbor$settingsChrome(net.minecraft.client.gui.DrawContext ctx,
+                                       int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (!harbor$sizeOpen) return;
+        float[] p = harbor$settingsBox;
+        gg.echelon.harbor.client.HarborShaders.shadow(ctx, p[0], p[1] + 2, p[2], p[3], 8, 5f, 0x66040A0F);
+        gg.echelon.harbor.client.HarborShaders.rrect(ctx, p[0], p[1], p[2], p[3], 8,
+                0xF00D161E, 0, 0, 0.07f);
+        gg.echelon.harbor.client.HarborShaders.outline(ctx, p[0], p[1], p[2], p[3], 8, 1.1f, 0x405AE68C);
+        ctx.draw();
+
+        int x = (int) p[0] + 8, y = (int) p[1];
+        ctx.drawText(this.textRenderer,
+                Text.translatable("harbor.chat.settings").setStyle(HarborUi.FONT),
+                x, y + 6, 0x5AE68C, false);
+        ctx.drawText(this.textRenderer,
+                Text.translatable("harbor.chat.settings.size").setStyle(HarborUi.FONT),
+                x, y + 24, 0xC8D4DE, false);
+        // valeur courante : sans elle, A−/A+ agit à l'aveugle
+        int pct = (int) Math.round(this.client.options.getChatScale().getValue() * 100);
+        ctx.drawText(this.textRenderer, HarborUi.t(pct + "%"),
+                (int) (p[0] + p[2]) - 84, y + 24, 0x8FA6B2, false);
+        ctx.drawText(this.textRenderer,
+                Text.translatable("harbor.chat.settings.mouse").setStyle(HarborUi.FONT),
+                x, y + 42, 0xC8D4DE, false);
+
+        for (var b : harbor$settings) b.render(ctx, mouseX, mouseY, delta);
+    }
+
+    /** panneau d'emoji : dessine APRES tout le reste du chat. */
+    @Inject(method = "render", at = @At("TAIL"))
+    private void harbor$emojiPanel(net.minecraft.client.gui.DrawContext ctx,
+                                   int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        gg.echelon.harbor.client.EmojiPicker.render(ctx, this.textRenderer, this.width, this.height, mouseX, mouseY);
+    }
+
     // ── DÉPLACEMENT / REDIMENSIONNEMENT DIRECT DU CHAT ───────────────────────
     // Le joueur attrape la poignée de bordure (haut du panneau) pour déplacer
     // le chat, ou le coin bas-droit pour le redimensionner (largeur ET hauteur).
@@ -412,10 +517,28 @@ public abstract class ChatScreenMixin extends Screen {
                 .setValue(net.minecraft.util.math.MathHelper.clamp(hOpt, 0.0, 0.45));
     }
 
+    /** molette : le sélecteur d'emoji défile s'il est survolé. */
+    @Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+    private void harbor$emojiScroll(double mx, double my, double hAmount, double vAmount,
+                                    org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+        if (gg.echelon.harbor.client.EmojiPicker.scroll(mx, my, vAmount, this.width, this.height)) {
+            cir.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void harbor$grab(double mx, double my, int button,
                              org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
         if (button != 0) return;
+        // SELECTEUR D'EMOJI : prioritaire, sinon un clic dedans deplacerait le chat
+        String picked = gg.echelon.harbor.client.EmojiPicker.click(mx, my, this.width, this.height, this.textRenderer);
+        if (picked != null) {
+            if (!picked.isEmpty() && chatField != null) chatField.write(picked);
+            cir.setReturnValue(true);
+            return;
+        }
+        // le drag n'est armé que si le joueur a activé le mode souris (⚙)
+        if (!gg.echelon.harbor.client.ChatLayout.mouseResize) return;
         float[] p = harbor$panel();
         int mode = harbor$zone(mx, my, p);
         if (mode == 0) return;
@@ -462,6 +585,7 @@ public abstract class ChatScreenMixin extends Screen {
     @Inject(method = "render", at = @At("TAIL"))
     private void harbor$handles(net.minecraft.client.gui.DrawContext ctx,
                                 int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (!gg.echelon.harbor.client.ChatLayout.mouseResize) return;
         float[] p = harbor$panel();
         float top = p[1] - p[3], right = p[0] + p[2];
         int hz = harbor$drag != 0 ? harbor$drag : harbor$zone(mouseX, mouseY, p);

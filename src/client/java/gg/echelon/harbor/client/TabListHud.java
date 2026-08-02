@@ -41,15 +41,16 @@ import java.util.UUID;
  */
 public final class TabListHud {
 
-    // ── habillage PNG (direction) : panneau + logo séparé + socle du header —
-    // même discipline que Raft/Loto : le fond devient une texture, le logo se
-    // dessine EN DERNIER par-dessus tout, les bandeaux internes restent SDF. ──
-    private static final Identifier TEX_BG = Identifier.of("harbor", "textures/gui/harbor/background.png");
-    private static final Identifier TEX_LOGO = Identifier.of("harbor", "textures/gui/harbor/logo.png");
-    private static final Identifier TEX_SHADOW = Identifier.of("harbor", "textures/gui/harbor/shadow.png");
-    private static final int BG_W = 1111, BG_H = 1187;
-    private static final int LOGO_W = 626, LOGO_H = 497;
-    private static final int SHADOW_W = 1194, SHADOW_H = 648;
+    // ── habillage : panneau CODÉ + un seul PNG, le blason, dessiné EN DERNIER
+    // par-dessus tout (même discipline que RaftScreen : le wordmark ne doit
+    // jamais passer derrière une couche). Le fond et l'ombre du header étaient
+    // eux aussi des PNG : supprimés au profit du SDF. ──
+    // BLASON MENTHE (crest_full) — l'ancien logo.png était le BLEU, hors DA :
+    // le vert-cyan du launcher/site est la seule identité (mesuré au pixel,
+    // dominantes 96,224,160 contre 128,192,224 pour le bleu). Ratio conservé
+    // via les constantes ci-dessous.
+    private static final Identifier TEX_LOGO = Identifier.of("harbor", "textures/gui/harbor/crest_full.png");
+    private static final int LOGO_W = 2572, LOGO_H = 1671;
 
     // ── palette ──────────────────────────────────────────────────────────
     private static final int NAVY = 0xFF0D181E;
@@ -85,7 +86,6 @@ public final class TabListHud {
     private static int panelX, panelY, panelW, panelH, rowW, colCount, rowsPerCol;
     // géométrie du logo + du socle du header, calculée en refresh() (PERF : pas en render())
     private static int logoX, logoY, logoW, logoH;
-    private static int headShadowX, headShadowY, headShadowW, headShadowH;
 
     private static long lastRefresh = 0, lastRenderMs = 0, openedAt = 0;
     private static int lastW = -1, lastH = -1;
@@ -171,20 +171,16 @@ public final class TabListHud {
         // voile global : le monde recule
         HarborShaders.rrect(ctx, -8, -8, sw + 16, sh + 16, 0, tint(0x55050B10, a));
 
-        // coque : Background.png (direction) remplace le panneau navy vectoriel.
-        // Le liseré/reflet/ombre sont déjà bakés dans la texture — plus de rrect/outline ici.
-        ctx.drawTexture(TEX_BG, panelX, panelY, panelW, panelH, 0, 0, BG_W, BG_H, BG_W, BG_H);
-
-        // socle discret shadow.png sous le bandeau du header (là où vivent les chips)
-        ctx.draw();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1f, 1f, 1f, a * 0.55f);
-        ctx.drawTexture(TEX_SHADOW, headShadowX, headShadowY, headShadowW, headShadowH,
-                0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
-        ctx.draw();
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        RenderSystem.disableBlend();
+        // coque : panneau CODÉ (ombre + corps grainy + liseré menthe), comme
+        // tous les autres écrans. Les deux PNG (background/shadow) étiraient une
+        // texture 1111×1187 sur un panneau de largeur variable — le liseré baké
+        // se déformait selon le nombre de colonnes, et ça sortait de la règle
+        // « zéro texture UI ». Ici le liseré reste net à toute taille et le
+        // fondu d'ouverture s'applique enfin à la coque aussi.
+        HarborShaders.shadow(ctx, panelX, panelY + 4, panelW, panelH, 16, 8f, tint(0x88040A0F, a));
+        HarborShaders.rrect(ctx, panelX, panelY, panelW, panelH, 16,
+                tint(0xF00D181E, a), 0, 0, 0.06f);
+        HarborShaders.outline(ctx, panelX, panelY, panelW, panelH, 16, 1.4f, tint(0x555AE68C, a));
 
         // bandeau d'en-tête légèrement plus clair + trait vert sous le logo
         HarborShaders.rrect(ctx, panelX + 1, panelY + 1, panelW - 2, HEADER_H, 14, tint(0x2214303B, a));
@@ -225,6 +221,16 @@ public final class TabListHud {
             } else if ((i % 2) == 1) {
                 HarborShaders.rrect(ctx, r.x, r.y, rowW, ROW_H - 2, 7, tint(0x12F2E9DA, a));
             }
+            // accent PERSONNEL (teinte choisie dans /profil) : liseré gauche,
+            // seulement si le joueur en a choisi une. Volontairement distinct
+            // du médaillon de rang — la teinte ne doit jamais se faire passer
+            // pour un grade.
+            int personal = ClientProfiles.tint(r.id);
+            if (personal != 0) {
+                HarborShaders.rrect(ctx, r.x + 1.5f, r.y + 4, 2f, ROW_H - 10, 1f,
+                        tint(0xFF000000 | personal, a * 0.85f));
+            }
+
             // socle de la tête (coins doux) + médaillon de rang
             HarborShaders.rrect(ctx, r.x + 5, r.y + 1, HEAD + 2, HEAD + 2, 4.5f, tint(0x66050B10, a));
             float mx = r.x + 5 + HEAD + 12;
@@ -411,12 +417,6 @@ public final class TabListHud {
         logoX = panelX + panelW / 2 - logoW / 2;
         int logoBottom = panelY + (int) (logoH * 0.30f);
         logoY = logoBottom - logoH;
-
-        // socle shadow.png discret sous le bandeau du header (zone des chips)
-        headShadowX = panelX + PAD - 6;
-        headShadowY = panelY + HEADER_H - 34;
-        headShadowW = panelW - PAD * 2 + 12;
-        headShadowH = 40;
 
         int bodyY = panelY + HEADER_H + 8;
         for (int i = 0; i < n; i++) {

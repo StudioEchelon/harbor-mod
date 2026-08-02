@@ -423,12 +423,28 @@ public final class Chat {
         // préfixe du grade (système de permissions) — s'affiche avant le badge de
         // rang. Change en direct quand on édite le préfixe du groupe.
         String gpfx = gg.echelon.harbor.game.perms.Perms.prefix(sender);
+        // IDENTITÉ : « ▌GRADE ⚓ Pseudo ▸ message ».
+        //
+        // L'ancienne forme empilait DEUX encadrements — « ▏GRADE▏ » en menthe
+        // puis « ⚓ ‹Corsaire› » — soit quatre signes de ponctuation avant même
+        // le pseudo. À dix messages d'affilée, la ligne devenait illisible.
+        //
+        // Ici : une seule barre d'accent en tête (repère du bloc identité), le
+        // grade dans SES couleurs (elles viennent de Perms, les tubes menthe se
+        // battaient avec), et le rang réduit à son ICÔNE colorée. Le nom du
+        // rang part au survol : il est identique sur toutes les lignes d'un
+        // même joueur, donc le répéter coûte de la largeur sans rien apprendre.
         MutableText prefix = gpfx.isEmpty() ? Text.literal("")
-                : Text.literal(gpfx).setStyle(fontRank(Style.EMPTY));
-        MutableText badge = Text.literal(rank.icon() + " ‹" + rank.name() + "› ")
+                : Text.literal("▌").setStyle(fontRank(Style.EMPTY)
+                        .withColor(TextColor.fromRgb(0x5AE68C)))
+                    .append(Text.literal(gpfx + " ").setStyle(fontRank(Style.EMPTY)
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                Text.literal("§aGrade§7 — boutique / staff")))));
+        MutableText badge = Text.literal(rank.icon() + " ")
                 .styled(st -> fontRank(st).withColor(TextColor.fromRgb(rank.color()))
                         .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                Text.literal("§7Rang pirate — /rang"))));
+                                Text.literal("§7Rang pirate : §f" + rank.name()
+                                        + "\n§8Progression : /rang"))));
 
         // tag de clan cliquable (hover = info)
         MutableText tag = Text.literal("");

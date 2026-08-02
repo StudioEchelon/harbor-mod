@@ -55,6 +55,21 @@ public final class HarborArmorRender {
     }
 
     private static void reg(String set, net.minecraft.item.Item[] pieces) {
+        // Une panoplie dont le système serveur est désactivé (ex. HarborNitro
+        // à l'ouverture du 02/08) arrive ici à null : Fabric lève alors un NPE
+        // dans l'entrypoint client et LE JEU NE DÉMARRE PLUS. On saute la
+        // panoplie absente au lieu de tomber — même principe que le garde-fou
+        // des récepteurs réseau dans HarborClient.
+        if (set == null || pieces == null || pieces.length == 0) {
+            Harbor.LOGGER.warn("Harbor — panoplie « {} » ignorée (système désactivé).", set);
+            return;
+        }
+        for (net.minecraft.item.Item piece : pieces) {
+            if (piece == null) {
+                Harbor.LOGGER.warn("Harbor — panoplie « {} » incomplète, ignorée.", set);
+                return;
+            }
+        }
         MODELS.put(set, new SetModels(
                 new BipedEntityModel<>(build(set, 0.7f).createModel()),
                 new BipedEntityModel<>(build(set, 0.35f).createModel())));

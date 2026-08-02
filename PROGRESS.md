@@ -1,53 +1,71 @@
-# PROGRESS — Harbor (28/07/2026, ~03h — nuit autonome terminée)
+# PROGRESS — Harbor V1 (02/08/2026, après-midi)
 
-## État
-**Toute la file du patron est vidée** (53 chantiers). 6 commits poussés sur `master`.
-Build vert à froid. `build/libs/harbor-1.0.0.jar` (24 Mo) prêt à tester.
-⚠️ **RIEN n'a été vu à l'écran** — aucune validation visuelle (règle projet).
+## Objectif
+Écrans en plein écran codé + retrait de ce qui fait « généré ». Puis file de
+features demandées par Thomas (voir « À FAIRE », rien n'est commencé).
 
-## Commits de la nuit
-`7cc2045` v3 · `aff9080` v4 · `a977971` v5 · `34b08d7` v6 · `d2a224b` v7 · + audit crafts.
+## Fait (build OK — **RIEN vu à l'écran**)
+- Chat : panneau ⚙, crash `ICONS`/`CMDS` corrigé (5e canal SYSTÈME), grades
+  `▌GRADE ⚓ Pseudo ▸`, **encadré coloré du rang retiré**, arrivée des messages
+  en glissé 170 ms (`ClientChat.slideOffset`).
+- Succès en ARBRE dans `QuestTreeScreen` (onglet), `/succes` y mène.
+- `/profil` : teinte appliquée AU SKIN, skin par pseudo premium ou lien PNG
+  (liste blanche d'hôtes). **Non fonctionnel — logs `[profil]`/`[skin]` posés.**
+- Menu principal RECOMPOSÉ : colonne à gauche, cadre à onglet supprimé, plaques
+  texturées remplacées par du codé. Compteur de joueurs INVENTÉ supprimé.
+- `RaftUpgradeScreen` (radeau 3D + 10 pistes en couronne + onglet ARMEMENT) ;
+  **`/labo` ouvre cet écran**. Salons vocaux plein écran. `/money` → portefeuille.
+- Tablist en panneau codé.
+- **`OceanRings.java`** : 10 anneaux autour du radeau, hostiles renforcés à
+  l'apparition (vie/dégâts ×2.8 max, vitesse ×0.18), annonce au franchissement.
+  **Socle commun barils + mobs + minimap.**
+- **COOP — protection des radeaux** (`Rafts.java:714+`) : `mayBuild()` +
+  `PlayerBlockBreakEvents.BEFORE` + `UseBlockCallback`. Avant, un visiteur
+  pouvait casser tout le radeau et vider les coffres. Plus re-vérification
+  d'appartenance au JOIN (un joueur kické hors ligne restait enfermé dedans).
 
-## Bugs RÉELS trouvés et corrigés (le plus important de la nuit)
-1. **Donjons PARTAGÉS entre joueurs** — portail à adresse fixe (`Portals.java:181`), carte à
-   `(joueur.X, Y-45, joueur.Z)`. La salve de A tombait pendant que B nettoyait, deux boss dans une
-   arène, le coffre de B écrasait celui de A. → `DungeonInstances.java` : allocateur en spirale
-   (séparation 80 blocs, plafond 8), libération en un point unique, purge au `SERVER_STOPPING`
-   (les mobs `setPersistent()` survivaient à un `/stop` à vie).
-2. **`echelonium_ore` INMINABLE** — `requiresTool()` sans tag `mineable/pickaxe` ⇒ `canHarvest`
-   faux ⇒ la table de butin ne se déclenche jamais. Le minerai signature du mod. Idem
-   `emerald_anvil`, `crate`, `stack_spawner`, les 6 pointes.
-3. **Canons coulaient le raft du propriétaire** (`createExplosion` TNT) → dégâts manuels.
-4. **Arc vanilla refusait les flèches modées** — tag `data/minecraft/tags/item/arrows.json` absent.
-5. **Purificateur produisait de l'eau douce à partir de rien** — l'eau salée n'existait pas.
-6. **8 collisions de recettes** (signatures identiques : 3 pièces de combi + 5 paires de runes
-   inaccessibles). **Ingrédients inobtenables** : `minecraft:spawner`, `crying_obsidian` (pas de
-   Nether). **Chaîne morte** : `net_shotgun` exigeait l'espingole, qui n'avait aucune obtention.
-7. **Phare muet à la pose** (exigeait du carburant pour même scanner) → veilleuse sans carburant.
-8. **Grue** : `rendersOutsideBoundingBox` manquant, le mât disparaissait. Perf : **scoreboard**
-   réallouait à chaque frame. **Tour de combat** : `ConcurrentModificationException` à la 1re mort.
-9. **Cap requins** ne comptait que `SharkEntity` (végétarien et taureau ignorés, 3× trop).
+## À FAIRE — file demandée, RIEN commencé
+1. **Reste du rapport coop** (audit fait, 7 défauts) : `/sethome` chez un ami =
+   bypass permanent du kick ; visiteur sans bordure si l'hôte est hors ligne ;
+   invitations sans consentement/expiration/plafond ; kick par nom cassé si
+   changement de pseudo ; pas de `/raft quitter`.
+2. **200 quêtes** — chaque nœud a besoin d'une vraie `Metric` ; sans ça c'est du
+   remplissage. Ajouter EN FIN de `QuestLine.LINE` uniquement.
+3. **Barils par anneau** : 10 paliers de loot croissant. Le socle EXISTE déjà —
+   `OceanRings.ring(world, x, z)` (10 anneaux de 140 blocs, `threat()` 1.0→2.8).
+   NE PAS recréer un découpage de distance : tout s'y branche.
+4. **Paxel** (multitool) + **building wand** (overlay 3D) + **backpack** +
+   **upgrade d'enderchest jusqu'à 8 lignes**. Textures dans `~/Downloads`
+   (`backpack.png`, la paxel bleue).
+5. **Épée du Kraken** — l'arme la plus forte du jeu, 3 capacités thématiques.
+   Texture : `~/Downloads/krakensword.png`. Voir `HarborBlocks.THEME_HOOKS`
+   (crochet kraken) : il n'a AUCUNE recette, c'est une récompense de classement
+   (pilier 6) — l'épée doit suivre la même logique, pas un craft.
+6. **15 mobs custom** (slimes/zombies/squelettes marins, orcs, boss noyé…),
+   modèles en JSON, répartis par ANNEAU de distance au radeau → difficulté
+   croissante. À brancher sur le même découpage que les 10 paliers de barils
+   du point 3 : un seul système d'anneaux, pas deux.
+7. **Backpack + enderchest par rangées** — design arrêté (voir plus bas).
+8. **Minimap** : `/minimap` (écran plein) + overlay HUD togglable. Échantillonner
+   les biomes sur une grille autour du joueur côté CLIENT (`world.getBiome`),
+   cache par chunk, une couleur par biome, flèche du joueur + nord. Aucun
+   payload nécessaire pour l'overlay ; seul `/minimap` demande un petit S2C
+   pour ouvrir l'écran (modèle : `WalletPayload`).
+   ⚠ À croiser avec les ANNEAUX (points 3 et 6) : la minimap doit montrer les
+   anneaux de difficulté, sinon elle décrit une mer que le jeu ne joue pas.
+9. `/raft` et `/jobs` en plein écran codé.
 
-## Piège à NE PAS « recorriger »
-`world.getTime()` FONCTIONNE dans les mondes-radeau Fantasy : `RuntimeWorldProperties` hérite de
-`UnmodifiableLevelProperties` sans redéfinir `getTime()`. Seul `getTimeOfDay()` est figé.
-Les gates `world.getTime() % n` ne sont PAS une source de bug (diagnostic erroné écarté cette nuit).
+### Design arrêté : Storage (backpack + enderchest)
+Un seul `Storage.java`, deux conteneurs par joueur persistés en JSON.
+Sac : 1→6 rangées. Enderchest : 1→8 rangées. Achat en Or, barème du labo,
+depuis `RaftUpgradeScreen` (pas une commande de plus). Le sac ne rentre pas
+dans un sac. ⚠ L'enderchest vanilla est FIGÉE à 27 slots : il faut la remplacer
+par un conteneur Harbor et **migrer le contenu existant au premier accès**,
+sinon les joueurs de prod perdent ce qu'ils y ont.
+10. ⚠ **~270 fichiers non commités, AUCUN point de retour.** Bloquant.
 
-## Par où commencer les tests
-1. `/give @s harbor:lighthouse` + charbon + `/summon minecraft:drowned ~5 ~ ~5` — **le bug signalé
-   par le patron** : le phare doit enfin faire des dégâts (flammes + END_ROD sur la cible).
-2. `/tour` (tour infinie), `/quetes`, `/creatures` (bestiaire), `/assaut` (vagues), `/accessoires`.
-3. Deux comptes, même portail de donjon → deux salles distinctes.
-4. Miner de l'échelonium (il était inminable).
-
-## Règles à maintenir
-- Build : `./gradlew build -x test -x remapSourcesJar -x sourcesJar -q` (le jar de sources échoue,
-  c'est cosmétique). Avant un build central : `./gradlew --stop`, `rm -rf build`, vérifier qu'aucun
-  autre java ne tourne — les builds concurrents corrompent le jar.
-- Échelle écrans : `s = min(0.84f*h/IMG_H, 0.90f*w/IMG_W)` ; wordmark re-blitté EN DERNIER.
-- Identifiers de textures en minuscules. Passes formes→items→texte avec `ctx.draw()` entre.
-- Vente < achat structurel au shop (clamp buy−1).
-- **Ne jamais annoncer un rendu comme validé sans l'avoir vu.**
-
-## Prochaine action
-Session de test visuel avec le patron. Rien de nouveau à coder tant que ce n'est pas fait.
+## Pièges connus
+- Ne JAMAIS insérer au milieu de `QuestLine.LINE` (index = bits sauvegardés).
+- Tout récepteur client passe par `HarborClient.receiver()`.
+- `ClientChat` : NAMES / ICONS / COLORS / CMDS doivent avoir la MÊME longueur.
+- `RaftMiniature.View` détient du GPU : `close()` dans `removed()`.

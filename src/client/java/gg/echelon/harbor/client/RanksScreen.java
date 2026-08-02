@@ -7,37 +7,41 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
-import static gg.echelon.harbor.client.HarborUi.*;
+import static gg.echelon.harbor.client.HarborUi.t;
+import static gg.echelon.harbor.client.HarborUi.tr;
 
 /**
- * /rang v2 — onglet MON RANG (médaillon, progression épique, avantages
- * cumulés) et onglet L'ÉCHELLE (les 8 rangs, médaillons colorés, barre vivante).
+ * /rang v3 — PLEIN ÉCRAN, style de l'arbre de quêtes, UNE seule vue (les deux
+ * onglets fusionnés — demande patron : « facile à comprendre, plus grand ») :
  *
- * <p>Cadre métal {@link MachineSkin} (aucun asset {@code HarborAsset} dédié
- * aux rangs).</p>
+ * <ul>
+ *   <li>à GAUCHE : ton rang, en très grand — médaillon, nom, la barre vers le
+ *       suivant et tes avantages en toutes lettres ;</li>
+ *   <li>à DROITE : l'échelle complète, les 8 rangs les uns sous les autres —
+ *       déverrouillés en couleur, verrouillés éteints, le courant surligné
+ *       crème avec sa progression.</li>
+ * </ul>
+ *
+ * <p>Un joueur comprend en 3 secondes : « je suis LÀ, il me reste X heures
+ * pour le suivant, et voilà ce que chaque rang donne ».</p>
  */
 public class RanksScreen extends Screen {
 
-    private static final int W = 540, H = 340;
-
-    // ── couleurs PROPRES à cet écran (tout le reste vient des tokens du kit) ──
-    /** disque de médaillon verrouillé + son glyphe cadenas. */
-    private static final int MEDAL_LOCKED = 0xFF2A3A46, MEDAL_LOCK_ICON = 0x66FFFFFF;
-    /** ombre portée sous un médaillon + encre du glyphe déverrouillé. */
-    private static final int MEDAL_SHADOW = 0x9A060B0F, MEDAL_ICON = 0xFF10181E;
-    /** bleu ciel opaque des intitulés de section de la fiche. */
-    private static final int SKY = 0xFFA8D4EE;
-    /** fond creux d'une jauge (grande fiche / mini-barre de ligne). */
-    private static final int TRACK = 0x8010181E, TRACK_THIN = 0x3010181E;
-    /** libellé « rang maximal atteint ». */
-    private static final int MAXED = 0xFF7CFFE8;
-    /** teintes de ligne d'échelle : rang verrouillé, heures, bonus. */
-    private static final int ROW_LOCKED = 0x6AAFC4D6, ROW_HOURS = 0x88A8C4D6;
-    private static final int ROW_HOURS_CUR = 0xFF6A5A32;
-    private static final int BONUS_ON = 0xFF9BE8A7, BONUS_OFF = 0x5AAFC4D6;
+    // ── encres (palette commune des écrans plein écran) ───────────────────
+    private static final int VEIL   = 0xE0081512;
+    private static final int CARD   = 0xF014302A;
+    private static final int EDGE   = 0xFF3E7A68;
+    private static final int INK    = 0xFFCFF5E4;
+    private static final int SOFT   = 0xB3CFF5E4;
+    private static final int MINT   = 0xFF5AE68C;
+    private static final int GOLD   = 0xFFF2B33D;
+    private static final int CREAM  = 0xFFF2E9DA;
+    private static final int CREAM_INK = 0xFF17130E;
+    private static final int LOCKED = 0xFF22343C;
+    private static final int LOCK_ICON = 0x66FFFFFF;
+    private static final int SHADOW = 0x8C05100D;
 
     private final long ticks;
-    private int tab = 0;
     private long openedAt;
     private boolean captured;
 
@@ -56,11 +60,6 @@ public class RanksScreen extends Screen {
         }
     }
 
-    @Override
-    public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
-        // NO-OP : fond peint en tête de render(), sinon super.render() le repeindrait par-dessus l'UI
-    }
-
     private int idx() {
         double hours = ticks / 72000.0;
         int idx = 0;
@@ -68,186 +67,154 @@ public class RanksScreen extends Screen {
         return idx;
     }
 
-    /** médaillon de rang : disque SDF coloré + anneau + icône. */
+    /** médaillon : disque coloré + ombre + icône (cadenas si verrouillé). */
     private void medallion(DrawContext ctx, float cx, float cy, float r, Ranks.Rank rank,
                            boolean unlocked, float pulse) {
-        int col = unlocked ? 0xFF000000 | rank.color() : MEDAL_LOCKED;
-        HarborShaders.rrect(ctx, cx - r, cy - r + 2, r * 2, r * 2, r, MEDAL_SHADOW);     // ombre
-        HarborShaders.rrect(ctx, cx - r, cy - r, r * 2, r * 2, r, col, 0, 0, 0.08f);     // disque
-        if (unlocked && pulse > 0) {
+        int col = unlocked ? 0xFF000000 | rank.color() : LOCKED;
+        HarborShaders.rrect(ctx, cx - r, cy - r + 2, r * 2, r * 2, r, SHADOW);
+        HarborShaders.rrect(ctx, cx - r, cy - r, r * 2, r * 2, r, col, 0, 0, 0.08f);
+        if (pulse > 0) {
             HarborShaders.outline(ctx, cx - r - 3, cy - r - 3, r * 2 + 6, r * 2 + 6,
-                    r + 3, 1.4f, ((int) (0x90 * pulse) << 24) | (rank.color() & 0xFFFFFF));
+                    r + 3, 1.6f, ((int) (0x90 * pulse) << 24) | (unlocked ? rank.color() & 0xFFFFFF : 0x5AE68C));
         }
+        ctx.draw();
         var icon = t(unlocked ? rank.icon() : "🔒");
         ctx.drawText(textRenderer, icon, (int) (cx - textRenderer.getWidth(icon) / 2f),
-                (int) (cy - 4), unlocked ? MEDAL_ICON : MEDAL_LOCK_ICON, false);
+                (int) (cy - 4), unlocked ? CREAM_INK : LOCK_ICON, false);
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        FrostedBackground.draw(ctx, width, height);
         long now = Util.getMeasuringTimeMs();
-        float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
-        open = 1 - (1 - open) * (1 - open);
-        int over = MachineSkin.wordOverhang(W);
-        int x = width / 2 - W / 2;
-        int y = Math.max(over + 2, height / 2 - H / 2 + over / 2) + (int) ((1 - open) * 26);
-
-        this._hoverTab = MachineSkin.folder(ctx, textRenderer, x, y, W, H,
-                new String[]{tr("harbor.ui.ranks.tab.mine"), tr("harbor.ui.ranks.tab.ladder")}, tab, mouseX, mouseY);
-        int bodyY = HarborUi.bodyY(y);
+        float open = MathHelper.clamp((now - openedAt) / 220f, 0f, 1f);
+        FrostedBackground.draw(ctx, width, height);
+        ctx.fill(0, 0, width, height, ((int) (open * ((VEIL >>> 24) & 0xFF)) << 24) | (VEIL & 0xFFFFFF));
 
         double hours = ticks / 72000.0;
+        int cur = idx();
+        var r = Ranks.RANKS[cur];
+
+        // ── en-tête ──
+        int pad = Math.max(18, width / 22);
+        int hy = Math.max(14, height / 12);
+        ctx.drawText(textRenderer, HarborUi.big("MON RANG"), pad, hy, INK, false);
+        ctx.drawText(textRenderer, t("Le temps en mer paie — chaque heure te rapproche du rang suivant."),
+                pad, hy + 14, SOFT, false);
+        ctx.fill(pad, hy + 26, pad + 120, hy + 27, EDGE);
+        // badge heures, en haut à droite
         String hTxt = tr("harbor.ui.ranks.hours_at_sea", String.format("%.1f", hours));
-        int badgeW = HarborLayout.badge(ctx, textRenderer, hTxt, x + W - HarborLayout.PAD,
-                HarborLayout.titleY(bodyY), 18, HarborLayout.GOLD);
-        // largeur restante pour les titres display des deux onglets
-        int titleW = W - HarborLayout.PAD * 2 - badgeW - HarborLayout.GAP;
+        int bw0 = textRenderer.getWidth(t(hTxt)) + 20;
+        HarborShaders.rrect(ctx, width - pad - bw0, hy - 2, bw0, 18, 9f, CARD);
+        HarborShaders.outline(ctx, width - pad - bw0, hy - 2, bw0, 18, 9f, 1.4f, GOLD);
+        ctx.draw();
+        HarborLayout.label(ctx, textRenderer, t(hTxt), width - pad - bw0, hy - 2, bw0, 18, GOLD);
 
-        if (tab == 0) renderMine(ctx, x, bodyY, titleW, now, hours);
-        else renderLadder(ctx, x, bodyY, titleW, now, hours, mouseX, mouseY);
-        super.render(ctx, mouseX, mouseY, delta);
+        // ── COLONNE GAUCHE : ton rang, EN GRAND ──
+        int leftW = MathHelper.clamp(width * 2 / 5, 190, 300);
+        int ly = hy + 44;
+        int lh = height - ly - pad;
+        HarborLayout.panel(ctx, pad, ly, leftW, lh);
+        ctx.draw();
 
-        // ── mot-symbole HARBOR : EN DERNIER (règle projet) ──
-        MachineSkin.wordmark(ctx, x, y, W);
-    }
-
-    // ── MON RANG : médaillon géant + progression + avantages ─────────────
-    private void renderMine(DrawContext ctx, int x, int bodyY, int titleW, long now, double hours) {
-        int i = idx();
-        var r = Ranks.RANKS[i];
-        HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.ranks.mine_headline"), titleW, MachineSkin.CREAM);
-
-        // médaillon géant qui respire
         float pulse = 0.5f + 0.5f * (float) Math.sin(now * 0.003);
-        medallion(ctx, x + 88, bodyY + 118, 42, r, true, pulse);
-        var name = big(r.name());
-        ctx.drawText(textRenderer, name, x + 88 - textRenderer.getWidth(name) / 2, bodyY + 176,
-                0xFF000000 | r.color(), false);
+        float mcx = pad + leftW / 2f, mcy = ly + 58;
+        medallion(ctx, mcx, mcy, 40, r, true, pulse);
+        var name = HarborUi.big(r.name());
+        ctx.drawText(textRenderer, name, (int) (mcx - textRenderer.getWidth(name) / 2f),
+                (int) (mcy + 52), 0xFF000000 | r.color(), false);
 
-        // fiche droite : progression + avantages (conteneur CREUX → embossInset)
-        int dx = x + 200, dw = W - 200 - HarborLayout.PAD + 2;
-        int cardY = HarborLayout.contentY(bodyY);
-        // séparateur métal entre le médaillon et la fiche
-        HarborShaders.rrect(ctx, dx - 20, cardY, 1, H - 118, 0.5f, 0x332C221A);
-        HarborShaders.rrect(ctx, dx - 8, cardY, dw + 16, H - 118, HarborLayout.RADIUS,
-                HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, dx - 8, cardY, dw + 16, H - 118, HarborLayout.RADIUS);
-
-        if (i < Ranks.RANKS.length - 1) {
-            var next = Ranks.RANKS[i + 1];
+        int iy = (int) mcy + 74;
+        if (cur < Ranks.RANKS.length - 1) {
+            var next = Ranks.RANKS[cur + 1];
             float p = MathHelper.clamp((float) ((hours - r.hours()) / (double) (next.hours() - r.hours())), 0f, 1f);
-            ctx.drawText(textRenderer, t(tr("harbor.ui.ranks.next")), dx + 6, bodyY + 52, SKY, false);
-            ctx.drawText(textRenderer, t(clip(next.icon() + " " + next.name(), dw - 12)), dx + 6, bodyY + 66,
-                    0xFF000000 | next.color(), false);
-            // grande barre SDF avec tête lumineuse
-            float bw = dw - 12, bh = 10;
-            HarborShaders.rrect(ctx, dx + 6, bodyY + 84, bw, bh, bh / 2f, TRACK);
-            float fill = Math.max(bh, bw * p);
-            HarborShaders.rrect(ctx, dx + 6, bodyY + 84, fill, bh, bh / 2f,
-                    0xFF000000 | next.color(), 0, 0, 0.06f);
-            HarborShaders.embossInset(ctx, dx + 6, bodyY + 84, bw, bh, bh / 2f); // barre creusée
-            float gl = 0.5f + 0.5f * (float) Math.sin(now * 0.006);
-            HarborShaders.rrect(ctx, dx + 6 + fill - 7, bodyY + 85.5f, 7, bh - 3, (bh - 3) / 2f,
-                    ((int) (0xFF * gl) << 24) | 0xFFFFFF);
-            String left = tr("harbor.ui.ranks.hours_left", String.format("%.1f", Math.max(0, next.hours() - hours)));
-            ctx.drawText(textRenderer, t(left), dx + 6, bodyY + 100, HarborLayout.PALE, false);
+            ctx.drawText(textRenderer, t("PROCHAIN RANG"), pad + 14, iy, SOFT, false);
+            ctx.drawText(textRenderer, HarborUi.bold(t(next.icon() + " " + next.name())),
+                    pad + 14, iy + 12, 0xFF000000 | next.color(), false);
+            // grande barre + pourcentage écrit en clair
+            float bw = leftW - 28, bh = 12;
+            HarborShaders.rrect(ctx, pad + 14, iy + 28, bw, bh, bh / 2f, 0x6605100D);
+            if (p > 0) HarborShaders.rrect(ctx, pad + 14, iy + 28, Math.max(bh, bw * p), bh, bh / 2f,
+                    0xFF000000 | next.color());
+            ctx.draw();
+            String pct = (int) (p * 100) + " %";
+            ctx.drawText(textRenderer, t(pct), (int) (pad + 14 + bw / 2 - textRenderer.getWidth(t(pct)) / 2f),
+                    iy + 30, INK, false);
+            ctx.drawText(textRenderer, t("Encore " + String.format("%.1f", Math.max(0, next.hours() - hours))
+                    + " h de jeu"), pad + 14, iy + 46, GOLD, false);
+            iy += 66;
         } else {
-            ctx.drawText(textRenderer, t(tr("harbor.ui.ranks.max")), dx + 6, bodyY + 60, MAXED, false);
+            ctx.drawText(textRenderer, HarborUi.bold(t("RANG MAXIMAL ATTEINT")), pad + 14, iy + 6, MINT, false);
+            iy += 28;
         }
 
-        ctx.drawText(textRenderer, t(tr("harbor.ui.ranks.perks")), dx + 6, bodyY + 124, SKY, false);
+        ctx.drawText(textRenderer, t("TES AVANTAGES"), pad + 14, iy, SOFT, false);
         String[] perks = {
-                tr("harbor.ui.ranks.perk.hearts", i / 2),
-                tr("harbor.ui.ranks.perk.sales", i * 5),
-                tr("harbor.ui.ranks.perk.badge", r.icon(), r.name()),
+                "❤ +" + (cur / 2) + " cœur" + (cur / 2 > 1 ? "s" : "") + " en mer",
+                "◆ +" + (cur * 5) + " % sur tes ventes",
+                r.icon() + " Le pavillon « " + r.name() + " » devant ton nom",
         };
         for (int k = 0; k < perks.length; k++) {
-            ctx.drawText(textRenderer, t(clip(perks[k], dw - 12)), dx + 6,
-                    bodyY + 140 + k * 15, MachineSkin.CREAM, false);
+            ctx.drawText(textRenderer, t(perks[k]), pad + 14, iy + 14 + k * 13, INK, false);
         }
-        ctx.drawText(textRenderer, t(tr("harbor.ui.ranks.footer")),
-                x + HarborLayout.PAD, bodyY + H - 52, HarborLayout.PALE, false);
-    }
 
-    // ── L'ÉCHELLE : les 8 rangs, médaillons + barre vivante ───────────────
-    private void renderLadder(DrawContext ctx, int x, int bodyY, int titleW, long now, double hours,
-                              int mouseX, int mouseY) {
-        int cur = idx();
-        HarborLayout.title(ctx, textRenderer, x + HarborLayout.PAD, HarborLayout.titleY(bodyY),
-                tr("harbor.ui.ranks.ladder_headline"), titleW, MachineSkin.CREAM);
-
-        // liste à hauteur de ligne UNIQUE (ROW_H) dans un conteneur creux
-        final int pitch = HarborLayout.ROW_H;
-        final int rowH = pitch - 4;
-        final int rw = W - HarborLayout.PAD * 2;
-        int listY = HarborLayout.contentY(bodyY) + HarborLayout.GAP;
-        int boxH = Ranks.RANKS.length * pitch + 10;
-        HarborShaders.rrect(ctx, x + 14, listY - 6, W - 28, boxH, HarborLayout.RADIUS,
-                HarborLayout.PANEL_BG);
-        HarborShaders.embossInset(ctx, x + 14, listY - 6, W - 28, boxH, HarborLayout.RADIUS);
+        // ── COLONNE DROITE : l'échelle des 8 rangs ──
+        int rx = pad + leftW + 16;
+        int rw = width - pad - rx;
+        int pitch = MathHelper.clamp((height - ly - pad - 8) / Ranks.RANKS.length, 26, 44);
+        int rowH = pitch - 4;
+        ctx.drawText(textRenderer, t("L'ÉCHELLE DU PORT"), rx + 2, ly - 12, SOFT, false);
 
         for (int i = 0; i < Ranks.RANKS.length; i++) {
-            var r = Ranks.RANKS[i];
+            var rk = Ranks.RANKS[i];
             boolean unlocked = i <= cur, current = i == cur;
             float rowEase = MathHelper.clamp((now - openedAt - 35L * i) / 220f, 0f, 1f);
             rowEase = 1 - (1 - rowEase) * (1 - rowEase);
-            int rx = x + HarborLayout.PAD - (int) ((1 - rowEase) * 30);
-            int ry = listY + i * pitch;
-            boolean hover = HarborLayout.hit(mouseX, mouseY, rx, ry, rw, rowH);
+            int ex = rx + (int) ((1 - rowEase) * 40);
+            int ey = ly + i * pitch;
+
             if (current) {
-                // le rang courant garde le fond « papier crème » signature de l'écran
-                HarborShaders.rrect(ctx, rx, ry, rw, rowH, 9, MachineSkin.CREAM);
-                HarborShaders.embossTop(ctx, rx, ry, rw, rowH, 9);
+                HarborShaders.rrect(ctx, ex + 2, ey + 3, rw, rowH, 9f, SHADOW);
+                HarborShaders.rrect(ctx, ex, ey, rw, rowH, 9f, CREAM);
+                HarborShaders.outline(ctx, ex, ey, rw, rowH, 9f, 2f, GOLD);
             } else {
-                HarborLayout.rowBg(ctx, rx, ry, rw, rowH, false, hover);
+                HarborShaders.rrect(ctx, ex, ey, rw, rowH, 9f, unlocked ? CARD : 0x8014302A);
+                HarborShaders.outline(ctx, ex, ey, rw, rowH, 9f, 1.2f, unlocked ? EDGE : 0x553E7A68);
             }
-            medallion(ctx, rx + 16, ry + rowH / 2f, 10, r, unlocked,
-                    current ? 0.5f + 0.5f * (float) Math.sin(now * 0.004) : 0f);
+            medallion(ctx, ex + 18, ey + rowH / 2f, Math.min(11, rowH / 2f - 2), rk, unlocked,
+                    current ? pulse : 0f);
 
-            // bonus (colonne de chiffres) : bord droit commun, aligné à droite
-            String bonus = (i / 2 > 0 ? "+" + (i / 2) + "❤  " : "") + "+" + (i * 5) + "%◆";
-            int bonusRight = rx + rw - HarborLayout.GAP;
-            HarborLayout.right(ctx, textRenderer, bonus, bonusRight, ry + 4, HarborLayout.TEXT_H,
-                    current ? GREEN : unlocked ? BONUS_ON : BONUS_OFF);
+            int nameInk = current ? CREAM_INK : unlocked ? 0xFF000000 | rk.color() : 0x66AFC4D6;
+            ctx.drawText(textRenderer, HarborUi.bold(t(rk.name())), ex + 36, ey + 4, nameInk, false);
+            ctx.drawText(textRenderer, t(current ? "Tu es ici" : rk.hours() + " h de jeu"), ex + 36,
+                    ey + rowH - 12, current ? 0xB317130E : (unlocked ? SOFT : 0x5AAFC4D6), false);
 
-            int nameW = bonusRight - textRenderer.getWidth(t(bonus)) - HarborLayout.GAP - (rx + 34);
-            ctx.drawText(textRenderer, t(clip(r.name(), nameW)), rx + 34, ry + 4,
-                    current ? INK : unlocked ? 0xFF000000 | r.color() : ROW_LOCKED, false);
-            ctx.drawText(textRenderer, t(r.hours() + " h"), rx + 34, ry + 16,
-                    current ? ROW_HOURS_CUR : ROW_HOURS, false);
+            // bonus du rang, alignés à droite et écrits simplement
+            String bonus = (i / 2 > 0 ? "+" + (i / 2) + "❤  " : "") + "+" + (i * 5) + "% ventes";
+            int bx = ex + rw - textRenderer.getWidth(t(bonus)) - 12;
+            ctx.drawText(textRenderer, t(bonus), bx, ey + (rowH - 8) / 2 + 1,
+                    current ? 0xFF6A5A32 : unlocked ? 0xFF9BE8A7 : 0x5AAFC4D6, false);
+
+            // mini-barre de progression DANS la ligne courante
             if (current && i < Ranks.RANKS.length - 1) {
                 var next = Ranks.RANKS[i + 1];
-                float p = MathHelper.clamp((float) ((hours - r.hours()) / (double) (next.hours() - r.hours())), 0f, 1f);
-                float bw = 96, bh = 5;
-                float gx = bonusRight - bw;
-                HarborShaders.rrect(ctx, gx, ry + 17, bw, bh, bh / 2f, TRACK_THIN);
-                HarborShaders.rrect(ctx, gx, ry + 17, Math.max(bh, bw * p), bh, bh / 2f, GOLD);
+                float p = MathHelper.clamp((float) ((hours - rk.hours()) / (double) (next.hours() - rk.hours())), 0f, 1f);
+                float gw = Math.min(110, rw * 0.3f), gh = 5;
+                float gx = ex + rw - gw - 12;
+                HarborShaders.rrect(ctx, gx, ey + rowH - 11, gw, gh, gh / 2f, 0x3010181E);
+                HarborShaders.rrect(ctx, gx, ey + rowH - 11, Math.max(gh, gw * p), gh, gh / 2f, GOLD);
             }
         }
-    }
+        ctx.draw();
 
-    /** tronque un libellé variable à {@code maxW} px avec « … » (fonte smooth). */
-    private String clip(String s, int maxW) {
-        if (maxW <= 0 || textRenderer.getWidth(t(s)) <= maxW) return s;
-        StringBuilder sb = new StringBuilder(s);
-        while (sb.length() > 1 && textRenderer.getWidth(t(sb + "…")) > maxW)
-            sb.setLength(sb.length() - 1);
-        return sb + "…";
-    }
+        // pied de page
+        ctx.drawText(textRenderer, t("Échap — retour"), pad, height - 14,
+                (((int) (open * 0x66)) << 24) | 0xCFF5E4, false);
 
-    private int _hoverTab = -1;
+        super.render(ctx, mouseX, mouseY, delta);
+    }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (_hoverTab >= 0) {
-            tab = _hoverTab;
-            sfx(gg.echelon.harbor.HarborSounds.UI_TAB_SWITCH, 1.0f);
-            return true;
-        }
-        return super.mouseClicked(mx, my, button);
-    }
+    public void renderBackground(DrawContext ctx, int mx, int my, float delta) { }
 
     private void sfx(net.minecraft.sound.SoundEvent e, float pitch) {
         if (client != null && client.player != null) client.player.playSound(e, 0.5f, pitch);

@@ -8,9 +8,11 @@ import net.minecraft.util.math.MathHelper;
  *  de la barre de chat (ChatScreenMixin). */
 public final class ClientChat {
 
-    public static final String[] NAMES = {"GLOBAL", "CLAN", "PROCHE", "MP"};
-    public static final String[] ICONS = {"🌐", "⚔", "📍", "✉"};
-    public static final int[] COLORS = {0x54C8E6, 0x5AE68C, 0xFFD060, 0xC88AFF};
+    public static final String[] NAMES = {"GLOBAL", "CLAN", "PROCHE", "MP", "SYSTÈME"};
+    // ⚠ ICONS et COLORS doivent avoir EXACTEMENT la longueur de NAMES : la
+    // barre de chat boucle sur NAMES.length. SYSTÈME (5e canal) manquait ici.
+    public static final String[] ICONS = {"🌐", "⚔", "📍", "✉", "⁞"};
+    public static final int[] COLORS = {0x54C8E6, 0x5AE68C, 0xFFD060, 0xC88AFF, 0x8FA6B2};
     public static final String[] CMDS = {"global", "clan", "proche", "mp"};
 
     public static int channel = 0;
@@ -131,6 +133,26 @@ public final class ClientChat {
     /** vrai pendant le replay du switch de canal (évite le re-stockage). */
     public static boolean replaying = false;
 
+    /** horodatage du dernier message AFFICHÉ — pilote l'arrivée en douceur. */
+    private static long lastShownMs = 0;
+    private static final long SLIDE_MS = 170;
+
+    /**
+     * Décalage vertical de la pile de chat, en px GUI : une hauteur de ligne
+     * juste après un message, puis retour à 0 en {@value #SLIDE_MS} ms.
+     * Rendu seulement — aucune hitbox ne bouge.
+     */
+    public static float slideOffset(float lineHeight) {
+        long dt = System.currentTimeMillis() - lastShownMs;
+        if (dt >= SLIDE_MS || dt < 0) return 0f;
+        float p = dt / (float) SLIDE_MS;
+        p = 1 - (1 - p) * (1 - p);          // ease-out : rapide puis se pose
+        return lineHeight * (1 - p);
+    }
+
+    /** appelé quand une ligne visible vient d'être ajoutée. */
+    private static void markShown() { lastShownMs = System.currentTimeMillis(); }
+
     /** compteurs des entrées AFFICHÉES, index 0 = la plus récente (bas du chat).
      *  Rafraîchi uniquement à l'arrivée d'un message — jamais par frame. */
     public static final int[] TOP_COUNTS = new int[64];
@@ -142,6 +164,10 @@ public final class ClientChat {
         if (s.startsWith("⚔")) return 1;
         if (s.startsWith("📍")) return 2;
         if (s.startsWith("✉")) return 3;
+        // CANAL SYSTÈME (4) : toute notification du serveur porte le liseré
+        // « ⁞ » pose par Notify.system. Elles n'encombrent plus le canal des
+        // joueurs — on les consulte quand on veut, l'onglet clignote sinon.
+        if (s.startsWith("⁞")) return 4;
         return -1;
     }
 
@@ -184,6 +210,9 @@ public final class ClientChat {
 
         MinecraftClient c = MinecraftClient.getInstance();
         boolean shown = tag == -1 || tag == channel;
+        // pas pendant un replay : rejouer 200 lignes au switch de canal
+        // relancerait l'animation 200 fois pour un seul geste.
+        if (shown && !replaying) markShown();
 
         // ── notification de mention (@Pseudo du joueur local) ──────────────
         if (!replaying && c.player != null) {
@@ -296,7 +325,9 @@ public final class ClientChat {
         if (ch == channel) return;
         channel = ch;
         MinecraftClient c = MinecraftClient.getInstance();
-        if (c.getNetworkHandler() != null) {
+        // SYSTÈME est un FILTRE LOCAL : pas de canal serveur correspondant,
+        // donc pas de commande à envoyer (et CMDS n'a pas d'entrée pour lui).
+        if (c.getNetworkHandler() != null && ch < CMDS.length) {
             c.getNetworkHandler().sendChatCommand("canal " + CMDS[ch]);
         }
         // rebâtit le chat : uniquement l'historique de CE canal (+ système)

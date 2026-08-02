@@ -36,8 +36,19 @@ public final class Economy {
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> server = s);
 
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C()
+                .register(gg.echelon.harbor.network.WalletPayload.ID,
+                        gg.echelon.harbor.network.WalletPayload.CODEC);
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
-            for (String alias : new String[]{"balance", "bal", "money"}) {
+            // /money ouvre le PORTEFEUILLE (écran) ; /balance et /bal gardent la
+            // sortie chat, qui reste la seule forme utilisable sur un autre
+            // joueur et depuis la console.
+            for (String alias : new String[]{"money", "portefeuille"}) {
+                dispatcher.register(literal(alias)
+                        .executes(ctx -> wallet(ctx.getSource().getPlayer())));
+            }
+            for (String alias : new String[]{"balance", "bal"}) {
                 dispatcher.register(literal(alias)
                         .executes(ctx -> balance(ctx.getSource().getPlayer(),
                                 ctx.getSource().getPlayer() == null ? null
@@ -54,6 +65,18 @@ public final class Economy {
                                             IntegerArgumentType.getInteger(ctx, "montant"))))));
             dispatcher.register(literal("baltop").executes(ctx -> baltop(ctx.getSource().getPlayer())));
         });
+    }
+
+    /** {@code /money} : pousse le portefeuille, le client ouvre l'écran. */
+    private static int wallet(ServerPlayerEntity pl) {
+        if (pl == null) return 0;
+        UUID id = pl.getUuid();
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(pl,
+                new gg.echelon.harbor.network.WalletPayload(
+                        Gold.balance(id), CoinZ.balance(id),
+                        Gold.rank(id), CoinZ.rank(id),
+                        server == null ? 0 : server.getPlayerManager().getCurrentPlayerCount()));
+        return 1;
     }
 
     /** PUBLIC : réutilisé par {@code /or} (GoldCommands) comme alias de solde. */

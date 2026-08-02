@@ -153,8 +153,9 @@ public final class Quests {
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
-            // /quetes + alias /daily et /quests (mêmes droits, même écran)
-            for (String name : new String[]{"quetes", "daily", "quests"}) {
+            // /daily uniquement : /quetes et /quests ouvrent désormais la LIGNE
+            // de quêtes (l'arbre, cf. QuestLine) — l'entrée du pilier 2.
+            for (String name : new String[]{"daily"}) {
                 dispatcher.register(literal(name).executes(c -> {
                     ServerPlayerEntity pl = c.getSource().getPlayer();
                     if (pl != null) open(pl);

@@ -1,1 +1,1 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "minecraft:item/blaze_powder"}}
+{"parent": "minecraft:item/generated", "textures": {"layer0": "harbor:item/rune_crimson"}}

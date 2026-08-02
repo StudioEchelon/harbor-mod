@@ -55,9 +55,10 @@ public class HarborUtilityScreen extends HandledScreen<HarborUtilityScreenHandle
     @Override
     protected void init() {
         super.init();
-        // même réservation du débord du mot-symbole que l'écran machine
-        int over = handler.wordOverhang();
-        this.y = Math.max(over + 2, (this.height - this.backgroundHeight - over) / 2 + over);
+        // Titre retiré comme sur l'écran machine : plus de débord à réserver,
+        // le cadre se centre normalement et paraît moins massif.
+        int over = 0;
+        this.y = Math.max(2, (this.height - this.backgroundHeight) / 2);
         if (this.y + this.backgroundHeight > this.height) {
             this.y = Math.max(0, this.height - this.backgroundHeight);
         }
@@ -75,7 +76,7 @@ public class HarborUtilityScreen extends HandledScreen<HarborUtilityScreenHandle
         paintBackdrop(ctx, mouseX, mouseY);
         ctx.draw();                                  // fin de la passe FORMES
         super.render(ctx, mouseX, mouseY, delta);    // drawForeground (texte)
-        paintWordmark(ctx);                          // EN DERNIER (règle projet)
+        // paintWordmark(ctx);   // titre RETIRÉ (décision patron, 02/08)
         this.drawMouseoverTooltip(ctx, mouseX, mouseY);
     }
 
@@ -91,12 +92,8 @@ public class HarborUtilityScreen extends HandledScreen<HarborUtilityScreenHandle
     private void paintBackdrop(DrawContext ctx, int mouseX, int mouseY) {
         HarborShaders.rrect(ctx, -8, -8, this.width + 16, this.height + 16, 0, VEIL, 0, 0, 0.05f);
 
-        HarborMachineScreen.shadowPlate(ctx, x - 6, y - 2, backgroundWidth + 12, backgroundHeight + 14);
-        HarborMachineScreen.nineSlice(ctx, HarborMachineScreen.TEX_BACK, x, y,
-                backgroundWidth, backgroundHeight,
-                HarborMachineScreen.BACK_U, HarborMachineScreen.BACK_V,
-                HarborMachineScreen.BACK_RW, HarborMachineScreen.BACK_RH,
-                HarborMachineScreen.BACK_SLICE, HarborMachineScreen.BACK_CORNER);
+        // même cadre CODÉ que l'écran machine (plus aucun PNG de fond)
+        HarborLayout.panel(ctx, x, y, backgroundWidth, backgroundHeight);
 
         // bandeau d'identité
         int bx = x + HarborUtilityScreenHandler.INSET, by = y + handler.bandY();

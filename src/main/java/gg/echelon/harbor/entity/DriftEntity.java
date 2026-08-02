@@ -487,6 +487,9 @@ public class DriftEntity extends Entity {
         }
     }
 
+    /** % de butin bonus hérité du crochet qui a halé ce débris (échelonium). */
+    public int hookLuck;
+
     private void collect(PlayerEntity pl) {
         var rnd = getWorld().random;
 
@@ -544,6 +547,15 @@ public class DriftEntity extends Entity {
         // au harpon passent toutes deux ici — un seul point de branchement.
         float labBonus = gg.echelon.harbor.game.Lab.lootBonus(pl.getUuid());
         boolean labDouble = rnd.nextFloat() < gg.echelon.harbor.game.Lab.doubleLootChance(pl.getUuid());
+        // CROCHET D'ÉCHELONIUM : chance de butin bonus posée par le crochet qui
+        // a halé CE débris (jamais à la main) — un tirage de table en plus.
+        if (hookLuck > 0 && rnd.nextInt(100) < hookLuck) {
+            for (ItemStack s : loot(variant(), rnd)) give(pl, s);
+            gg.echelon.harbor.game.Notify.info(pl,
+                    net.minecraft.text.Text.literal("§d✦ §7Le crochet d'échelonium a doublé la prise !"));
+            ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.END_ROD,
+                    getX(), getY() + 0.5, getZ(), 14, 0.35, 0.3, 0.35, 0.06);
+        }
         for (ItemStack s : loot(variant(), rnd)) {
             if (labBonus > 0f) s.setCount(Math.max(1, Math.round(s.getCount() * (1f + labBonus))));
             ItemStack dup = labDouble ? s.copy() : null;

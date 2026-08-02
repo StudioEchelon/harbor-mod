@@ -299,4 +299,46 @@ public final class HarborLayout {
         int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
         return (r * 299 + g * 587 + b * 114) / 1000;
     }
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  PANNEAU CODÉ — le remplaçant unique des fonds d'écran en PNG
+    // ──────────────────────────────────────────────────────────────────────
+    //  Objectif : des interfaces SIMPLES et lisibles, pas des affiches. Les
+    //  écrans chargeaient des panneaux matriciels (jusqu'à 3731 × 2058 px)
+    //  qui coûtent en mémoire, floutent selon la résolution et bloquent toute
+    //  retouche sans passer par un logiciel d'image.
+    //
+    //  Trois plans, c'est tout — c'est ce qui « plaît » sans fatiguer l'œil :
+    //    1. une ombre portée dure (donne le relief, façon carte de jeu) ;
+    //    2. un corps plein sombre (le texte clair dessus est toujours lisible) ;
+    //    3. un liseré menthe fin (rattache l'écran à la marque Harbor).
+    //
+    //  Conversion d'un écran existant = remplacer son `drawTexture` /
+    //  `nineSlice` de fond par UN appel à {@link #panel}. Le contenu (slots,
+    //  listes, boutons) n'est jamais touché.
+    // ══════════════════════════════════════════════════════════════════════
+
+    /** rayon des coins — assez doux pour être moderne, assez net pour rester sobre. */
+    public static final float PANEL_R = 6f;
+    /** corps du panneau : vert-pierre profond, contraste AAA avec le crème. */
+    public static final int PANEL_BODY = 0xFF1B3A33;
+    /** liseré : menthe sourde, la couleur de marque sans crier. */
+    public static final int PANEL_EDGE = 0xFF3E7A68;
+    /** ombre portée : dure et décalée, jamais un flou. */
+    public static final int PANEL_SHADOW = 0x8C05100D;
+    /** encre des titres posés sur le panneau. */
+    public static final int PANEL_INK = 0xFFCFF5E4;
+
+    /** Fond d'écran standard : ombre + corps + liseré, en un appel. */
+    public static void panel(DrawContext ctx, int x, int y, int w, int h) {
+        HarborShaders.rrect(ctx, x + 4, y + 5, w, h, PANEL_R, PANEL_SHADOW);
+        HarborShaders.rrect(ctx, x, y, w, h, PANEL_R, PANEL_BODY);
+        HarborShaders.outline(ctx, x, y, w, h, PANEL_R, 2f, PANEL_EDGE);
+    }
+
+    /** Sous-panneau (liste, encart) : même langage, un cran plus discret. */
+    public static void inset(DrawContext ctx, int x, int y, int w, int h) {
+        HarborShaders.rrect(ctx, x, y, w, h, 4f, 0x6605100D);
+        HarborShaders.outline(ctx, x, y, w, h, 4f, 1.2f, 0x593E7A68);
+    }
 }

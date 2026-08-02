@@ -1,1 +1,1 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "minecraft:item/string"}}
+{"parent": "minecraft:item/generated", "textures": {"layer0": "harbor:item/rune_abyss"}}

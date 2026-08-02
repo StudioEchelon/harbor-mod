@@ -98,7 +98,31 @@ public class HarpoonItem extends Item {
             return TypedActionResult.pass(stack);
         }
 
-        // débris flottant en vue → on le TIRE vers soi (grappin)
+        // ── TIR : PROJECTILE À CORDE (même objet que le hook de raft) ──
+        // Avant, le harpon « tirait » par raycast instantané : aucun projectile,
+        // aucune corde, rien à voir à l'écran. Il lance désormais le vrai
+        // HookProjectileEntity — vol en cloche, corde tendue, halage, retour.
+        // Portée = vélocité : le harpon À MAIN reste COURT (son modèle se lit
+        // de près), le fusil porte bien plus loin.
+        {
+            var hook = new gg.echelon.harbor.entity.HookProjectileEntity(
+                    gg.echelon.harbor.Harbor.HOOK_PROJECTILE, user, world);
+            // le fusil hale plus vite et plus large ; « Harpon lourd » ajoute 25 %
+            hook.tune(gun ? (gunSpec == Lab.SPEC_B ? 1.55f : 1.3f) : 1.05f,
+                    gun ? 1.4f : 0.9f, 0, java.util.Set.of());
+            Vec3d look0 = user.getRotationVec(1f);
+            hook.setPosition(user.getEyePos().add(look0.multiply(0.3)));
+            hook.setVelocity(look0.x, look0.y, look0.z, gun ? 2.1f : 1.1f, 0.4f);
+            world.spawnEntity(hook);
+            world.playSound(null, user.getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_THROW,
+                    SoundCategory.PLAYERS, 0.9f, gun ? 0.75f : 1.05f);
+            user.getItemCooldownManager().set(this, gun ? 18 : 10);
+            return TypedActionResult.success(stack);
+        }
+
+        // (ancien chemin instantané conservé plus bas, désormais inatteignable —
+        //  il reste la référence des spécialisations du laboratoire)
+        /*
         {
             Vec3d s2 = user.getEyePos();
             Vec3d d2 = user.getRotationVec(1f);
@@ -125,81 +149,10 @@ public class HarpoonItem extends Item {
             }
         }
 
-        // visée : premier poisson à portée — « Harpon lourd » garde aussi le
-        // 2e poisson aligné (le raycast continue après la première touche).
-        Vec3d start = user.getEyePos();
-        Vec3d dir = user.getRotationVec(1f);
-        Vec3d end = start.add(dir.multiply(effRange));
-        FishEntity target = null, second = null;
-        double best = effRange, secondBest = effRange;
-        for (Entity e : world.getOtherEntities(user, user.getBoundingBox().stretch(dir.multiply(effRange)).expand(1.5),
-                en -> en instanceof FishEntity && en.isAlive())) {
-            var hit = e.getBoundingBox().expand(gun ? 0.6 : 0.4).raycast(start, end);
-            if (hit.isPresent()) {
-                double d = start.distanceTo(hit.get());
-                if (d < best) {
-                    second = target; secondBest = best;
-                    target = (FishEntity) e; best = d;
-                } else if (d < secondBest) {
-                    second = (FishEntity) e; secondBest = d;
-                }
-            }
-        }
-        if (gunSpec != Lab.SPEC_B) second = null;   // l'embrochage double est la spé
-
-        if (target == null) {
-            // « Pointe de combat » : à défaut de poisson, le harpon à main pique
-            // un MOB HOSTILE en vue — dégâts + forte lenteur 3 s.
-            if (handSpec == Lab.SPEC_B && strikeHostile(world, user, start, dir, end, effRange)) {
-                user.getItemCooldownManager().set(this, Lab.handCooldown(uid));
-                return TypedActionResult.success(stack);
-            }
-            world.playSound(null, user.getBlockPos(), gun ? SoundEvents.ITEM_CROSSBOW_SHOOT
-                    : SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.PLAYERS, 0.5f, 1.4f);
-            return TypedActionResult.pass(stack);
-        }
-
-        // fusil-harpon : détonation + traînée de bulles le long du câble
-        if (gun) {
-            world.playSound(null, user.getBlockPos(), SoundEvents.ITEM_CROSSBOW_SHOOT,
-                    SoundCategory.PLAYERS, 0.9f, 0.8f);
-            double dist = start.distanceTo(target.getPos());
-            for (double d = 1; d < dist; d += 0.8) {
-                Vec3d pp = start.add(dir.multiply(d));
-                ((ServerWorld) world).spawnParticles(ParticleTypes.BUBBLE_POP, pp.x, pp.y, pp.z, 1, 0.05, 0.05, 0.05, 0.01);
-            }
-        }
-
-        // 1re prise : sur la pointe si elle est libre, sinon (salve) direct en poche
-        if (!tipLoaded) {
-            NbtCompound nbt = data != null ? data.copyNbt() : new NbtCompound();
-            nbt.putString("fish", idFor(target.getType()));
-            stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
-        } else {
-            user.giveItemStack(new ItemStack(itemFor(idFor(target.getType()))));
-        }
-        catchFx(world, target);
-        target.discard();
-        if (user instanceof net.minecraft.server.network.ServerPlayerEntity spl)
-            gg.echelon.harbor.game.Jobs.onHarpoonCatch(spl);   // XP pêcheur (prise actée ici)
-
-        // « Harpon lourd » : le 2e poisson embroché arrive directement en poche
-        if (second != null) {
-            user.giveItemStack(new ItemStack(itemFor(idFor(second.getType()))));
-            catchFx(world, second);
-            second.discard();
-            if (user instanceof net.minecraft.server.network.ServerPlayerEntity spl)
-                gg.echelon.harbor.game.Jobs.onHarpoonCatch(spl);
-        }
-
-        // cooldown : harpon à main = AFFÛTAGE (15→6) ; fusil = sémantique de
-        // salve du CHARGEUR (2 ticks entre les tirs, plein en fin de salve).
-        int cd = gun ? Lab.gunRegisterShot(uid) : Lab.handCooldown(uid);
-        if (cd > 0) user.getItemCooldownManager().set(this, cd);
-        user.sendMessage(Text.literal(second != null
-                ? "§b🐟 Double prise ! §7(sneak + clic pour récupérer la pointe)"
-                : "§b🐟 Attrapé ! §7(sneak + clic pour le récupérer)"), true);
-        return TypedActionResult.success(stack);
+        */
+        // ANCIEN CHEMIN INSTANTANE (raycast sur poisson) RETIRE : le harpon
+        // passe desormais par le projectile a corde ci-dessus. Les
+        // specialisations du laboratoire restent lues plus haut.
     }
 
     /** éclaboussures + son d'une prise (partagé simple/double). */

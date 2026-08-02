@@ -27,6 +27,10 @@ public final class HarborBlocks {
     public static Item HARPOON;
     public static Item HARPOON_GUN;
     public static Item RAFT_HOOK;
+    public static Item RAFT_HOOK_STONE, RAFT_HOOK_IRON, RAFT_HOOK_GOLD,
+            RAFT_HOOK_DIAMOND, RAFT_HOOK_ECHELONIUM;
+    /** tiers thematiques 7-20 (cf. RaftHookItem.flags). */
+    public static final java.util.Map<String, Item> THEME_HOOKS = new java.util.LinkedHashMap<>();
     public static Item PIRATE_HAT;
     public static Item TROMBLON;
     public static Item PIRATE_PISTOL;
@@ -138,6 +142,89 @@ public final class HarborBlocks {
         RAFT_HOOK = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "raft_hook"),
                 new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1)));
+        // ── TIERS DU CROCHET (pilier économie : bois < pierre < fer < or <
+        // diamant < échelonium). Un seul curseur nouveau par palier, recette en
+        // chaîne (le crochet précédent + le matériau). Le crochet historique
+        // raft_hook EST le tier bois. Échelonium : 25 % de butin bonus.
+        RAFT_HOOK_STONE = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_stone"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.12f, 1.1f, 1f, 0, 12));
+        RAFT_HOOK_IRON = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_iron"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.2f, 1.5f, 1f, 0, 11));
+        RAFT_HOOK_GOLD = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_gold"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.2f, 1.6f, 1.35f, 0, 9));
+        RAFT_HOOK_DIAMOND = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_diamond"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.35f, 1.7f, 1.35f, 0, 9));
+        RAFT_HOOK_ECHELONIUM = Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_echelonium"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.45f, 1.85f, 1.5f, 25, 8));
+
+        // ── TIERS THEMATIQUES 7-20 : memes curseurs + un effet signature ──
+        THEME_HOOKS.put("coral", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_coral"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.0f, 1.1f, 1.6f, 0, 12)));
+        THEME_HOOKS.put("blaze", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_blaze"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.1f, 1.2f, 1.0f, 0, 11, "fire")));
+        THEME_HOOKS.put("spectral", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_spectral"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.25f, 1.2f, 1.0f, 0, 11, "phase")));
+        THEME_HOOKS.put("tide", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_tide"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.15f, 1.3f, 1.0f, 0, 12, "tide")));
+        THEME_HOOKS.put("castaway", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_castaway"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        0.75f, 0.9f, 0.8f, 0, 14)));
+        THEME_HOOKS.put("anchor", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_anchor"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.1f, 1.9f, 1.3f, 0, 10, "anchor")));
+        THEME_HOOKS.put("corsair", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_corsair"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.15f, 1.3f, 1.1f, 15, 11)));
+        THEME_HOOKS.put("runic", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_runic"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.2f, 1.5f, 1.0f, 0, 11)));
+        THEME_HOOKS.put("captain", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_captain"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.3f, 1.6f, 2.2f, 10, 10)));
+        THEME_HOOKS.put("rusty", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_rusty"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        0.8f, 0.9f, 0.9f, 0, 15)));
+        THEME_HOOKS.put("siren", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_siren"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.1f, 1.2f, 1.2f, 0, 11, "siren")));
+        THEME_HOOKS.put("storm", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_storm"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.15f, 1.3f, 1.0f, 0, 11, "storm")));
+        THEME_HOOKS.put("wrecker", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_wrecker"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.1f, 1.2f, 1.0f, 0, 11, "wrecker")));
+        THEME_HOOKS.put("kraken", Registry.register(Registries.ITEM,
+                Identifier.of(Harbor.MOD_ID, "raft_hook_kraken"),
+                new gg.echelon.harbor.item.RaftHookItem(new Item.Settings().maxCount(1),
+                        1.3f, 1.6f, 1.5f, 10, 10, "kraken")));
+
 
         PIRATE_HAT = Registry.register(Registries.ITEM,
                 Identifier.of(Harbor.MOD_ID, "pirate_hat"),
@@ -541,6 +628,12 @@ public final class HarborBlocks {
                     entries.add(FLOAT_VEST);
                     entries.add(DIVING_HELMET);
                     entries.add(RAFT_HOOK);
+                    entries.add(RAFT_HOOK_STONE);
+                    entries.add(RAFT_HOOK_IRON);
+                    entries.add(RAFT_HOOK_GOLD);
+                    entries.add(RAFT_HOOK_DIAMOND);
+                    entries.add(RAFT_HOOK_ECHELONIUM);
+                    THEME_HOOKS.values().forEach(entries::add);
                     entries.add(PIRATE_HAT);
                     entries.add(BANANA_PALM_ITEM);
                     entries.add(BANANA);

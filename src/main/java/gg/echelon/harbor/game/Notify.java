@@ -62,8 +62,21 @@ public final class Notify {
         info(pl, text, DEFAULT);
     }
 
+    /**
+     * MARQUEUR SYSTÈME — toute ligne qui ne vient pas d'un joueur commence par
+     * un liseré menthe « ⁞ ». Un message de joueur commence TOUJOURS par une
+     * pastille de grade ou un pseudo : les deux familles ne se confondent plus.
+     */
+    public static net.minecraft.text.MutableText system(Text body) {
+        return net.minecraft.text.Text.literal("⁞ ")
+                .setStyle(net.minecraft.text.Style.EMPTY
+                        .withColor(net.minecraft.text.TextColor.fromRgb(0x5AE68C)))
+                .append(body);
+    }
+
     public static void info(PlayerEntity pl, Text text, int accent) {
         if (text == null) return;
+        text = system(text);   // toute notification système porte son liseré
         if (!(pl instanceof ServerPlayerEntity sp)) {   // client / faux joueur : rien à pousser
             if (pl != null) pl.sendMessage(text, false);
             return;

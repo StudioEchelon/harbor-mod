@@ -47,7 +47,13 @@ public abstract class ChatHudMixin {
         ChatLayout.clamp(client.getWindow().getScaledWidth(),
                 client.getWindow().getScaledHeight(), w, h);
         ctx.getMatrices().push();
-        ctx.getMatrices().translate(ChatLayout.offX, ChatLayout.offY, 0);
+        // ARRIVÉE EN DOUCEUR : à chaque nouveau message, la pile entière part
+        // d'une hauteur de ligne plus bas et remonte en ~170 ms. Un message
+        // n'apparaît plus « d'un coup » au milieu des autres, il pousse la
+        // pile — c'est le geste qu'on lit sans y penser. Le décalage est
+        // purement visuel : la géométrie de clic reste celle de vanilla.
+        ctx.getMatrices().translate(ChatLayout.offX,
+                ChatLayout.offY + gg.echelon.harbor.client.ClientChat.slideOffset(getLineHeight() * scale), 0);
 
         float bottom = client.getWindow().getScaledHeight() - 40;
 
@@ -93,11 +99,15 @@ public abstract class ChatHudMixin {
             // chat fermé : ne pas peindre par-dessus un message déjà estompé
             if (!focused && currentTick - line.addedTime() >= 200) continue;
             var p = gg.echelon.harbor.client.ClientChat.pills(tr, line.content());
-            if (!p.rank && !p.clan) continue;
+            // PLUS DE PASTILLE AUTOUR DU RANG : un encadré coloré par ligne,
+            // répété à chaque message, transformait le chat en tableau de
+            // badges. La couleur du rang porte déjà l'information — l'entourer
+            // ne l'ajoute pas, elle la crie. Seul le tag de clan garde sa
+            // pastille : il est court, ponctuel, et sert de repère d'équipe.
+            if (!p.clan) continue;
             float pillH = 10f;
             float py = -(i + 1) * lineHeight + (lineHeight - pillH) * 0.5f;
-            if (p.rank) harbor$drawPill(ctx, 4f + p.rx0, py, p.rx1 - p.rx0, pillH, p.rColor);
-            if (p.clan) harbor$drawPill(ctx, 4f + p.cx0, py, p.cx1 - p.cx0, pillH, p.cColor);
+            harbor$drawPill(ctx, 4f + p.cx0, py, p.cx1 - p.cx0, pillH, p.cColor);
         }
         ctx.getMatrices().pop();
     }

@@ -23,6 +23,7 @@ import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -140,6 +141,7 @@ public final class Rafts {
     public static void init() {
         ServerLifecycleEvents.SERVER_STARTED.register(s -> { server = s; load(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> save());
+        initProtection();
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) -> {
             ServerPlayerEntity pl = handler.player;
@@ -154,21 +156,34 @@ public final class Rafts {
             if (dim.getNamespace().equals("harbor") && dim.getPath().startsWith("raft/")) {
                 try {
                     UUID owner = UUID.fromString(dim.getPath().substring("raft/".length()));
+                    // RE-VÉRIFICATION D'APPARTENANCE : sans elle, un joueur
+                    // déconnecté sur le radeau d'un autre puis retiré de
+                    // l'équipage se reconnectait toujours dedans — le kick ne
+                    // renvoyait que les joueurs EN LIGNE.
+                    if (!owner.equals(pl.getUuid())
+                            && !MEMBERS.getOrDefault(owner, java.util.Set.of()).contains(pl.getUuid())) {
+                        createAndSend(pl);
+                        return;
+                    }
                     applyBorder(w, owner, owner.equals(pl.getUuid()) ? pl : null);
                 } catch (IllegalArgumentException ignored) { /* uuid malformé */ }
                 sendBorder(w, pl);
                 return;
             }
-            // PREMIÈRE CONNEXION : le radeau est créé ET le joueur y est envoyé
-            // directement — plus besoin de taper /raft pour commencer à jouer.
+            // PILIER 1 — SPAWN SUR LE RADEAU, TOUJOURS.
+            // On arrive ici quand le joueur n'est PAS dans son monde-radeau :
+            // première connexion, ou point de réapparition resté dans
+            // l'overworld (il atterrissait alors au milieu d'un biome, et le
+            // pilier 1 ne pouvait pas se produire).
+            // `createAndSend` couvre les deux cas : il crée le radeau s'il
+            // n'existe pas, sinon il renvoie sur l'existant. Le TP est donc
+            // désormais FORCÉ à chaque connexion hors radeau.
             // Différé d'un tick : le JOIN vanilla vient de poser le joueur dans sa
             // dimension de réapparition, un TP synchrone ici serait écrasé.
-            if (!RAFTS.containsKey(pl.getUuid())) {
-                srv.execute(() -> {
-                    if (pl.isRemoved() || pl.networkHandler == null) return;
-                    createAndSend(pl);
-                });
-            }
+            srv.execute(() -> {
+                if (pl.isRemoved() || pl.networkHandler == null) return;
+                createAndSend(pl);
+            });
         });
 
         // déchargement des mondes vides : événementiel (à la déconnexion), pas de scan par tick.
@@ -414,6 +429,20 @@ public final class Rafts {
      * ≈54 blocs à 1h, ≈146 à 24h, ≈450 à 100h, plafond atteint vers 500h.
      * « Plus on joue, plus le radeau s'agrandit », sans jamais devenir absurde.</p>
      */
+    /** ré-applique la bordure du joueur SUR-LE-CHAMP (récompense de quête
+     *  Territoire) — uniquement s'il est dans son monde-radeau, sinon la
+     *  prochaine arrivée l'appliquera. */
+    public static void refreshBorder(ServerPlayerEntity pl) {
+        ServerWorld w = pl.getServerWorld();
+        var dim = w.getRegistryKey().getValue();
+        if (dim.getNamespace().equals("harbor") && dim.getPath().startsWith("raft/")) {
+            try {
+                UUID owner = UUID.fromString(dim.getPath().substring("raft/".length()));
+                applyBorder(w, owner, pl);
+            } catch (IllegalArgumentException ignored) { }
+        }
+    }
+
     private static void applyBorder(ServerWorld world, UUID owner, ServerPlayerEntity plOrNull) {
         if (world == null || plOrNull == null) return;   // pas de temps de jeu fiable sans le joueur
         long playTicks = plOrNull.getStatHandler().getStat(Stats.CUSTOM.getOrCreateStat(Stats.PLAY_TIME));
@@ -421,8 +450,11 @@ public final class Rafts {
         // ARRONDI AU BLOC : la taille exacte bougerait de ~5 mm par scan (100 t),
         // donc « changement » permanent → paquet + log toutes les 5 s. Par pas
         // entiers, la bordure grandit d'un bloc toutes les ~15 min de jeu.
+        // temps de jeu + labo + QUÊTES TERRITOIRE (pilier 3 : la bordure se
+        // gagne, et chaque gain est annoncé au moment de la réclamation).
         double size = Math.floor(Math.min(BORDER_MAX,
-                Math.max(BORDER_BASE, BORDER_BASE + hours * 4.0 + Lab.borderBonus(owner))));
+                Math.max(BORDER_BASE, BORDER_BASE + hours * 4.0 + Lab.borderBonus(owner)
+                        + QuestLine.borderBonus(owner))));
 
         WorldBorder border = world.getWorldBorder();
         BlockPos h = home(owner);
@@ -691,6 +723,65 @@ public final class Rafts {
 
     /** nombre de membres invités sur le raft — accès externe (Achievements). */
     public static int crewSize(UUID owner) { return MEMBERS.getOrDefault(owner, java.util.Set.of()).size(); }
+
+    // ══ PROTECTION DES RADEAUX ════════════════════════════════════════════
+    // Avant : AUCUN contrôle. Toute personne arrivant par /raft visiter — ou
+    // simplement restée sur place — pouvait casser le radeau entier et vider
+    // les coffres. Inviter quelqu'un revenait à lui donner les pleins droits,
+    // et un joueur kické pendant qu'il était hors ligne se reconnectait
+    // toujours à l'intérieur, sans plus faire partie de l'équipage.
+
+    /** propriétaire d'un monde-radeau, ou null si ce n'en est pas un. */
+    public static UUID ownerOf(ServerWorld w) {
+        if (w == null) return null;
+        Identifier id = w.getRegistryKey().getValue();
+        if (!"harbor".equals(id.getNamespace()) || !id.getPath().startsWith("raft/")) return null;
+        try {
+            return UUID.fromString(id.getPath().substring(5));
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    /** true si ce joueur a le droit de MODIFIER le monde où il se trouve. */
+    public static boolean mayBuild(PlayerEntity pl, ServerWorld w) {
+        UUID owner = ownerOf(w);
+        if (owner == null) return true;                       // pas un radeau
+        UUID me = pl.getUuid();
+        if (owner.equals(me)) return true;                    // chez soi
+        if (pl instanceof ServerPlayerEntity sp && sp.hasPermissionLevel(2)) return true;
+        return MEMBERS.getOrDefault(owner, java.util.Set.of()).contains(me);
+    }
+
+    /** enregistre les garde-fous ; appelé depuis {@link #init()}. */
+    private static void initProtection() {
+        net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents.BEFORE.register(
+                (world, player, pos, state, be) -> {
+                    if (!(world instanceof ServerWorld sw)) return true;
+                    if (mayBuild(player, sw)) return true;
+                    deny(player);
+                    return false;
+                });
+
+        // couvre la POSE de blocs ET l'ouverture des conteneurs : les deux
+        // passent par l'usage d'un item/bloc côté serveur.
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(
+                (player, world, hand, hit) -> {
+                    if (world.isClient() || !(world instanceof ServerWorld sw)) {
+                        return net.minecraft.util.ActionResult.PASS;
+                    }
+                    if (mayBuild(player, sw)) return net.minecraft.util.ActionResult.PASS;
+                    deny(player);
+                    return net.minecraft.util.ActionResult.FAIL;
+                });
+    }
+
+    private static void deny(PlayerEntity pl) {
+        if (pl instanceof ServerPlayerEntity sp) {
+            Notify.action(sp, net.minecraft.text.Text.literal(
+                    "§c⚓ Tu n'es pas de cet équipage — lecture seule ici."));
+        }
+    }
 
     /** envoie l'état du raft au joueur → le client ouvre l'écran /raft. */
     private static void sendUi(ServerPlayerEntity pl) {

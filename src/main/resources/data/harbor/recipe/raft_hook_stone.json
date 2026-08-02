@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "MMM",
+  "MHM",
+  " S "
+ ],
+ "key": {
+  "M": {
+   "item": "minecraft:cobblestone"
+  },
+  "H": {
+   "item": "harbor:raft_hook"
+  },
+  "S": {
+   "item": "minecraft:string"
+  }
+ },
+ "result": {
+  "id": "harbor:raft_hook_stone"
+ }
+}

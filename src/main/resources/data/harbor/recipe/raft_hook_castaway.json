@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "MMM",
+  "MSM",
+  " S "
+ ],
+ "key": {
+  "M": {
+   "item": "minecraft:stick"
+  },
+  "S": {
+   "item": "minecraft:string"
+  }
+ },
+ "result": {
+  "id": "harbor:raft_hook_castaway"
+ }
+}

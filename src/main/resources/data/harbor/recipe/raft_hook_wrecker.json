@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "MMM",
+  "MHM",
+  " S "
+ ],
+ "key": {
+  "M": {
+   "item": "minecraft:gunpowder"
+  },
+  "H": {
+   "item": "harbor:raft_hook_iron"
+  },
+  "S": {
+   "item": "minecraft:string"
+  }
+ },
+ "result": {
+  "id": "harbor:raft_hook_wrecker"
+ }
+}

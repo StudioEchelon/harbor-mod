@@ -235,8 +235,8 @@ public class Harbor implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.OceanEventPayload.ID,
                 gg.echelon.harbor.network.OceanEventPayload.CODEC);
         gg.echelon.harbor.game.OceanEvents.init();
-        gg.echelon.harbor.game.RaftSiege.init();         // assaut en vagues + cloche d'alarme
-        gg.echelon.harbor.game.PirateRaid.init();        // raid pirate : navire en blocs + pavillon noir
+        // gg.echelon.harbor.game.RaftSiege.init();         // DÉSACTIVÉ ouverture 02/08 — hors focus skyblock raft du jour 1
+        // gg.echelon.harbor.game.PirateRaid.init();        // DÉSACTIVÉ ouverture 02/08 — hors focus skyblock raft du jour 1
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.LightningPayload.ID,
                 gg.echelon.harbor.network.LightningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WeatherPayload.ID,
@@ -284,9 +284,9 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.OrePebbles.init();    // cailloux à minerais semés sur l'eau (pierre du early-game)
         gg.echelon.harbor.game.OceanStructures.init();
         gg.echelon.harbor.game.Perf.init();
-        gg.echelon.harbor.game.Clans.init();
+        // gg.echelon.harbor.game.Clans.init();      // DÉSACTIVÉ ouverture 02/08 — sortie de clan gratuite, pas prêt
         gg.echelon.harbor.game.Chat.init();
-        gg.echelon.harbor.game.ClanEvents.init();
+        // gg.echelon.harbor.game.ClanEvents.init(); // DÉSACTIVÉ ouverture 02/08 — dépend de Clans
         gg.echelon.harbor.game.Wrecks.init();
         gg.echelon.harbor.game.Ranks.init();
         gg.echelon.harbor.game.perms.Perms.init();   // système de permissions (grades, nœuds, temporaires)
@@ -351,9 +351,9 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.ZirconAura.init();       // aura d'armure zircon selon le thème porté
         gg.echelon.harbor.game.NetTrap.init();          // immobilisation filet (fusil à filet)
         HarborNewItems.init();                          // net_shotgun + lab_token + écloserie
-        HarborLuckyBlock.init();                        // lucky block cassable + machine à sous (40 issues)
-        HarborNitro.init();                             // lucky block NITRO (5 rouleaux) + Panoplie du Mécène + /nitro
-        HarborJobLucky.init();                          // lucky blocks de MÉTIER (1 par métier, gagnés au level-up)
+        HarborLuckyBlock.init();                        // lucky block cassable + machine à sous (40 issues) — seul lucky gardé le 02/08
+        // HarborNitro.init();                             // DÉSACTIVÉ ouverture 02/08 — un seul lucky visible au lancement
+        // HarborJobLucky.init();                          // DÉSACTIVÉ ouverture 02/08 — jamais testé à l'écran
         gg.echelon.harbor.item.HarborKeys.init();       // clé rouillée (ouvre les barils verrouillés) — AVANT Crates
         gg.echelon.harbor.game.DriftStats.init();       // compteur de débris ramassés (scoreboard)
         gg.echelon.harbor.game.HarborMelee.init();      // marteaux 2 mains / lances / fouets
@@ -369,7 +369,7 @@ public class Harbor implements ModInitializer {
         HarborCrane.init();                             // grue de récupération (débris passifs)
         HarborAutomation.init();                        // foreuse + concasseur + scie automatique
         gg.echelon.harbor.game.MobBestiary.init();      // bestiaire des créatures (« Pokédex » des mobs)
-        gg.echelon.harbor.game.CombatTower.init();      // tour de combat à étages infinis (+ 2 dalles)
+        // gg.echelon.harbor.game.CombatTower.init();      // DÉSACTIVÉ ouverture 02/08 — hors focus skyblock raft du jour 1
         gg.echelon.harbor.game.AbyssMark.init();        // marque des abysses (+50 % dégâts subis) posée par le phare d'ombre
 
         HarborOres.init();          // les 5 gemmes du fond marin (sets complets)
@@ -442,7 +442,7 @@ public class Harbor implements ModInitializer {
                 BULL_SHARK, gg.echelon.harbor.entity.BullSharkEntity.createBullSharkAttributes());
         gg.echelon.harbor.entity.HarborFaunaSpawner.init();   // spawns naturels + caps locaux
         Portals.init();
-        gg.echelon.harbor.game.Dungeons.init();
+        // gg.echelon.harbor.game.Dungeons.init(); // DÉSACTIVÉ ouverture 02/08 — hors focus skyblock raft du jour 1
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.VoteDataPayload.ID,
                 gg.echelon.harbor.network.VoteDataPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.FirestreakDataPayload.ID,
@@ -472,6 +472,8 @@ public class Harbor implements ModInitializer {
         // ── parité EssentialsX : le reste des commandes serveur ──
         gg.echelon.harbor.game.Social.init();       // /list, /whois, /msgtoggle, /ignore, /unignore
         gg.echelon.harbor.game.Nicks.init();         // /nick, /realname (cosmétique, rang élevé)
+        gg.echelon.harbor.game.Profiles.init();      // /profil : teinte d'accent + skin Harbor
+        gg.echelon.harbor.game.OceanRings.init();    // anneaux de danger autour du radeau
         gg.echelon.harbor.game.Warps.init();         // /setwarp, /delwarp, /warps, /warp <nom>
         gg.echelon.harbor.game.Kits.init();          // /kit, /kits (cooldown persisté)
         gg.echelon.harbor.game.ItemCommands.init();  // /give, /i, /more, /repair, /enchant, /hat, /ci
@@ -484,20 +486,24 @@ public class Harbor implements ModInitializer {
         gg.echelon.harbor.game.JobTools.init();       // OUTILS DE MÉTIER : 1 item signature par profession (niv. 15) — après Jobs
         gg.echelon.harbor.game.LumberTools.init();    // OUTILS DE BÛCHERON : 5 outils de coupe à mécanique propre — après JobTools
         HarborFisher.init();                          // PÊCHE AVANCÉE : appâts, foëne, nasse, canne des abysses, trophées — après JobTools
-        gg.echelon.harbor.game.Reputation.init();     // PHASE 3 : réputation des 3 factions (/reputation) — après CoinZ
+        // RÉPUTATION RETIRÉE (décision patron, 02/08) : plus de commande ni de
+        // suivi. La classe reste chargée — Cargo et Achievements lisent encore
+        // ses barèmes — mais rien ne s'enregistre et /reputation n'existe plus.
+        // gg.echelon.harbor.game.Reputation.init();
         gg.echelon.harbor.game.HullTiers.init();      // PHASE 3 : paliers de coque (stats, /coque) — après CoinZ/Reputation
         gg.echelon.harbor.game.ShopApi.init();        // endpoint HTTP boutique/vote (127.0.0.1:8787) + HUD merci
-        gg.echelon.harbor.game.VotifierServer.init(); // listener Votifier v1/v2 des sites de listing (TCP 8192)
-        gg.echelon.harbor.game.PremiumShop.init();    // BOUTIQUE PREMIUM en jeu : CoinZ → grades vip/vip_plus (onglet de /coinz)
+        // gg.echelon.harbor.game.VotifierServer.init(); // DÉSACTIVÉ ouverture 02/08 — port TCP 8192 exposé Internet, jamais testé
+        // gg.echelon.harbor.game.PremiumShop.init();    // DÉSACTIVÉ ouverture 02/08 — argent réel, jamais testé
         gg.echelon.harbor.game.BattlePass.init();     // /battlepass (3 rangées, paliers, achats CoinZ)
-        gg.echelon.harbor.game.Voyages.init();        // PHASE 2 : registre des voyages/contrats (/voyages, /carte) — après CoinZ/BattlePass/Wrecks
-        gg.echelon.harbor.game.Quests.init();         // QUÊTES DU JOUR (/quetes, /daily) — après Gold/Jobs/BattlePass/Crates/DungeonStats
-        gg.echelon.harbor.game.Firestreak.init();     // série de connexions quotidiennes (/serie) — après Quests (partage la journée)
+        // gg.echelon.harbor.game.Voyages.init();        // DÉSACTIVÉ ouverture 02/08 — jamais testé à l'écran
+        gg.echelon.harbor.game.Quests.init();         // QUÊTES DU JOUR (/daily) — après Gold/Jobs/BattlePass/Crates/DungeonStats
+        gg.echelon.harbor.game.QuestLine.init();      // LIGNE DE QUÊTES (/quetes, arbre) — pilier 2 V1, mêmes dépendances
+        // gg.echelon.harbor.game.Firestreak.init();     // DÉSACTIVÉ ouverture 02/08 — jamais testé à l'écran
         gg.echelon.harbor.game.Voteparty.init();      // compteur global de votes + voteparty (/voteparty, /vote add) — après Crates
         // ── PHASE 4 : MER PARTAGÉE & WORLD EVENTS (opt-in) ──
         PayloadTypeRegistry.playS2C().register(gg.echelon.harbor.network.WorldEventPayload.ID,
                 gg.echelon.harbor.network.WorldEventPayload.CODEC);
-        gg.echelon.harbor.game.Expedition.init();     // mer partagée harbor:ocean + skiff + garde PvP opt-in
+        // gg.echelon.harbor.game.Expedition.init();     // DÉSACTIVÉ ouverture 02/08 — hors focus skyblock raft du jour 1
         gg.echelon.harbor.game.WorldEvents.init();     // Fort Hanté / Navire Fantôme / Kraken à l'horizon
         gg.echelon.harbor.game.Economy.init();        // /balance, /pay, /baltop (branchés sur CoinZ)
         // ── PHASE 5 : ENDGAME & PRESTIGE (le haut de la courbe) ──

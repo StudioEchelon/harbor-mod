@@ -54,6 +54,43 @@ public class HookProjectileEntity extends ThrownItemEntity {
     private int captured = 0;   // prises vivantes déjà mises en bocal ce lancer
 
     // état de traction (serveur uniquement — le client suit les positions synchronisées)
+    // ── TIER du crochet lanceur (cf. RaftHookItem) — neutre par défaut ──
+    private float tierPull = 1f, tierRadius = 1f;
+    private int tierLuck;
+
+    private java.util.Set<String> tierFlags = java.util.Set.of();
+    /** SPECTRAL : nombre de parois restantes a traverser (1 au lancer). */
+    private int phaseLeft;
+
+    /** reglages du tier, poses par l'item au lancer. */
+    public void tune(float pullMult, float radiusMult, int luckPct, java.util.Set<String> flags) {
+        this.tierPull = Math.max(0.5f, pullMult);
+        this.tierRadius = Math.max(0.5f, radiusMult);
+        this.tierLuck = Math.max(0, luckPct);
+        this.tierFlags = flags == null ? java.util.Set.of() : flags;
+        this.phaseLeft = this.tierFlags.contains("phase") ? 1 : 0;
+    }
+
+    /** bonus du tier appliques au debris hale (butin, flammes, naufrageur). */
+    private void applyDriftPerks(DriftEntity d, PlayerEntity player) {
+        int luck = tierLuck;
+        // BLAZE : le tonneau ramene arrive « passe a la forge » — flammes + butin
+        if (tierFlags.contains("fire")) { d.setOnFireFor(3); luck = Math.max(luck, 10); }
+        // DU NAUFRAGEUR : butin bonus seulement si un ennemi rode a proximite
+        if (tierFlags.contains("wrecker") && player != null && !getWorld().getEntitiesByClass(
+                net.minecraft.entity.mob.HostileEntity.class,
+                player.getBoundingBox().expand(8), h -> true).isEmpty()) {
+            luck = Math.max(luck, 20);
+        }
+        if (luck > 0) d.hookLuck = Math.max(d.hookLuck, luck);
+        // MAIN DU KRAKEN : le style est la recompense — encre a l'impact
+        if (tierFlags.contains("kraken")) {
+            ((net.minecraft.server.world.ServerWorld) getWorld()).spawnParticles(
+                    net.minecraft.particle.ParticleTypes.SQUID_INK,
+                    d.getX(), d.getY() + 0.4, d.getZ(), 16, 0.3, 0.25, 0.3, 0.04);
+        }
+    }
+
     private Entity pullTarget;
     private int pullTicks;
     private Vec3d pullStart;
@@ -137,6 +174,14 @@ public class HookProjectileEntity extends ThrownItemEntity {
     protected void onCollision(HitResult hit) {
         if (getWorld().isClient || phase() != FLYING) return;   // au retour, on traverse tout
         if (hit instanceof net.minecraft.util.hit.EntityHitResult ehr && tryAttach(ehr.getEntity())) return;
+        // SPECTRAL : traverse UNE paroi — le crochet continue derriere la coque
+        if (phaseLeft > 0 && hit instanceof net.minecraft.util.hit.BlockHitResult) {
+            phaseLeft--;
+            ((net.minecraft.server.world.ServerWorld) getWorld()).spawnParticles(
+                    net.minecraft.particle.ParticleTypes.PORTAL,
+                    getX(), getY(), getZ(), 10, 0.2, 0.2, 0.2, 0.05);
+            return;
+        }
         land();
     }
 
@@ -157,17 +202,25 @@ public class HookProjectileEntity extends ThrownItemEntity {
         Entity owner = getOwner();
         if (!(owner instanceof PlayerEntity player) || !player.isAlive()) { discard(); return; }
 
-        Box box = Box.of(getPos(), PULL_RADIUS * 2, PULL_RADIUS * 2, PULL_RADIUS * 2);
+        double radius = PULL_RADIUS * tierRadius;   // or/diamant/échelonium halent plus large
+        Box box = Box.of(getPos(), radius * 2, radius * 2, radius * 2);
         var near = getWorld().getOtherEntities(this, box,
-                e -> e.getPos().distanceTo(getPos()) <= PULL_RADIUS);
+                e -> e.getPos().distanceTo(getPos()) <= radius);
 
         // ── PASSE 1 : HALAGE (garanti, jamais bloqué par la capture) ──
         // débris du mod, items, orbes d'xp, barques, tout non-vivant qui flotte.
         // On épargne le crochet, le lanceur, les joueurs et les êtres vivants.
         for (Entity e : near) {
             if (reeled >= PULL_CAP) break;
+            // DE SIRENE : les poissons aussi finissent dans la cale
+            if (tierFlags.contains("siren") && e instanceof net.minecraft.entity.passive.FishEntity) {
+                reelToward(e, player, 0.8); reeled++; continue;
+            }
             if (e == player || e instanceof PlayerEntity || e instanceof net.minecraft.entity.LivingEntity) continue;
-            if (e instanceof DriftEntity d) { d.reelTo(player); reeled++; continue; }
+            if (e instanceof DriftEntity d) {
+                applyDriftPerks(d, player);
+                d.reelTo(player); reeled++; continue;
+            }
             if (e instanceof ItemEntity it) {
                 if (it.cannotPickup()) continue;
                 it.setPickupDelay(0);
@@ -268,11 +321,21 @@ public class HookProjectileEntity extends ThrownItemEntity {
         pullTarget = e;
         pullTicks = 0;
         pullStart = e.getPos();
+        // tier du crochet (fer/diamant/échelonium tractent plus vite) PUIS
+        // bonus du laboratoire — les deux se cumulent, plancher 6 ticks.
         pullDuration = getOwner() instanceof PlayerEntity ple
-                ? Math.max(8, Math.round(PULL_DURATION
+                ? Math.max(6, Math.round(PULL_DURATION / tierPull
                         * gg.echelon.harbor.game.Lab.pullSpeedMul(ple.getUuid())))
-                : PULL_DURATION;
-        if (e instanceof DriftEntity d) d.setHarpoonPulled(true);
+                : Math.max(6, Math.round(PULL_DURATION / tierPull));
+        if (e instanceof DriftEntity d) {
+            applyDriftPerks(d, getOwner() instanceof PlayerEntity ple ? ple : null);
+            d.setHarpoonPulled(true);
+        }
+        // ANCRE : la traction ralentit le lanceur 1 s — la contrepartie du poids
+        if (tierFlags.contains("anchor") && getOwner() instanceof net.minecraft.entity.LivingEntity lo) {
+            lo.addStatusEffect(new net.minecraft.entity.effect.StatusEffectInstance(
+                    net.minecraft.entity.effect.StatusEffects.SLOWNESS, 20, 1));
+        }
         this.setVelocity(Vec3d.ZERO);
         this.setPosition(e.getPos().add(0, e.getHeight() * 0.5, 0));
         setPhase(PULLING);

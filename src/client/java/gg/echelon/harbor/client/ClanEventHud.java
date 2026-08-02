@@ -46,11 +46,15 @@ public final class ClanEventHud {
     public static String key(int id) { return id >= 0 && id < KEYS.length ? KEYS[id] : ""; }
 
     public static void init() {
-        ClientPlayNetworking.registerGlobalReceiver(ClanEventPayload.ID, (payload, ctx) ->
-                ctx.client().execute(() -> ACTIVE = new State(
-                        payload.eventId(), payload.phase(), payload.secondsLeft(),
-                        Math.max(1, payload.totalSeconds()), payload.myScore(),
-                        payload.top(), System.currentTimeMillis())));
+        // DÉSACTIVÉ avec `ClanEvents.init()` (Harbor.java) : le type de charge
+        // utile y est déclaré. L'enregistrer sans lui empêche le client de
+        // démarrer (« no payload type has been registered »). Les deux se
+        // réactivent ensemble.
+        // ClientPlayNetworking.registerGlobalReceiver(ClanEventPayload.ID, (payload, ctx) ->
+        //         ctx.client().execute(() -> ACTIVE = new State(
+        //                 payload.eventId(), payload.phase(), payload.secondsLeft(),
+        //                 Math.max(1, payload.totalSeconds()), payload.myScore(),
+        //                 payload.top(), System.currentTimeMillis())));
         ClientPerf.hud("clan-event-hud", (ctx, tick) -> render(ctx));
     }
 

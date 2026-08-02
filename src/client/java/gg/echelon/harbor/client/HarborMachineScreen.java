@@ -82,6 +82,15 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
             Identifier.of("harbor", "textures/gui/machine/machine_word.png");
 
     static final int TEX_W = 2950, TEX_H = 1960;
+
+    // ── CADRE CODÉ (remplace machine_back.png / machine_word.png) ──────────
+    // Teintes reprises du panneau d'origine pour ne pas dériver de la DA :
+    // corps vert-pierre, liseré menthe sourd, ombre portée dure.
+    private static final float PANEL_R      = HarborLayout.PANEL_R;
+    private static final int   PANEL_BODY   = HarborLayout.PANEL_BODY;
+    private static final int   PANEL_EDGE   = HarborLayout.PANEL_EDGE;
+    private static final int   PANEL_SHADOW = HarborLayout.PANEL_SHADOW;
+    private static final int   TITLE_INK    = HarborLayout.PANEL_INK;
     /** encre utile du cadre. */
     static final int BACK_U = 244, BACK_V = 235, BACK_RW = 2463, BACK_RH = 1490;
     /** encre utile de la plaque d'ombre. */
@@ -176,8 +185,10 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
         // ferait sortir le graffiti par le haut de la fenêtre. On centre le
         // bloc (débord + cadre), puis on garantit que le débord tient. Même
         // formule que HarborPauseScreen.py().
-        int over = handler.wordOverhang();
-        this.y = Math.max(over + 2, (this.height - this.backgroundHeight - over) / 2 + over);
+        // Titre retiré → plus rien ne déborde par le haut : le cadre se centre
+        // normalement et l'écran paraît d'autant moins massif.
+        int over = 0;
+        this.y = Math.max(2, (this.height - this.backgroundHeight) / 2);
         // fenêtre trop courte : on privilégie le BAS (l'inventaire du joueur
         // doit rester cliquable) ; le graffiti, lui, sera réduit au blit.
         if (this.y + this.backgroundHeight > this.height) {
@@ -219,7 +230,10 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
 
         // MOT-SYMBOLE EN DERNIER, après TOUT le contenu (règle projet : sinon il
         // passe derrière — bug vécu sur raft, kits, donjons).
-        paintWordmark(ctx);
+        // Titre RETIRÉ (décision patron, 02/08) : le nom de la machine
+        // au-dessus du cadre alourdissait pour rien — le joueur sait quel bloc
+        // il vient d'ouvrir. Le panneau gagne aussi la hauteur du débord.
+        // paintWordmark(ctx);
 
         this.drawMouseoverTooltip(ctx, mouseX, mouseY);
     }
@@ -236,10 +250,10 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
     private void paintBackdrop(DrawContext ctx, int mouseX, int mouseY) {
         HarborShaders.rrect(ctx, -8, -8, this.width + 16, this.height + 16, 0, VEIL, 0, 0, 0.05f);
 
-        // ombre portée du cadre, puis le cadre lui-même en 9 tranches
-        shadowPlate(ctx, x - 6, y - 2, backgroundWidth + 12, backgroundHeight + 14);
-        nineSlice(ctx, TEX_BACK, x, y, backgroundWidth, backgroundHeight,
-                BACK_U, BACK_V, BACK_RW, BACK_RH, BACK_SLICE, BACK_CORNER);
+        // CADRE CODÉ (plus aucun PNG) : ombre portée dure, corps, liseré.
+        // Le rendu reste vectoriel via HarborShaders — c'est l'IMAGE de fond
+        // qui disparaît, pas le moteur.
+        HarborLayout.panel(ctx, x, y, backgroundWidth, backgroundHeight);
 
         paintIdentityBand(ctx);
         if (handler.flowMode()) paintFlow(ctx);
@@ -469,11 +483,20 @@ public class HarborMachineScreen extends HandledScreen<HarborMachineScreenHandle
         if (over <= 0) return;
         float k = Math.min(1f, Math.max(0f, y - 2) / (float) over);
         if (k <= 0.05f) return;
-        int ww = Math.round(handler.wordW() * k);
         int wh = Math.round(handler.wordH() * k);
-        int wx = x + (backgroundWidth - ww) / 2;
         int wy = y - wh / 2;                       // moitié dehors, moitié dedans
-        ctx.drawTexture(TEX_WORD, wx, wy, ww, wh, WORD_U, WORD_V, WORD_RW, WORD_RH, TEX_W, TEX_H);
+        // TITRE CODÉ : pastille + libellé de la machine, au lieu du PNG de
+        // lettrage. Même emplacement, même débord — juste plus de texture.
+        var tr = this.textRenderer;
+        var label = this.title;
+        int tw = tr.getWidth(label);
+        int pw = tw + 22, ph = 16;
+        int px = x + (backgroundWidth - pw) / 2;
+        HarborShaders.rrect(ctx, px + 2, wy + 3, pw, ph, ph / 2f, PANEL_SHADOW);
+        HarborShaders.rrect(ctx, px, wy, pw, ph, ph / 2f, PANEL_BODY);
+        HarborShaders.outline(ctx, px, wy, pw, ph, ph / 2f, 1.6f, PANEL_EDGE);
+        ctx.draw();
+        ctx.drawText(tr, label, px + (pw - tw) / 2, wy + (ph - 8) / 2, TITLE_INK, false);
     }
 
     // ══ CACHES ════════════════════════════════════════════════════════════

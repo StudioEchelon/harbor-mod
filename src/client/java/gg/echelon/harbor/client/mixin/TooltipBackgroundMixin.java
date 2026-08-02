@@ -47,32 +47,34 @@ public class TooltipBackgroundMixin {
      *  utilise 12 / 4,5 / 17 / 5). */
     private static final float CHAMFER = 7f, HACHURE = 4.5f, PUNCH_PERIOD = 11f, PUNCH_R = 3.2f;
 
+    /**
+     * RETOUR AU VANILLA (décision patron, 02/08) — le « timbre » chanfreiné
+     * était trop chargé sur une infobulle. On garde exactement la silhouette
+     * et le fond vanilla ; la seule signature Harbor est le LISERÉ : le dégradé
+     * violet d'origine devient un dégradé MENTHE → turquoise profond.
+     */
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private static void harbor$modernTooltip(DrawContext ctx, int x, int y, int width, int height, int z,
-                                             CallbackInfo ci) {
+    private static void harbor$mintTooltip(DrawContext ctx, int x, int y, int width, int height, int z,
+                                           CallbackInfo ci) {
         ci.cancel();
-        float x0 = x - 4, y0 = y - 4;
-        float w2 = width + 8, h2 = height + 8;
-        float ch = Math.min(CHAMFER, Math.min(w2, h2) * 0.22f);
-        // sous ~26 px de petit côté, la dentelure grignoterait toute la bordure :
-        // on garde alors le chanfrein et la hachure, mais sans poinçon.
-        boolean punch = Math.min(w2, h2) >= 26f;
+        int x0 = x - 3, y0 = y - 3, w2 = width + 6, h2 = height + 6;
+        int bg = 0xF0100C10;                 // fond vanilla (violet-noir profond)
+        int top = 0x505AE68C, bot = 0x501A6B52;   // liseré : la touche verte
 
         var m = ctx.getMatrices();
         m.push();
         m.translate(0, 0, z);
-
-        // AUCUNE ombre portée — le poinçon perce vraiment l'alpha, une ombre
-        // derrière se verrait à travers chaque trou (demi-disques noirs).
-        // Une impression ne projette pas d'ombre : le relief vient du biseau.
-        gg.echelon.harbor.client.HarborShaders.stamp(ctx, x0, y0, w2, h2, BODY,
-                ch, HACHURE, punch ? PUNCH_PERIOD : 0f, punch ? PUNCH_R : 0f);
-        gg.echelon.harbor.client.HarborShaders.vignette(ctx, x0, y0, w2, h2, ch);
-        // filet de tête teal : petite surface, fort contraste — c'est là qu'on
-        // dépense la couleur de marque, pas dans un fond qui porte du texte.
-        gg.echelon.harbor.client.HarborShaders.rrect(ctx, x0 + ch, y0 + 2f,
-                Math.max(0f, w2 - ch * 2f), 1.5f, 0.75f, ACCENT);
-
+        // corps + bords 1 px, exactement la construction vanilla
+        ctx.fill(x0, y0 - 1, x0 + w2, y0, bg);                     // haut
+        ctx.fill(x0, y0 + h2, x0 + w2, y0 + h2 + 1, bg);           // bas
+        ctx.fill(x0, y0, x0 + w2, y0 + h2, bg);                    // corps
+        ctx.fill(x0 - 1, y0, x0, y0 + h2, bg);                     // gauche
+        ctx.fill(x0 + w2, y0, x0 + w2 + 1, y0 + h2, bg);           // droite
+        // liseré intérieur en dégradé vertical menthe → turquoise
+        ctx.fillGradient(x0, y0 + 1, x0 + 1, y0 + h2 - 1, top, bot);
+        ctx.fillGradient(x0 + w2 - 1, y0 + 1, x0 + w2, y0 + h2 - 1, top, bot);
+        ctx.fill(x0, y0, x0 + w2, y0 + 1, top);
+        ctx.fill(x0, y0 + h2 - 1, x0 + w2, y0 + h2, bot);
         m.pop();
     }
 }

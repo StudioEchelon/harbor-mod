@@ -4,60 +4,56 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
-import static gg.echelon.harbor.client.HarborUi.*;
+import static gg.echelon.harbor.client.HarborUi.tr;
+import static gg.echelon.harbor.client.HarborUi.t;
 
 /**
- * MENU ÉCHAP — même DA « timbre » que /raft : fond flouté du monde figé,
- * dossier chanfreiné teal/vert (onglet unique « HARBOR »), pile de boutons
- * chanfreinés à gauche, colonne vivante (traversée / vocal / à bord) en
- * panneaux timbre à droite.
+ * MENU ÉCHAP — PLEIN ÉCRAN, entièrement CODÉ, même langage que l'arbre de
+ * quêtes ({@link QuestTreeScreen}) : monde flouté figé + voile sombre, gros
+ * titre display, pile de CARTES-BOUTONS à liseré sarcelle (menthe à la
+ * sélection), pied de page discret. Plus aucun PNG (background/logo/bouton
+ * de l'ancien écran « timbre » abandonnés — décision patron, 02/08).
+ *
+ * <p>Entrées animées en cascade à l'ouverture (translation + fondu, une
+ * seule fois), survol = glissement de 6 px vers la droite + liseré menthe.
+ * Tout est en {@link HarborShaders} / {@link HarborLayout} : les cinq
+ * constantes de {@code HarborLayout.panel} pilotent aussi cet écran.</p>
  */
-public class HarborPauseScreen extends Screen {
+public class HarborPauseScreen extends net.minecraft.client.gui.screen.GameMenuScreen {
 
-    private static final int BASE_W = 440, BASE_H = 370;   // 470 laissait ~170 px vides sous le contenu
-
-    /** part du logo qui dépasse AU-DESSUS du panneau (le reste plonge dedans). */
-    private static final float LOGO_OVERHANG = 0.55f;
-
-    // ── habillage PNG (direction) : Background.png remplace HarborUi.folder()
-    // POUR CET ÉCRAN SEULEMENT (le kit partagé n'est pas touché). Logo séparé,
-    // dessiné en dernier ; shadow.png sert de socle aux 3 panneaux « timbre »
-    // et, discrètement, à la pile de boutons. ──
-    private static final Identifier TEX_BG = Identifier.of("harbor", "textures/gui/harbor/background.png");
-    private static final Identifier TEX_LOGO = Identifier.of("harbor", "textures/gui/harbor/logo.png");
-    private static final Identifier TEX_SHADOW = Identifier.of("harbor", "textures/gui/harbor/shadow.png");
-    /**
-     * LE bouton de la DA (celui fourni par la direction, déjà utilisé par le loto),
-     * et non le bouton chanfreiné dessiné au shader par {@code HarborLayout.button}.
-     * On le blitte ici plutôt que de toucher au kit partagé : {@code HarborLayout}
-     * sert 36 écrans, le basculer d'un coup serait un effet de bord global.
-     */
-    private static final Identifier TEX_BTN = Identifier.of("harbor", "textures/gui/loto/button.png");
-    private static final int BTN_W = 513, BTN_H = 180;
-    private static final int BG_W = 1111, BG_H = 1187;
-    private static final int LOGO_W = 626, LOGO_H = 497;
-    private static final int SHADOW_W = 1194, SHADOW_H = 648;
+    // ── encres (palette de l'arbre de quêtes) ─────────────────────────────
+    private static final int VEIL      = 0xC8081512;   // voile sur le monde flouté
+    private static final int CARD_BODY = 0xE614302A;
+    private static final int CARD_HOT  = 0xF01E4038;
+    private static final int EDGE      = 0xFF3E7A68;
+    private static final int INK       = 0xFFCFF5E4;
+    private static final int INK_SOFT  = 0xB3CFF5E4;
+    private static final int MINT      = 0xFF5AE68C;
+    private static final int GOLD      = 0xFFF2B33D;
+    private static final int RED_HOT   = 0xF06B2B24;
 
     private long openedAt;
     private boolean captured;
-    private record Entry(String label, int color, Runnable action) {}
+
+    private record Entry(String label, boolean danger, Runnable action) {}
     private java.util.List<Entry> entries;
+    /** zones cliquables {x, y, x2, y2, index}, reposées chaque frame. */
+    private java.util.List<int[]> zones = new java.util.ArrayList<>();
 
-    // ── couleurs PROPRES à cet écran (fond PNG clair → tout le texte en NOIR,
-    // demande direction : les libellés clairs se noyaient dans le panneau) ──
-    private static final int TXT = 0xFF17130E;          // texte principal (noir)
-    private static final int TXT_DIM = 0x9917130E;      // texte secondaire
-    private static final int TXT_FAINT = 0x6617130E;    // texte tertiaire
-    private static final int ACC_GOLD = 0xFF17130E;     // en-tête « ta traversée »
-    private static final int ACC_CYAN = 0xFF17130E;     // en-tête « en vocal »
-    private static final int ACC_GREEN = 0xFF17130E;    // en-tête « à bord »
-    private static final int FOOT = 0x8C1E3A52;         // pied de panneau (navy doux sur fond clair)
-
-    public HarborPauseScreen() { super(Text.translatable("harbor.ui.pause.tagline")); }
+    /**
+     * HÉRITE de {@link net.minecraft.client.gui.screen.GameMenuScreen} et non
+     * de {@code Screen} : ReplayMod injecte ses contrôles d'enregistrement
+     * (Démarrer/Arrêter, Pause/Reprendre) dans tout écran {@code instanceof
+     * GameMenuScreen} (vérifié au bytecode de {@code GuiRecordingControls}).
+     * Avec {@code Screen}, ces boutons n'existaient nulle part — impossible de
+     * stopper ou reprendre un enregistrement. Notre {@code init()} ne rappelle
+     * JAMAIS {@code super.init()} : les boutons vanilla ne sont pas construits,
+     * et le mixin {@code GameMenuScreenMixin} (init HEAD) ne peut pas boucler.
+     */
+    public HarborPauseScreen() { super(true); }
 
     @Override
     protected void init() {
@@ -67,23 +63,34 @@ public class HarborPauseScreen extends Screen {
             captured = true;
             sfx(gg.echelon.harbor.HarborSounds.UI_FOLDER_OPEN, 1.0f);
         }
-        // liste dynamique : les entrées « Replay » et « Mods » n'existent que
-        // si le mod correspondant est chargé (cf. ModsBridge — nos écrans
-        // remplacent ceux où ReplayMod et Mod Menu posent leurs boutons, c'est
-        // donc à nous de rouvrir la porte).
         java.util.List<Entry> list = new java.util.ArrayList<>();
-        list.add(new Entry(tr("harbor.ui.pause.resume"), TEAL, this::close));
-        list.add(new Entry(tr("harbor.ui.pause.codex"), LILAC, () -> client.setScreen(new WikiScreen(true))));
-        list.add(new Entry(tr("harbor.ui.pause.dungeons"), ORANGE, () -> command("donjons")));
-        list.add(new Entry(tr("harbor.ui.pause.voice"), ACC_CYAN, () -> client.setScreen(new VoiceRoomsScreen())));
-        list.add(new Entry(tr("harbor.ui.pause.rank"), YELLOW, () -> command("rang")));
-        list.add(new Entry(tr("harbor.ui.pause.huds"), TEAL, () -> client.setScreen(new HudEditScreen(this))));
-        list.add(new Entry(tr("harbor.ui.pause.options"), 0xFF6E8A96,
+        list.add(new Entry(tr("harbor.ui.pause.resume"), false, this::close));
+        list.add(new Entry(tr("harbor.ui.pause.codex"), false, () -> client.setScreen(new WikiScreen(true))));
+        list.add(new Entry(tr("harbor.ui.pause.dungeons"), false, () -> command("donjons")));
+        list.add(new Entry(tr("harbor.ui.pause.voice"), false, () -> client.setScreen(new VoiceRoomsScreen())));
+        list.add(new Entry(tr("harbor.ui.pause.rank"), false, () -> command("rang")));
+        // améliorations du radeau : l'écran s'ouvre vide et se remplit au
+        // premier rafraîchissement qu'il demande lui-même (radeau + pistes)
+        list.add(new Entry(tr("harbor.ui.pause.raftup"), false,
+                () -> client.setScreen(new RaftUpgradeScreen(null))));
+        list.add(new Entry(tr("harbor.ui.pause.huds"), false, () -> client.setScreen(new HudEditScreen(this))));
+        list.add(new Entry(tr("harbor.ui.pause.options"), false,
                 () -> client.setScreen(new HarborOptionsScreen(this, client.options))));
-        if (ModsBridge.available()) {
-            list.add(new Entry(tr("harbor.ui.pause.mods"), 0xFF6E8A96, () -> ModsBridge.open(this)));
+        // POUR LES VIDÉASTES : le Replay Viewer de ReplayMod (charger un
+        // enregistrement, poser des caméras, rendre en MP4). ReplayMod
+        // enregistre automatiquement chaque session ; ses raccourcis (marqueurs,
+        // pause d'enregistrement…) sont des KeyBindings normaux, donc déjà
+        // visibles et re-liables dans l'écran Contrôles Harbor.
+        // UNE seule entrée Replay (demande patron) : elle ouvre la page dédiée
+        // qui porte l'état et les actions — pas de mille boutons ici.
+        if (ModsBridge.replayAvailable()) {
+            list.add(new Entry(tr("harbor.ui.pause.replay"), false,
+                    () -> client.setScreen(new ReplayControlScreen(this))));
         }
-        list.add(new Entry(tr("harbor.ui.pause.quit"), RED, this::quit));
+        if (ModsBridge.available()) {
+            list.add(new Entry(tr("harbor.ui.pause.mods"), false, () -> ModsBridge.open(this)));
+        }
+        list.add(new Entry(tr("harbor.ui.pause.quit"), true, this::quit));
         entries = java.util.List.copyOf(list);
     }
 
@@ -107,188 +114,84 @@ public class HarborPauseScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext ctx, int mx, int my, float delta) {
-        // NO-OP : fond peint en tête de render(), sinon super.render() le repeindrait par-dessus l'UI
+        // NO-OP : fond peint en tête de render()
     }
 
-    private int winW() { return Math.min(BASE_W, width - 20); }
-    private int winH() { return Math.min(BASE_H, height - 20); }
-    // ancré à GAUCHE (pas centré) : le menu échap se pose proprement sur le
-    // bord de l'écran plutôt que de flotter au milieu du monde flouté.
-    private int px() { return Math.max(18, width / 24); }
-    private int logoH() { return (int) (winW() * 0.40f * (LOGO_H / (float) LOGO_W)); }
-    // le panneau descend assez pour que le logo (qui dépasse au-dessus) reste
-    // ENTIER à l'écran — c'était le bug « échap » : logo coupé par le bord haut.
-    private int py() {
-        int overhang = (int) (logoH() * LOGO_OVERHANG);
-        return Math.max(overhang + 4, height / 2 - (winH() + overhang) / 2 + overhang);
-    }
-
-    /** panneau « timbre » de la colonne droite : plaque shadow.png (socle), plus HarborShaders.stampPlain. */
-    private static void stampPanel(DrawContext ctx, int x, int y, int w, int h) {
-        ctx.drawTexture(TEX_SHADOW, x, y, w, h, 0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
-    }
-
-    /**
-     * bouton de la DA (texture {@link #TEX_BTN}), même traitement que le loto :
-     * socle shadow.png, enfoncement d'1 px au survol, voile clair au survol, et
-     * libellé mis à l'échelle pour ne jamais déborder de la plaque.
-     */
-    private void drawDaButton(DrawContext ctx, int bx, int by, int bw, int bh,
-                              String label, boolean hov) {
-        int y = by + (hov ? 1 : 0);
-        int padX = Math.max(4, bw / 20);
-        ctx.drawTexture(TEX_SHADOW, bx - padX, y - 2, bw + padX * 2, bh + 6,
-                0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
-        ctx.drawTexture(TEX_BTN, bx, y, bw, bh, 0, 0, BTN_W, BTN_H, BTN_W, BTN_H);
-        if (hov) HarborShaders.rrect(ctx, bx + 2, y + 2, bw - 4, bh - 4, bh / 3f, 0x2EFFFFFF);
-        Text t = HarborUi.bold(HarborUi.t(label));
-        float sc = Math.min(1f, (bw - 16) / (float) Math.max(1, textRenderer.getWidth(t)));
-        ctx.getMatrices().push();
-        ctx.getMatrices().translate(bx + bw / 2f, y + bh / 2f, 0);
-        ctx.getMatrices().scale(sc, sc, 1f);
-        ctx.drawText(textRenderer, t, -textRenderer.getWidth(t) / 2, -textRenderer.fontHeight / 2,
-                0xFF17130E, false);
-        ctx.getMatrices().pop();
-    }
+    // ══ RENDU ═════════════════════════════════════════════════════════════
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        FrostedBackground.draw(ctx, width, height);
         long now = Util.getMeasuringTimeMs();
-        float open = MathHelper.clamp((now - openedAt) / 260f, 0f, 1f);
-        open = 1 - (1 - open) * (1 - open);
-        int W = winW(), H = winH();
-        int x = px(), y = py() + (int) ((1 - open) * 26);
+        float open = MathHelper.clamp((now - openedAt) / 220f, 0f, 1f);
 
-        // ── panneau Background.png (direction) : remplace HarborUi.folder() ICI
-        // seulement (le kit partagé n'est pas touché — 35 autres écrans continuent
-        // à utiliser folder() tel quel). Étiré à la taille existante de l'écran. ──
-        ctx.drawTexture(TEX_BG, x, y, W, H, 0, 0, BG_W, BG_H, BG_W, BG_H);
-        // le contenu démarre SOUS la partie du logo qui plonge dans le panneau
-        // (fini le tagline noyé sous le navire : il part en pied de panneau)
-        int contentTop = y + (int) (logoH() * (1f - LOGO_OVERHANG)) + 8;
-        int bottom = y + H - 16;
-        ctx.drawText(textRenderer, t(tr("harbor.ui.pause.tagline")), x + HarborLayout.PAD, bottom - 2, FOOT, false);
+        FrostedBackground.draw(ctx, width, height);
+        ctx.fill(0, 0, width, height, ((int) (open * ((VEIL >>> 24) & 0xFF)) << 24) | (VEIL & 0xFFFFFF));
 
-        // ══ colonne gauche : pile de boutons chanfreinés (même composant que TP/Invite sur /raft) ══
-        // hauteur ADAPTATIVE : 7 boutons à 30 px débordent d'une petite fenêtre
-        int lx = x + HarborLayout.PAD, bw = 175;
-        int availH = bottom - contentTop;
-        int bh = MathHelper.clamp((availH - (entries.size() - 1) * 4) / entries.size(), 18, 30);
-        int gap = bh >= 26 ? 8 : 4;
-        bh = MathHelper.clamp((availH - (entries.size() - 1) * gap) / entries.size(), 18, 30);
-        // socle discret shadow.png groupant la pile de boutons
-        int stackH = entries.size() * bh + (entries.size() - 1) * gap;
-        ctx.drawTexture(TEX_SHADOW, lx - 8, contentTop - 8, bw + 16, stackH + 16,
-                0, 0, SHADOW_W, SHADOW_H, SHADOW_W, SHADOW_H);
-        this._zones = new java.util.ArrayList<>();
+        zones.clear();
+
+        // ── en-tête : gros titre display + tagline, comme « QUÊTES DU PORT » ──
+        int pad = Math.max(18, width / 22);
+        int hy = Math.max(16, height / 10);
+        ctx.drawText(textRenderer, HarborUi.big("HARBOR"), pad, hy, INK, false);
+        ctx.drawText(textRenderer, t(tr("harbor.ui.pause.tagline")), pad, hy + 14, INK_SOFT, false);
+        ctx.fill(pad, hy + 26, pad + 120, hy + 27, EDGE);
+
+        // ── pile de cartes-boutons, ancrée à gauche ──
+        int bw = MathHelper.clamp(width / 3, 168, 236);
+        int bh = 24, gap = 7;
+        int total = entries.size() * (bh + gap) - gap;
+        int by0 = Math.max(hy + 40, (height - total) / 2 + 8);
+
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
-            int by = contentTop + i * (bh + gap);
-            boolean hov = HarborLayout.hit(mouseX, mouseY, lx, by, bw, bh);
-            drawDaButton(ctx, lx, by, bw, bh, e.label(), hov);
-            _zones.add(new int[]{lx, by, lx + bw, by + bh, i});
+            // cascade d'entrée : chaque carte glisse depuis la gauche (une fois)
+            float k = MathHelper.clamp((now - openedAt - i * 34L) / 200f, 0f, 1f);
+            float ease = 1 - (1 - k) * (1 - k);
+            int bx = pad + Math.round((ease - 1) * 40);
+            int by = by0 + i * (bh + gap);
+            boolean hov = k >= 1f && mouseX >= bx && mouseX <= bx + bw && mouseY >= by && mouseY <= by + bh;
+            int x = bx + (hov ? 6 : 0);
+
+            int body = e.danger() ? (hov ? RED_HOT : CARD_BODY) : (hov ? CARD_HOT : CARD_BODY);
+            HarborShaders.rrect(ctx, x + 2, by + 3, bw, bh, 8f, 0x8C05100D);
+            HarborShaders.rrect(ctx, x, by, bw, bh, 8f, body);
+            HarborShaders.outline(ctx, x, by, bw, bh, 8f, hov ? 2.2f : 1.5f,
+                    hov ? (e.danger() ? 0xFFE06050 : MINT) : EDGE);
+            zones.add(new int[]{x, by, x + bw, by + bh, i});
+        }
+        ctx.draw();
+        for (int i = 0; i < entries.size(); i++) {
+            Entry e = entries.get(i);
+            float k = MathHelper.clamp((now - openedAt - i * 34L) / 200f, 0f, 1f);
+            if (k <= 0f) continue;
+            int[] z = zones.get(i);
+            int alpha = (int) (0xFF * Math.min(1f, k * 1.4f));
+            boolean hov = k >= 1f && mouseX >= z[0] && mouseX <= z[2]
+                    && mouseY >= z[1] && mouseY <= z[3];
+            int ink = (alpha << 24) | (e.danger() && hov ? 0xFFC9B4 : 0xCFF5E4);
+            ctx.drawText(textRenderer, hov ? HarborUi.bold(t(e.label())) : t(e.label()),
+                    z[0] + 12, z[1] + (24 - 8) / 2 + 1, ink, false);
+            if (hov) ctx.drawText(textRenderer, t("›"),
+                    z[2] - 12, z[1] + (24 - 8) / 2 + 1, e.danger() ? 0xFFE06050 : MINT, false);
         }
 
-        ctx.draw();   // les boutons sont texturés : on scelle la passe avant le reste
-
-        // ══ colonne droite vivante : traversée / vocal / à bord (panneaux timbre) ══
-        int rx = lx + bw + 20, rw = x + W - HarborLayout.PAD - rx;
-        if (rw > 140 && client != null && client.player != null) {
-            int cy = contentTop;
-
-            // TA TRAVERSÉE
-            var p = client.player;
-            int jh = 88;
-            stampPanel(ctx, rx, cy, rw, jh);
-            ctx.drawText(textRenderer, t(tr("harbor.ui.pause.journey")), rx + 14, cy + 11, ACC_GOLD, false);
-            String region = gg.echelon.harbor.game.SeaRegions.name(p.getX(), p.getZ());
-            String[] lines = {
-                    "🌊  " + region,
-                    "❤  " + (int) Math.ceil(p.getHealth() / 2f) + "/" + (int) Math.ceil(p.getMaxHealth() / 2f)
-                            + "   💧 " + Math.round(HarborClient.clientThirst / 2f) + "/10",
-                    "📍  " + p.getBlockPos().getX() + ", " + p.getBlockPos().getZ(),
-            };
-            for (int i = 0; i < lines.length; i++) {
-                ctx.drawText(textRenderer, t(lines[i]), rx + 14, cy + 28 + i * 15, TXT, false);
-            }
-            cy += jh + 8;
-
-            // EN VOCAL — salons + membres (données live du serveur)
-            var data = VoiceRoomsScreen.DATA;
-            int voiceLines = 0;
-            for (var r : data.rooms()) voiceLines += 1 + r.members().size();
-            int vh = Math.min(34 + Math.max(14, voiceLines * 13), Math.max(34, (bottom - cy - 8) / 2));
-            stampPanel(ctx, rx, cy, rw, vh);
-            ctx.drawText(textRenderer, t(tr("harbor.ui.pause.in_voice")), rx + 14, cy + 11, ACC_CYAN, false);
-            if (data.rooms().isEmpty()) {
-                ctx.drawText(textRenderer, t(tr("harbor.ui.pause.voice_empty")), rx + 14, cy + 29, TXT_DIM, false);
-            } else {
-                int ly = cy + 29, shown = 0, maxShown = Math.max(1, (vh - 32) / 13);
-                outer:
-                for (var r : data.rooms()) {
-                    if (shown++ >= maxShown) break;
-                    boolean mine = r.id() == data.myRoom();
-                    ctx.drawText(textRenderer, t((r.isPrivate() ? "🔒 " : "» ") + r.name()),
-                            rx + 14, ly, mine ? ACC_CYAN : TXT, false);
-                    ly += 13;
-                    for (var m : r.members()) {
-                        if (shown++ >= maxShown) break outer;
-                        ctx.drawText(textRenderer, t("   • " + m.name()), rx + 14, ly, TXT_DIM, false);
-                        ly += 13;
-                    }
-                }
-            }
-            cy += vh + 8;
-
-            // À BORD — joueurs connectés
-            var handler = client.getNetworkHandler();
-            if (handler != null && cy + 44 < bottom) {
-                var players = handler.getPlayerList();
-                int max = Math.min(players.size(), Math.max(1, (bottom - cy - 34) / 13));
-                int ah = 30 + max * 13 + 6;
-                stampPanel(ctx, rx, cy, rw, ah);
-                ctx.drawText(textRenderer, t(tr("harbor.ui.pause.aboard", players.size())), rx + 14, cy + 11, ACC_GREEN, false);
-                int i = 0;
-                for (var entry : players) {
-                    if (i >= max) break;
-                    String name = entry.getProfile().getName();
-                    boolean me = client.player.getGameProfile().getName().equals(name);
-                    ctx.drawText(textRenderer, t((me ? "★ " : "• ") + name),
-                            rx + 14, cy + 28 + i * 13, me ? ACC_GOLD : TXT, false);
-                    i++;
-                }
-                if (players.size() > max) {
-                    ctx.drawText(textRenderer, t("… +" + (players.size() - max)),
-                            rx + 14, cy + 28 + max * 13, TXT_FAINT, false);
-                }
-            }
-        }
-
-        ctx.drawText(textRenderer, t("STUDIO ECHELON"),
-                x + W - HarborLayout.PAD - textRenderer.getWidth(t("STUDIO ECHELON")), bottom - 2, TXT_FAINT, false);
+        // ── pied : rappels utiles, discrets ──
+        ctx.drawText(textRenderer, t("Échap — reprendre la traversée"),
+                pad, height - 18, (((int) (open * 0x66)) << 24) | 0xCFF5E4, false);
+        String v = "HARBOR · Studio Echelon";
+        ctx.drawText(textRenderer, t(v), width - pad - textRenderer.getWidth(t(v)),
+                height - 18, (((int) (open * 0x66)) << 24) | 0xCFF5E4, false);
 
         super.render(ctx, mouseX, mouseY, delta);
-
-        // ── logo.png : dessiné EN DERNIER, par-dessus tout le panneau — la leçon
-        // de RaftScreen (le wordmark ne doit jamais rester « caché derrière »).
-        // Centré sur le panneau (ancré à gauche), déborde légèrement au-dessus. ──
-        int lgH = logoH();
-        int lgW = (int) (W * 0.40f);
-        int logoX = x + W / 2 - lgW / 2;
-        int logoY = y - (int) (lgH * LOGO_OVERHANG);   // py() garantit logoY ≥ 4
-        ctx.drawTexture(TEX_LOGO, logoX, logoY, lgW, lgH, 0, 0, LOGO_W, LOGO_H, LOGO_W, LOGO_H);
     }
 
-    private java.util.List<int[]> _zones = new java.util.ArrayList<>();
+    // ══ ENTRÉES ═══════════════════════════════════════════════════════════
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        for (int[] z : _zones) {
+        for (int[] z : zones) {
             if (mx >= z[0] && mx <= z[2] && my >= z[1] && my <= z[3]) {
-                if (client != null && client.player != null) {
-                    client.player.playSound(gg.echelon.harbor.HarborSounds.UI_CLICK, 0.5f, 1.4f);
-                }
+                sfx(gg.echelon.harbor.HarborSounds.UI_CLICK, 1.15f);
                 entries.get(z[4]).action().run();
                 return true;
             }
@@ -296,5 +199,5 @@ public class HarborPauseScreen extends Screen {
         return super.mouseClicked(mx, my, button);
     }
 
-    @Override public boolean shouldPause() { return true; }
+    @Override public boolean shouldPause() { return false; }
 }

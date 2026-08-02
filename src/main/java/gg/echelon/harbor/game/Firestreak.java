@@ -7,6 +7,7 @@ import gg.echelon.harbor.util.SafeIO;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
@@ -21,7 +22,9 @@ import net.minecraft.util.WorldSavePath;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -36,15 +39,26 @@ import static net.minecraft.server.command.CommandManager.literal;
  * est versée UNE fois par journée, à la première connexion, avec titre à
  * l'écran + son + ligne de chat.</p>
  *
- * <h2>Barème</h2>
+ * <h2>Barème — CYCLE DE 9 JOURS</h2>
  * <ul>
- *   <li>Jours 1→7 : 150 / 200 / 250 / 300 / 400 / 500 / 750 Or, avec clés de
- *       caisse aux jours 3 et 7 et de l'XP de pass à partir du jour 5.</li>
- *   <li>Jour 8+ : {@code 750 + 25 × (jour − 7)} Or, plafonné à 1 500.</li>
- *   <li>Paliers 14 / 30 / 60 / 100 : gros bonus, et une PETITE dotation de
- *       CoinZ (50 / 100 / 200) — la seule de tout le système, la monnaie
- *       premium ne se farme pas.</li>
+ *   <li>Or : 150 / 200 / 300 / 400 / 550 / 700 / 900 / 1200 / <b>2000</b>.</li>
+ *   <li>Clés de caisse : jour 3 (1), jour 7 (2), jour 9 (3).</li>
+ *   <li>XP de pass : à partir du jour 5 (250 / 300 / 400 / 500 / 800).</li>
+ *   <li>Jour 9 = sommet du cycle : 2 000 Or + 3 clés + 800 XP + 50 CoinZ.</li>
  * </ul>
+ *
+ * <h2>CHOIX : au jour 10, le cycle REBOUCLE au jour 1</h2>
+ * <p>La série ABSOLUE continue de monter (record, cumul, annonce serveur), mais
+ * la récompense est indexée sur le jour DANS LE CYCLE ({@link #cycleDay(int)}).
+ * Motif : (a) la barre du HUD garde un sens — elle se remplit toujours sur 9,
+ * (b) ça évite l'inflation infinie d'un « jour 400 » qui casserait l'économie,
+ * (c) répéter éternellement le jour 9 (2 000 Or/jour) reviendrait à distribuer
+ * plus que la voteparty pour une simple connexion. Le mérite du long terme est
+ * récompensé à part, par les BONUS D'ENDURANCE ci-dessous.</p>
+ *
+ * <p>Bonus d'endurance, sur la série ABSOLUE (hors cycle) : jours 30 / 60 / 100
+ * → Or supplémentaire et une PETITE dotation de CoinZ — la monnaie premium ne
+ * se farme pas.</p>
  *
  * <p>Persistance : {@code harbor_firestreak.json}, SafeIO atomique, flush
  * coalescé 1×/min (pattern {@link Gold}).</p>
@@ -73,7 +87,12 @@ public final class Firestreak {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, srv) -> {
             ServerPlayerEntity pl = handler.player;
             // léger différé : le joueur doit être en jeu pour voir le titre
-            srv.execute(() -> srv.execute(() -> touch(pl)));
+            srv.execute(() -> srv.execute(() -> {
+                touch(pl);
+                // pushState INCONDITIONNEL : touch() sort tôt si la journée est
+                // déjà encaissée, mais le HUD a besoin de l'état dans tous les cas.
+                pushState(pl, false);
+            }));
         });
 
         Perf.tick("firestreak", srv -> {
@@ -85,7 +104,7 @@ public final class Firestreak {
                 dispatcher.register(literal(name).executes(c -> {
                     ServerPlayerEntity pl = c.getSource().getPlayer();
                     if (pl == null) return 0;
-                    report(pl);
+                    openScreen(pl);
                     return 1;
                 }));
             }
@@ -114,41 +133,65 @@ public final class Firestreak {
 
     // ── barème ─────────────────────────────────────────────────────────
 
-    /** Or du jour {@code d} de la série (d ≥ 1). */
+    /** longueur du cycle de récompenses. */
+    public static final int CYCLE = 9;
+
+    /**
+     * Jour DANS LE CYCLE (1..9) pour une série absolue {@code d}.
+     * Jour 10 → 1, jour 18 → 9, jour 19 → 1 : le cycle reboucle (cf. en-tête).
+     */
+    public static int cycleDay(int d) {
+        return d <= 0 ? 0 : ((d - 1) % CYCLE) + 1;
+    }
+
+    /** Or du jour {@code d} de la série (d ≥ 1), bonus d'endurance exclu. */
     public static int goldAt(int d) {
-        return switch (d) {
-            case 1 -> 150; case 2 -> 200; case 3 -> 250; case 4 -> 300;
-            case 5 -> 400; case 6 -> 500; case 7 -> 750;
-            default -> Math.min(1500, 750 + 25 * (d - 7));
+        return switch (cycleDay(d)) {
+            case 1 -> 150; case 2 -> 200; case 3 -> 300;
+            case 4 -> 400; case 5 -> 550; case 6 -> 700;
+            case 7 -> 900; case 8 -> 1200; case 9 -> 2000;
+            default -> 0;
         };
     }
 
     /** XP de pass de combat du jour {@code d}. */
     public static int xpAt(int d) {
-        if (d >= 7) return 400 + Math.min(400, 10 * (d - 7));
-        return switch (d) { case 5 -> 250; case 6 -> 300; default -> 0; };
-    }
-
-    /** clés de caisse du jour {@code d} (paliers compris). */
-    public static int keysAt(int d) {
-        return switch (d) {
-            case 3 -> 1; case 7 -> 2; case 14 -> 3; case 30 -> 5; case 60 -> 8; case 100 -> 12;
-            default -> (d > 7 && d % 7 == 0) ? 1 : 0;
+        return switch (cycleDay(d)) {
+            case 5 -> 250; case 6 -> 300; case 7 -> 400; case 8 -> 500; case 9 -> 800;
+            default -> 0;
         };
     }
 
-    /** Or SUPPLÉMENTAIRE de palier (jours 14 / 30 / 60 / 100). */
+    /** clés de caisse du jour {@code d}. */
+    public static int keysAt(int d) {
+        return switch (cycleDay(d)) {
+            case 3 -> 1; case 7 -> 2; case 9 -> 3;
+            default -> 0;
+        };
+    }
+
+    /** CoinZ du jour {@code d} — uniquement le sommet du cycle (jour 9). */
+    public static int coinzAt(int d) {
+        return cycleDay(d) == 9 ? 50 : 0;
+    }
+
+    /**
+     * Or SUPPLÉMENTAIRE d'ENDURANCE — indexé sur la série ABSOLUE, pas sur le
+     * cycle : c'est ce qui récompense la durée maintenant que le cycle reboucle.
+     */
     public static int milestoneGold(int d) {
-        return switch (d) { case 14 -> 1000; case 30 -> 2500; case 60 -> 5000; case 100 -> 10000; default -> 0; };
+        return switch (d) { case 30 -> 2500; case 60 -> 5000; case 100 -> 10000; default -> 0; };
     }
 
-    /** CoinZ PREMIUM de palier — la seule dotation du système, volontairement rare. */
+    /** CoinZ d'endurance — volontairement rare, la monnaie premium ne se farme pas. */
     public static int milestoneCoinz(int d) {
-        return switch (d) { case 30 -> 50; case 60 -> 100; case 100 -> 200; default -> 0; };
+        return switch (d) { case 30 -> 100; case 60 -> 200; case 100 -> 400; default -> 0; };
     }
 
-    /** un jour de palier ? (affichage doré + fanfare) */
-    public static boolean isMilestone(int d) { return d == 7 || d == 14 || d == 30 || d == 60 || d == 100; }
+    /** un jour remarquable ? (affichage doré + fanfare) : sommet de cycle ou endurance. */
+    public static boolean isMilestone(int d) {
+        return cycleDay(d) == 9 || d == 30 || d == 60 || d == 100;
+    }
 
     // ── crédit à la connexion ──────────────────────────────────────────
 
@@ -171,7 +214,7 @@ public final class Firestreak {
         int gold = goldAt(d) + milestoneGold(d);
         int xp = xpAt(d);
         int keys = keysAt(d);
-        int coinz = milestoneCoinz(d);
+        int coinz = coinzAt(d) + milestoneCoinz(d);
 
         if (gold > 0) Gold.add(pl.getUuid(), gold);
         if (xp > 0) BattlePass.addXp(pl, xp, "firestreak jour " + d);
@@ -218,47 +261,41 @@ public final class Firestreak {
         }
     }
 
-    // ── /serie ─────────────────────────────────────────────────────────
+    // ── écran /firestreak (payload) ────────────────────────────────────
 
-    private static void report(ServerPlayerEntity pl) {
+    /** ouvre l'écran des récompenses côté client. */
+    public static void openScreen(ServerPlayerEntity pl) { pushState(pl, true); }
+
+    /** pousse l'état sans forcer l'ouverture (alimente le HUD à la connexion). */
+    public static void pushState(ServerPlayerEntity pl, boolean open) {
+        if (pl == null || pl.isDisconnected()) return;
         UUID id = pl.getUuid();
-        Entry e = DATA.computeIfAbsent(id, k -> new Entry());
+        Entry e = DATA.get(id);
         int cur = streak(id);
-        int next = cur + 1;
 
-        pl.sendMessage(Text.literal("§8§m                                                  "), false);
-        pl.sendMessage(Text.literal("🔥 ").setStyle(Chat.style(0xFF7A3C))
-                .append(Text.literal("FIRESTREAK").setStyle(Chat.style(0xFFD060))), false);
-        pl.sendMessage(Text.literal("   Série en cours : ").setStyle(Chat.style(0xA8D4EE))
-                .append(Text.literal(cur + " jour" + (cur > 1 ? "s" : "") + " " + flames(cur))
-                        .setStyle(Chat.style(0xE8F5EC))), false);
-        pl.sendMessage(Text.literal("   Record perso : ").setStyle(Chat.style(0xA8D4EE))
-                .append(Text.literal(e.best + " jour" + (e.best > 1 ? "s" : ""))
-                        .setStyle(Chat.style(0xE8F5EC))), false);
-        pl.sendMessage(Text.literal("   Connexions cumulées : ").setStyle(Chat.style(0xA8D4EE))
-                .append(Text.literal(String.valueOf(e.totalDays)).setStyle(Chat.style(0xE8F5EC))), false);
+        // le barème est calculé SERVEUR, palier par palier : le client n'a
+        // aucune table en dur et ne peut pas mentir sur ce qu'il va toucher.
+        List<gg.echelon.harbor.network.FirestreakDataPayload.Day> rows = new ArrayList<>(CYCLE);
+        for (int d = 1; d <= CYCLE; d++)
+            rows.add(new gg.echelon.harbor.network.FirestreakDataPayload.Day(
+                    d, goldAt(d), xpAt(d), keysAt(d), coinzAt(d)));
 
-        boolean todayDone = e.lastDay == Quests.today();
-        pl.sendMessage(Text.literal("   Demain (jour " + next + ") : ").setStyle(Chat.style(0xA8D4EE))
-                .append(Text.literal(Gold.SYMBOL + " " + Gold.format(goldAt(next) + milestoneGold(next)))
-                        .setStyle(Chat.style(Gold.COLOR)))
-                .append(Text.literal(xpAt(next) > 0 ? "  🎟 " + xpAt(next) + " XP" : "")
-                        .setStyle(Chat.style(0x8FD8FF)))
-                .append(Text.literal(keysAt(next) > 0 ? "  📦 " + keysAt(next) : "")
-                        .setStyle(Chat.style(0xF2B33D)))
-                .append(Text.literal(milestoneCoinz(next) > 0 ? "  " + CoinZ.SYMBOL + " " + milestoneCoinz(next) : "")
-                        .setStyle(Chat.style(0xC8A2FF))), false);
-        pl.sendMessage(Text.literal(todayDone
-                ? "   §7Récompense du jour déjà prise — reviens après 5 h du matin."
-                : "   §7Ta récompense du jour t'attend : reconnecte-toi."), false);
-        pl.sendMessage(Text.literal("§8§m                                                  "), false);
+        ServerPlayNetworking.send(pl, new gg.echelon.harbor.network.FirestreakDataPayload(
+                cur,
+                e == null ? 0 : e.best,
+                e == null ? 0 : e.totalDays,
+                cycleDay(cur),
+                e != null && e.lastDay == Quests.today(),
+                Quests.msUntilReset(),
+                open,
+                rows));
     }
 
-    /** petite jauge de flammes sur 7 crans (cycle hebdomadaire). */
+    /** petite jauge de flammes sur les {@link #CYCLE} crans du cycle. */
     private static String flames(int d) {
-        int on = d <= 0 ? 0 : ((d - 1) % 7) + 1;
+        int on = cycleDay(d);
         StringBuilder b = new StringBuilder();
-        for (int i = 0; i < 7; i++) b.append(i < on ? '▰' : '▱');
+        for (int i = 0; i < CYCLE; i++) b.append(i < on ? '▰' : '▱');
         return b.toString();
     }
 
@@ -294,13 +331,18 @@ public final class Firestreak {
             if (!Files.exists(f)) return;
             JsonObject root = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
             for (var en : root.entrySet()) {
-                JsonObject o = en.getValue().getAsJsonObject();
-                Entry e = new Entry();
-                e.streak = o.get("s").getAsInt();
-                e.best = o.get("b").getAsInt();
-                e.lastDay = o.get("d").getAsLong();
-                e.totalDays = o.has("t") ? o.get("t").getAsInt() : e.streak;
-                DATA.put(UUID.fromString(en.getKey()), e);
+                try {
+                    JsonObject o = en.getValue().getAsJsonObject();
+                    Entry e = new Entry();
+                    e.streak = o.get("s").getAsInt();
+                    e.best = o.get("b").getAsInt();
+                    e.lastDay = o.get("d").getAsLong();
+                    e.totalDays = o.has("t") ? o.get("t").getAsInt() : e.streak;
+                    DATA.put(UUID.fromString(en.getKey()), e);
+                } catch (Exception bad) {
+                    Harbor.LOGGER.warn("Harbor — Firestreak : entrée illisible ignorée ({}) : {}",
+                            en.getKey(), bad.toString());
+                }
             }
             Harbor.LOGGER.info("Harbor — Firestreak : {} série(s) chargée(s).", DATA.size());
         } catch (Exception e) {

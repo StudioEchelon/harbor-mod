@@ -98,6 +98,11 @@ loom {
     runs {
         client {
             vmArgs "-Xmx2G", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=40"
+            // Pseudo fixe en dev : sans ca Loom genere "Player###" a chaque
+            // lancement, donc un UUID different a chaque fois -> impossible de
+            // retrouver ses CoinZ, son grade ou sa progression d'une session a
+            // l'autre, et la boutique ne peut pas cibler un joueur stable.
+            programArgs "--username", "RawZzz"
         }
     }
 }
